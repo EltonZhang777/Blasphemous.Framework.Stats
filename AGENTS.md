@@ -4,7 +4,7 @@
 
 **Blasphemous.Framework.Stats**（Stats Framework）—— 一个 Blasphemous（《渎神》）的 ModdingAPI 框架 Mod。它让其他 mod 通过 **JSON 配置文件**读写游戏内数据：忏悔者（Penitent）属性、敌人属性、背包物品（祷告/念珠/圣剑之心/遗物）的 effects 与 hit 数值。框架运行时用 Harmony 把配置值应用到游戏对象。
 
-技术栈：C#（`net35`，`LangVersion=latest`）、Unity 2017.4.40f1、BepInEx 5、Harmony 2、Newtonsoft.Json。依赖：`Blasphemous.ModdingAPI 3.0.1`、`Blasphemous.Framework.UI 0.2.0`、`Blasphemous.CheatConsole 1.1.0`、`Blasphemous.GameLibs 4.0.67`、`Blasphemous.NewbieEltonLibs 0.4.0`（均由 `NuGet.Config` 中的 `nuget.bepinex.dev` 源还原）。
+技术栈：C#（`net35`，`LangVersion=latest`）、Unity 2017.4.40f1、BepInEx 5、Harmony 2、Newtonsoft.Json。依赖：`Blasphemous.ModdingAPI 3.0.1`、`Blasphemous.Framework.UI 0.2.0`、`Blasphemous.Framework.Levels 0.1.4`、`Blasphemous.CheatConsole 1.1.0`、`Blasphemous.GameLibs 4.0.67`、`Blasphemous.NewbieEltonLibs 0.4.0`（均由 `NuGet.Config` 中的 `nuget.bepinex.dev` 源还原）。
 
 ## 构建与验证
 

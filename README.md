@@ -28,7 +28,7 @@ Install these before launching the game:
 | Blasphemous.CheatConsole | 1.1.0 | Provides `CheatConsole.dll` and the `ModCommand` base class used by this mod's commands |
 
 > [!IMPORTANT]
-> `Blasphemous.Framework.Levels` and `Blasphemous.CheatConsole` are separate mods and are **not** included in `StatsFramework.zip`. `StatsFramework.dll` references both assemblies, so missing either one prevents the plugin from loading or registering its commands.
+> `Blasphemous.ModdingAPI`, `Blasphemous.Framework.UI`, `Blasphemous.Framework.Levels`, and `Blasphemous.CheatConsole` are separate mods and are **not** included in `StatsFramework.zip`. [`Main.cs`](Blasphemous.Framework.Stats/Main.cs) declares a `BepInDependency` entry for each; if one is missing, BepInEx refuses to load StatsFramework at startup and reports the missing dependency.
 
 `Blasphemous.NewbieEltonLibs` 0.4.0 is bundled in the package as `plugins/Blasphemous.NewbieEltonLibs.dll`. Do not replace it with another version.
 

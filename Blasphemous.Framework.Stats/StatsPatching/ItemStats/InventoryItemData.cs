@@ -67,6 +67,13 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     internal bool isApplied = false;
 
     /// <summary>
+    /// The inventory object this patch's values were applied to.
+    /// The game recreates inventory objects when a save is loaded, which discards the applied values;
+    /// comparing against this reference lets the patch detect that and apply itself again.
+    /// </summary>
+    private BaseInventoryObject appliedTarget;
+
+    /// <summary>
     /// All the vanilla MonoBehaviors attached to the inventory object's GameObject
     /// </summary>
     internal List<MonoBehaviour> vanillaMonoBehaviors = [];
@@ -135,13 +142,15 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
 
     /// <summary>
     /// Stores vanilla fervour cost, if this inventory object is a prayer.
+    /// Captured before this patch writes any value, so reverting can restore the pre-patch value.
     /// </summary>
-    private int _vanillaFervourCost;
+    private int? _vanillaFervourCost;
 
     /// <summary>
     /// Stores vanilla cast duration (cooldown), if this inventory object is a prayer.
+    /// Captured before this patch writes any value, so reverting can restore the pre-patch value.
     /// </summary>
-    private float _vanillaPrayerDuration;
+    private float? _vanillaPrayerDuration;
 
     internal static Dictionary<Type, Type> JsonTypeToScriptType
     {
@@ -221,12 +230,10 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
                     inheritenceSettings = data;
 
                     // if this is a prayer, get fervour cost
-                    if ((mb as Prayer) != null)
+                    if (mb is Prayer prayer)
                     {
-                        Prayer prayer = mb as Prayer;
                         fervourCost = prayer.fervourNeeded;
-                        _vanillaFervourCost = prayer.fervourNeeded;
-                        _vanillaPrayerDuration = prayer.EffectTime;
+                        CaptureVanillaPrayerValues(prayer);
                     }
 
                     break;
@@ -235,6 +242,17 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// Records the vanilla fervour cost and cast duration of a prayer.
+    /// Only the first capture is kept, so a later <see cref="GetValueFrom"/> call made after this patch has been
+    /// applied cannot overwrite the pre-patch values with patched ones.
+    /// </summary>
+    private void CaptureVanillaPrayerValues(Prayer prayer)
+    {
+        _vanillaFervourCost ??= prayer.fervourNeeded;
+        _vanillaPrayerDuration ??= prayer.EffectTime;
     }
 
     /// <inheritdoc/>
@@ -254,22 +272,40 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
         if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
+        // Already applied to this object; nothing to do (the patch re-applies on every level load)
+        if (isApplied && ReferenceEquals(obj, appliedTarget))
+            return;
+
+        if (isApplied)
+        {
+            // The game recreated the inventory object, so the previously applied values no longer exist on it
+            ModLogExtensions.InfoIfDebugBuild($"Inventory object `{obj.id}` was recreated; re-applying patch data");
+            ResetAppliedState();
+        }
+
         isApplied = true;
+        appliedTarget = obj;
 
         // Write inheritenceSettings before it is overwritten by the following data backup step
         inheritenceSettings?.SetValueTo(obj);
 
-        // Apply fervour cost change before it is overwritten by the following data backup step
-        if (fervourCost.HasValue && obj is Prayer prayer)
+        // Capture vanilla prayer values before any patched value is written, so reverting restores the vanilla values
+        if (obj is Prayer prayer)
         {
-            prayer.fervourNeeded = fervourCost.Value;
-        }
+            CaptureVanillaPrayerValues(prayer);
 
-        // Apply prayer cast duration (cooldown) change before it is overwritten by the following data backup step
-        if (prayerDuration.HasValue && obj is Prayer durationPrayer)
-        {
-            TraverseUtils.SetValueIfNotNull(ref durationPrayer, "EffectTime", prayerDuration, TraverseUtils.TraverseAccessType.Property);
-            ModLogExtensions.InfoIfDebugBuild($"Setting Prayer `{obj.id}` EffectTime to {prayerDuration.Value}");
+            // Apply fervour cost change
+            if (fervourCost.HasValue)
+            {
+                prayer.fervourNeeded = fervourCost.Value;
+            }
+
+            // Apply prayer cast duration (cooldown) change
+            if (prayerDuration.HasValue)
+            {
+                TraverseUtils.SetValueIfNotNull(ref prayer, "EffectTime", prayerDuration, TraverseUtils.TraverseAccessType.Property);
+                ModLogExtensions.InfoIfDebugBuild($"Setting Prayer `{obj.id}` EffectTime to {prayerDuration.Value}");
+            }
         }
 
         // Get MonoBehaviors attached to the inventory object and serialize them for comparison
@@ -340,24 +376,32 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     /// </summary>
     public void RevertValueTo(BaseInventoryObject obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
+        if (obj == null || !ReferenceEquals(obj, appliedTarget))
+        {
+            // The patched object no longer exists, so its patched values are already gone.
+            // Only clear the applied state so the patch can be applied to a new object later.
+            ModLogExtensions.InfoIfDebugBuild($"Skipping revert of `{itemId}`: the patched inventory object no longer exists");
+            ResetAppliedState();
             return;
-
-        isApplied = false;
+        }
 
         // Revert inheritenceSettings
         new BaseInventoryObjectValues() { carryOnStart = false, preserveInNewGamePlus = true }.SetValueTo(obj);
 
-        // Revert fervour cost
+        // Revert fervour cost and prayer cast duration
         if (obj is Prayer prayer)
         {
-            prayer.fervourNeeded = _vanillaFervourCost;
-        }
+            if (_vanillaFervourCost.HasValue)
+            {
+                prayer.fervourNeeded = _vanillaFervourCost.Value;
+                ModLogExtensions.InfoIfDebugBuild($"Reverting Prayer `{obj.id}` fervourNeeded to {_vanillaFervourCost.Value}");
+            }
 
-        // Revert prayer cast duration
-        if (obj is Prayer durationRevertPrayer)
-        {
-            TraverseUtils.SetValue(ref durationRevertPrayer, "EffectTime", _vanillaPrayerDuration, TraverseUtils.TraverseAccessType.Property);
+            if (_vanillaPrayerDuration.HasValue)
+            {
+                TraverseUtils.SetValue(ref prayer, "EffectTime", _vanillaPrayerDuration.Value, TraverseUtils.TraverseAccessType.Property);
+                ModLogExtensions.InfoIfDebugBuild($"Reverting Prayer `{obj.id}` EffectTime to {_vanillaPrayerDuration.Value}");
+            }
         }
 
         // Revert additions
@@ -392,6 +436,23 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
             vanillaEffect.SetValueTo(mb);
             ModLogExtensions.WarnIfDebugBuild($"Successfully reverted vanilla ObjectEffect `{mb}` of type `{mb.GetType()}`!");
         }
+
+        ResetAppliedState();
+    }
+
+    /// <summary>
+    /// Clears the runtime application state so the patch can be applied to a (possibly recreated) inventory object.
+    /// It does not touch the previously patched object; that object is either gone or already reverted.
+    /// </summary>
+    private void ResetAppliedState()
+    {
+        isApplied = false;
+        appliedTarget = null;
+        vanillaMonoBehaviors = null;
+        vanillaEffects.Clear();
+        vanillaEffectsToIsDeleted.Clear();
+        serializedObjectsToVanillaMonoBehaviors.Clear();
+        modMonoBehaviors.Clear();
     }
 
     /// <summary>
@@ -399,6 +460,20 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     /// </summary>
     public void RevertValueToAllTargets()
     {
+        if (!TryGetTargets())
+        {
+            if (appliedTarget == null)
+            {
+                // The patch was applied to an object that no longer exists; there is nothing left to revert
+                ModLogExtensions.InfoIfDebugBuild($"Patched inventory object `{itemId}` no longer exists; clearing applied state");
+                ResetAppliedState();
+            }
+            else
+            {
+                ModLog.Warn($"No targets found when reverting `{itemId}`!");
+            }
+            return;
+        }
         RevertValueTo(target);
     }
 

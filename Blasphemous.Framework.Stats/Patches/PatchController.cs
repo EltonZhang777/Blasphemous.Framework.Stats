@@ -72,9 +72,6 @@ internal static class PatchController
             {
                 foreach (InventoryItemData p in patch.statsPatches)
                 {
-                    if (p.isApplied)
-                        continue;
-
                     p.SetValueToAllTargets();
                 }
             }

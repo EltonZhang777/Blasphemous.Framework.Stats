@@ -137,6 +137,7 @@
         {
           "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentLightBeamEffectValues, StatsFramework",
           "penitentColorWhileCasting": "#c343b4ff",
+          "effectType": "OnUse",
           "hitData": {
             "basePrayerDamage": 45.0,
             "prayerBonusEfficiency": 0.6,
@@ -162,7 +163,8 @@
             "hitValues": {
               "damageType": "Normal",
               "damageElement": "Lightning"
-            },
+            }
+          },
           "effectType": "OnUse",
           "abilityName": "",
           "limitTime": false,
@@ -177,7 +179,6 @@
           "conditions": [],
           "stoppingConditions": [],
           "activationFxSound": ""
-          }
         },
         {
           "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentCrawlerOrbsEffectValues, StatsFramework",
@@ -189,7 +190,8 @@
               "damageAmount": 10.0,
               "damageType": "Normal",
               "damageElement": "Fire"
-            },
+            }
+          },
           "effectType": "OnUse",
           "abilityName": "",
           "limitTime": false,
@@ -204,7 +206,6 @@
           "conditions": [],
           "stoppingConditions": [],
           "activationFxSound": ""
-          }
         }
       ],
       "effectDeletions": [
@@ -230,7 +231,8 @@
             "hitValues": {
               "damageType": "Normal",
               "damageElement": "Fire"
-            },
+            }
+          },
           "effectType": "OnUse",
           "abilityName": "",
           "limitTime": false,
@@ -245,7 +247,6 @@
           "conditions": [],
           "stoppingConditions": [],
           "activationFxSound": ""
-          }
         }
       ],
       "effectDeletions": [

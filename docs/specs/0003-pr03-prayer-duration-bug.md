@@ -1,6 +1,6 @@
 # Spec 0003 — PR03 祷告持续时间（冷却）无法通过 JSON 修改（诊断 + 修复设计）
 
-> 状态：diagnosed（2025-09 调试遗留 bug 复盘定位，本地 spec，gitignore 不进 git）。
+> 状态：diagnosed（2025-09 调试遗留 bug 复盘定位，spec 文件已纳入 git 跟踪）。
 > 来源：grilling 三轮推演（2025-09 桌面调试目录 `20250830 渎神1 数据魔改mod 修bug用祷文数据对比` 四个 JSON 复盘）。
 
 ## Problem Statement

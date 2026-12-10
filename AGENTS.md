@@ -4,7 +4,7 @@
 
 **Blasphemous.Framework.Stats**（Stats Framework）—— 一个 Blasphemous（《渎神》）的 ModdingAPI 框架 Mod。它让其他 mod 通过 **JSON 配置文件**读写游戏内数据：忏悔者（Penitent）属性、敌人属性、背包物品（祷告/念珠/圣剑之心/遗物）的 effects 与 hit 数值。框架运行时用 Harmony 把配置值应用到游戏对象。
 
-技术栈：C#（`net35`，`LangVersion=latest`）、Unity 2017.4.40f1、BepInEx 5、Harmony 2、Newtonsoft.Json。依赖：`Blasphemous.ModdingAPI 2.4.1`、`Blasphemous.Framework.UI 0.1.2`、`Blasphemous.CheatConsole 1.0.1`、`Blasphemous.ModdingReferences 4.0.67`（后三者来自 `NuGet.Config` 中的 `nuget.bepinex.dev` 源）。
+技术栈：C#（`net35`，`LangVersion=latest`）、Unity 2017.4.40f1、BepInEx 5、Harmony 2、Newtonsoft.Json。依赖：`Blasphemous.ModdingAPI 3.0.1`、`Blasphemous.Framework.UI 0.2.0`、`Blasphemous.CheatConsole 1.1.0`、`Blasphemous.GameLibs 4.0.67`、`Blasphemous.NewbieEltonLibs 0.4.0`（均由 `NuGet.Config` 中的 `nuget.bepinex.dev` 源还原）。
 
 ## 构建与验证
 
@@ -27,7 +27,7 @@ dotnet build Blasphemous.Framework.Stats.sln -c Debug
 | `Components/` | 支撑接口与基类：`IStatsPatchable`、`IAccessible_Class/_Struct/_Polymorphic`、`BaseStatsPatch`、`EquipmentLoadout`（`SerializableVector3` 已改用 lib，`ItemCollection<T>` 已删除） |
 | `Patches/` | 运行时控制器 + Harmony patch。`PatchController`（按类型批量应用 patch）、`HitPatchController` + `HitPatchData`（伤害计算）、`ItemPatches/`（祈祷特效重写）、`MechanicsPatches/`（机制修复） |
 | `Commands/` | CheatConsole 命令：`statspatch`（list/activate/deactivate + DEBUG 下 exportjson）、`penitentstats`（DEBUG 下 export/importjson） |
-| `Extensions/` | `InventoryManagerExtensions`（物品 ID → 对象、loadout 存取）、`ModHitExtensions`（自定义 Hit 注入）、`FileHandlerExtensions`/`ConfigHandlerExtensions`（带 JsonSerializerSettings 的读写）、`ModCommandExtensions` |
+| `Extensions/` | `InventoryLoadoutExtensions`（loadout 存取）、`ModHitExtensions`（自定义 Hit 注入）；FileHandler / ConfigHandler 的带 JsonSerializerSettings 读写已迁入 lib `Extensions.ModdingAPI`，本地不再维护 |
 | `resources/data/Stats Framework/` | DEBUG 构建加载的 test patch JSON（`test_patch_*.json`），也是 JSON 格式范本 |
 
 ## 核心概念：Stats Patch 数据流
@@ -90,4 +90,4 @@ Default five labels: needs-triage / needs-info / ready-for-agent / ready-for-hum
 
 ### Domain docs
 
-Single-context：领域词汇存于根 `CONTEXT.md`；ADR 存本地 `docs/adr/`（gitignore，不进 git）。See `docs/agents/domain.md`。
+Single-context：领域词汇存于根 `CONTEXT.md`；ADR 存于 `docs/adr/`（已纳入 git 跟踪）。See `docs/agents/domain.md`。

@@ -1,6 +1,6 @@
 # Spec 0002 — T7 待定 API 归属评估与落地计划
 
-> 状态：draft（T7 / issue #9 产物，本地 spec，gitignore 不进 git）。
+> 状态：draft（T7 / issue #9 产物，已纳入 git 跟踪；实际落地 lib 0.4.0，见 Further Notes）。
 > 关联：Spec 0001（`0001-migrate-to-newbieeltonlibs.md`）、issue #2（6 项候选清单）、issue #9（T7 落地）。
 
 ## Problem Statement

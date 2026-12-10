@@ -1,6 +1,6 @@
 # Spec 0001 — 复用代码迁移到 Blasphemous.NewbieEltonLibs
 
-> 状态：draft（grill-with-docs 敲定）。追踪 issue：见 GitHub issue（本 spec 发布时创建）。
+> 状态：draft（迁移已落地；游戏内 export/import 往返仍待 #12 验证）。追踪 issue：见 GitHub issue（本 spec 发布时创建）。
 
 ## Problem Statement
 
@@ -8,7 +8,7 @@
 
 ## Solution
 
-以 nuget 包依赖 `Blasphemous.NewbieEltonLibs 0.2.1`，分三批替换本仓库的复用代码：
+以 nuget 包依赖 `Blasphemous.NewbieEltonLibs`（起始 0.2.1，现 0.4.0），分三批替换本仓库的复用代码：
 
 1. **扩展层**：FileHandler / ConfigHandler / ModCommand / InventoryManager 四组扩展方法整体换用 lib 同名类（删除本地版本，迁移调用点）。
 2. **命令层**：`statspatch` / `penitentstats` 两个 CheatConsole 命令改用 lib 的 `AutoModCommand` + `ModSubCommandAttribute`（attribute 声明子命令、自动生成 help、参数长度自动校验）。
@@ -26,7 +26,7 @@
 6. 作为 mod 维护者，我希望 DEBUG 子命令（exportjson 等）仍只在 DEBUG 构建出现，以便 Release 不暴露调试入口。
 7. 作为 mod 维护者，我希望 `#if DEBUG` 中的纯日志改用运行时 debug 检测，以便减少编译期分支散落。
 8. 作为 mod 维护者，我希望 `#if DEBUG` 中的调试逻辑（序列化对比输出等）保持原样，以便调试信息不受影响。
-9. 作为 mod 维护者，我希望 loadout 保存/重穿、UnityEngineIgnoreConverter、JsonSerializerSettings 组装保留在本仓库，以便这些与 mod 强耦合的代码不被误泛化。
+9. 作为 mod 维护者，我希望 loadout 保存/重穿保留在本仓库，而 `UnityEngineIgnoreConverter` 与 JsonSerializerSettings 组装由 lib 提供（0.4.0 已迁入），以便 mod 强耦合流程不被误泛化、通用序列化逻辑不重复维护。
 10. 作为 mod 维护者，我希望 `EnsureDirectoryExists`、`SetValueIfValidated`（无调用）被删除，以便清理死代码。
 11. 作为 mod 维护者，我希望发布 zip 与开发部署包含 `NewbieEltonLibs.dll`，以便游戏内不因缺依赖而加载失败。
 12. 作为 mod 维护者，我希望迁移分批提交、每批独立构建验证，以便出错可定位回滚。
@@ -36,13 +36,14 @@
 
 ## Implementation Decisions
 
-- **依赖方式**：nuget 包 `Blasphemous.NewbieEltonLibs 0.2.1`（不采用 ProjectReference）。lib 本地 HEAD 与 0.2.1 一致。
+- **依赖方式**：nuget 包 `Blasphemous.NewbieEltonLibs`（起始 0.2.1，现 0.4.0；不采用 ProjectReference）。lib 本地 HEAD 与起始 0.2.1 一致。
 - **分批替换顺序**：扩展层（FileHandler / ConfigHandler / ModCommand / InventoryManager）→ 命令层（AutoModCommand 重构）→ Traverse 工具层（Main.* → TraverseUtils）。每批独立 `dotnet build` 验证 + 独立 commit（commit 前征求用户批准，message 全英文 conventional commits）。
 - **扩展层硬约束**：lib 与本仓库存在同名扩展类，两个命名空间并存会 CS0104 歧义，故替换 = 删除本仓库版本 + 迁移全部调用点（调用点集中在两个命令类、StatsFramework 主类、InventoryItemData）。
 - **命令层**：`ModSubCommandAttribute` 的 `Usage` / `Description` 保留原 help 信息；DEBUG-only 子命令以 `#if DEBUG` 包裹 attribute 声明；参数校验由 `ValidLengths` 自动包装。
 - **Traverse 层**：`Main.GetValue/SetValue/SetValueIfNotNull/Validate` → `TraverseUtils` 对应方法（注意 lib 返回 `TValue?`、`GetValue/SetValue` 默认 `accessType=Field`）；`Main.TraverseAccessType` 枚举引用同步指向 `TraverseUtils.TraverseAccessType`；`Main` 工具方法全部删除。
 - **日志策略**：`#if DEBUG` 中**纯日志**调用换 `ModLogExtensions.*IfDebugBuild`；其余 `#if DEBUG` 调试逻辑保留原样。
-- **保留本仓库**：`SaveCurrentEquipmentAsLoadout` / `EquipItemsInLoadout`、`UnityEngineIgnoreConverter`、JsonSerializerSettings 组装。
+- **保留本仓库**：`SaveCurrentEquipmentAsLoadout` / `EquipItemsInLoadout`。
+- **迁入 lib（0.4.0）**：`UnityEngineIgnoreConverter`、JsonSerializerSettings 工厂与 `SerializableVector3`。
 - **删除**：`EnsureDirectoryExists`（唯一调用方随 ConfigHandlerExtensions 迁移而消失）、`Main.SetValueIfValidated`（0 调用）。
 - **部署修复**：csproj 的 Development target（复制到 Steam Modding/plugins 与 publish zip）补复制 `NewbieEltonLibs.dll` 依赖。
 - **领域文档**：`docs/adr/0001-*.md` 记录"复用代码迁移到 NewbieEltonLibs 包"；`CONTEXT.md` 建立 glossary（stats patch、traverse utils、loadout、AutoModCommand 等）。
@@ -65,6 +66,6 @@
 
 ## Further Notes
 
-- 包 `Blasphemous.NewbieEltonLibs 0.2.1` 在 nuget.org 与 nuget.bepinex.dev 均可还原，当前构建通过。
+- 包 `Blasphemous.NewbieEltonLibs 0.4.0` 可从 `nuget.bepinex.dev` 还原，当前构建通过。
 - git 规则：commit / push / PR 前必须先征求用户批准；commit message 全英文 conventional commits。
 - 领域文档（ADR / CONTEXT.md）按 `docs/agents/domain.md` 的 single-context 布局；发布 issue 按 `docs/agents/issue-tracker.md`（gh CLI）与 `docs/agents/triage-labels.md`（默认五 labels）。

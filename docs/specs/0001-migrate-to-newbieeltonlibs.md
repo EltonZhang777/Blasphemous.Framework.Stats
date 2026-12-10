@@ -1,6 +1,6 @@
 # Spec 0001 — 复用代码迁移到 Blasphemous.NewbieEltonLibs
 
-> 状态：draft（迁移已落地；游戏内 export/import 往返仍待 #12 验证）。追踪 issue：见 GitHub issue（本 spec 发布时创建）。
+> 状态：complete（迁移已落地；游戏内 `penitentstats exportjson/importjson` 往返与 `statspatch exportallinventoryitems` 导出已由 #12 验证）。追踪 issue：见 GitHub issue（本 spec 发布时创建）。
 
 ## Problem Statement
 

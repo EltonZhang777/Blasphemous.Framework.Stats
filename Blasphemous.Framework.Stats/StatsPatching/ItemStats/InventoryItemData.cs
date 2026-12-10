@@ -1,4 +1,4 @@
-using Blasphemous.Framework.Stats.Components;
+﻿using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads;

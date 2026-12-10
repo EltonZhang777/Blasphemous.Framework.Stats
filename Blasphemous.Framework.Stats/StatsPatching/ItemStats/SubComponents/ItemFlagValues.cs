@@ -1,6 +1,7 @@
 ﻿using Blasphemous.Framework.Stats.Components;
 using Tools.Items;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 
@@ -10,7 +11,7 @@ public class ItemFlagValues : ObjectEffectValues, IAccessible_Class<ItemFlag>
 
     public void GetValueFrom(ItemFlag obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -20,7 +21,7 @@ public class ItemFlagValues : ObjectEffectValues, IAccessible_Class<ItemFlag>
 
     public void SetValueTo(ItemFlag obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

@@ -1,6 +1,7 @@
 ﻿using Blasphemous.Framework.Stats.Components;
 using Tools.Items;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 
@@ -20,7 +21,7 @@ public class ObjectEffect_ChangeItemValues : ObjectEffectValues, IAccessible_Cla
 
     public void GetValueFrom(ObjectEffect_ChangeItem obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -32,7 +33,7 @@ public class ObjectEffect_ChangeItemValues : ObjectEffectValues, IAccessible_Cla
 
     public void SetValueTo(ObjectEffect_ChangeItem obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

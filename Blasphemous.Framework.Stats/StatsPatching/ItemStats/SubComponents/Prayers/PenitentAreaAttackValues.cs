@@ -4,6 +4,7 @@ using Gameplay.GameControllers.Entities;
 using HarmonyLib;
 using Tools.Items;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
@@ -32,7 +33,7 @@ public class PenitentAreaAttackValues : ObjectEffectValues, IAccessible_Class<Pe
 
     public void GetValueFrom(PenitentAreaAttack obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -53,7 +54,7 @@ public class PenitentAreaAttackValues : ObjectEffectValues, IAccessible_Class<Pe
 
     public void SetValueTo(PenitentAreaAttack obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

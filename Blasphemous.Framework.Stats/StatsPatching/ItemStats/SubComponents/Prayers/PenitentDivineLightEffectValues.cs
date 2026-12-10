@@ -8,6 +8,7 @@ using HarmonyLib;
 using Tools.Items;
 using UnityEngine;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
@@ -50,7 +51,7 @@ public class PenitentDivineLightEffectValues : ObjectEffectValues, IAccessible_C
 
     public void GetValueFrom(PenitentDivineLightEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -69,7 +70,7 @@ public class PenitentDivineLightEffectValues : ObjectEffectValues, IAccessible_C
 
     public void SetValueTo(PenitentDivineLightEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

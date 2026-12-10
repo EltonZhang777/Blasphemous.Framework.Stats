@@ -26,7 +26,7 @@
     <PackageReference Include="Blasphemous.Framework.UI" Version="0.2.0" />
     <PackageReference Include="Blasphemous.ModdingAPI" Version="3.0.1" />
     <PackageReference Include="Blasphemous.GameLibs" Version="4.0.67" />
-    <PackageReference Include="Blasphemous.NewbieEltonLibs" Version="0.2.1" />
+    <PackageReference Include="Blasphemous.NewbieEltonLibs" Version="0.4.0" />
   </ItemGroup>
 
   <Target Name="Development" AfterTargets="PostBuildEvent">

@@ -1,12 +1,12 @@
-﻿using Blasphemous.CheatConsole;
+using Blasphemous.CheatConsole;
 using Blasphemous.NewbieEltonLibs.CheatConsole;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.PenitentStats;
 using Framework.Managers;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
 using System;
 using System.Collections.Generic;
+using Blasphemous.NewbieEltonLibs.Serialization;
 
 namespace Blasphemous.Framework.Stats.Commands;
 
@@ -21,12 +21,7 @@ internal class PenitentStatsCommand : AutoModCommand
         PenitentData data = new();
         string fileName = "penitent_data.json";
         data.GetValueFrom(Core.Logic.Penitent);
-        JsonSerializerSettings settings = new()
-        {
-            Converters = [
-                new StringEnumConverter(),
-                ]
-        };
+        JsonSerializerSettings settings = JsonSerializerSettingsFactory.CreatePenitentDataSettings();
         Main.StatsFramework.FileHandler.WriteJsonToContent(fileName, data, settings);
 
         Write($"Successfully exported penitent values to `{fileName}` !");

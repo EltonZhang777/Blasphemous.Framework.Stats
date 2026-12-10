@@ -2,6 +2,8 @@
 using Tools.Items;
 using UnityEngine;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Serialization;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
 
@@ -14,7 +16,7 @@ public class FamiliarSpawnEffectValues : ObjectEffectValues, IAccessible_Class<F
 
     public void GetValueFrom(FamiliarSpawnEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -24,7 +26,7 @@ public class FamiliarSpawnEffectValues : ObjectEffectValues, IAccessible_Class<F
 
     public void SetValueTo(FamiliarSpawnEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

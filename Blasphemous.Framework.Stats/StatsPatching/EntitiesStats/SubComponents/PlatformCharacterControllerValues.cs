@@ -2,6 +2,7 @@
 using CreativeSpore.SmartColliders;
 using Gameplay.GameControllers.Entities;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents;
 
@@ -20,7 +21,7 @@ public class PlatformCharacterControllerValues_Penitent : PlatformCharacterContr
     {
         base.GetValueFrom(pcc);
 
-        if (!TraverseUtils.Validate(pcc, x => x != null))
+        if (!ValidationUtils.Validate(pcc, x => x != null))
             return;
 
         platformDropTime = TraverseUtils.GetValue<float>(pcc, "PlatformDropTime", TraverseUtils.TraverseAccessType.Property);
@@ -34,7 +35,7 @@ public class PlatformCharacterControllerValues_Penitent : PlatformCharacterContr
     {
         base.SetValueTo(pcc);
 
-        if (!TraverseUtils.Validate(pcc, x => x != null))
+        if (!ValidationUtils.Validate(pcc, x => x != null))
             return;
 
         TraverseUtils.SetValueIfNotNull(ref pcc, "PlatformDropTime", platformDropTime, TraverseUtils.TraverseAccessType.Property);
@@ -60,7 +61,7 @@ public class PlatformCharacterControllerValues_Enemy : IAccessible_Class<Platfor
     /// <inheritdoc/>
     public virtual void GetValueFrom(PlatformCharacterController pcc)
     {
-        if (!TraverseUtils.Validate(pcc, x => x != null))
+        if (!ValidationUtils.Validate(pcc, x => x != null))
             return;
 
         walkingAcceleration = TraverseUtils.GetValue<float>(pcc, "WalkingAcc", TraverseUtils.TraverseAccessType.Property);
@@ -75,7 +76,7 @@ public class PlatformCharacterControllerValues_Enemy : IAccessible_Class<Platfor
     /// <inheritdoc/>
     public virtual void SetValueTo(PlatformCharacterController pcc)
     {
-        if (!TraverseUtils.Validate(pcc, x => x != null))
+        if (!ValidationUtils.Validate(pcc, x => x != null))
             return;
 
         TraverseUtils.SetValueIfNotNull(ref pcc, "WalkingAcc", walkingAcceleration, TraverseUtils.TraverseAccessType.Property);

@@ -1,6 +1,7 @@
 ﻿using Blasphemous.Framework.Stats.Components;
 using Tools.Items;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
@@ -12,7 +13,7 @@ public class PR203ElmFireLoopEffectValues : ObjectEffectValues, IAccessible_Clas
 {
     public void GetValueFrom(PR203ElmFireLoopEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -21,7 +22,7 @@ public class PR203ElmFireLoopEffectValues : ObjectEffectValues, IAccessible_Clas
 
     public void SetValueTo(PR203ElmFireLoopEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

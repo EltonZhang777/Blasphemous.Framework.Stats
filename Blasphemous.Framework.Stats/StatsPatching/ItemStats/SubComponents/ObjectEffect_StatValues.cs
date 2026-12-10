@@ -2,6 +2,7 @@
 using Framework.Inventory;
 using Gameplay.GameControllers.Entities;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 
@@ -18,7 +19,7 @@ public class ObjectEffect_StatValues : ObjectEffectValues, IAccessible_Class<Obj
     /// <inheritdoc/>
     public void GetValueFrom(ObjectEffect_Stat obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -35,7 +36,7 @@ public class ObjectEffect_StatValues : ObjectEffectValues, IAccessible_Class<Obj
     /// <inheritdoc/>
     public void SetValueTo(ObjectEffect_Stat obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

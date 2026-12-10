@@ -2,6 +2,7 @@
 using System;
 using Tools.Items;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Relics;
 
@@ -12,7 +13,7 @@ public class IncorruptHandBellValues : ObjectEffectValues, IAccessible_Class<Inc
 {
     public void GetValueFrom(IncorruptHandBell obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -22,7 +23,7 @@ public class IncorruptHandBellValues : ObjectEffectValues, IAccessible_Class<Inc
 
     public void SetValueTo(IncorruptHandBell obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

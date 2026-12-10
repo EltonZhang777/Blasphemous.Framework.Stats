@@ -152,7 +152,7 @@ class PR07_HitPatch
             out Vector3 position,
             out Vector2 direction)
         {
-            direction = Main.EntityOrientationToDirectionalVector(____owner.Status.Orientation);
+            direction = ____owner.Status.Orientation.ToDirectionalVector();
             bossInstantProjectileAttack.transform.localPosition = direction;
             position = bossInstantProjectileAttack.transform.position;
         }

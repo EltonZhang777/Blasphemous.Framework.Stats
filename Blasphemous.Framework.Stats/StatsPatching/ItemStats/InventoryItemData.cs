@@ -1,4 +1,4 @@
-﻿using Blasphemous.Framework.Stats.Components;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads;
@@ -10,7 +10,6 @@ using Framework.Inventory;
 using Framework.Managers;
 using HarmonyLib;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,6 +19,8 @@ using UnityEngine;
 using static Blasphemous.NewbieEltonLibs.Extensions.GameLibs.InventoryManagerExtensions;
 using static Framework.Managers.InventoryManager;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
+using Blasphemous.NewbieEltonLibs.Serialization;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 
@@ -185,7 +186,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     /// <inheritdoc/>
     public void GetValueFrom(BaseInventoryObject obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         vanillaEffects.Clear();
@@ -250,7 +251,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     /// <inheritdoc/>
     public void SetValueTo(BaseInventoryObject obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         isApplied = true;
@@ -283,14 +284,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
             foreach (ObjectEffectValues deletion in effectDeletions)
             {
 #if DEBUG
-                JsonSerializerSettings jsonSerializerSettings = new()
-                {
-                    Converters = [
-                        new StringEnumConverter(),
-                ],
-                    ReferenceLoopHandling = ReferenceLoopHandling.Ignore,
-                    PreserveReferencesHandling = PreserveReferencesHandling.None,
-                };
+                JsonSerializerSettings jsonSerializerSettings = JsonSerializerSettingsFactory.CreateInventoryComparisonSettings();
                 ModLog.Info($"Checking if \n`{JsonConvert.SerializeObject(vanillaEffect, Formatting.Indented, jsonSerializerSettings)}`\n matches deletion condition \n`{JsonConvert.SerializeObject(deletion, Formatting.Indented, jsonSerializerSettings)}`\n for inventory object `{obj.id}`!");
 #endif
 
@@ -346,7 +340,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     /// </summary>
     public void RevertValueTo(BaseInventoryObject obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         isApplied = false;

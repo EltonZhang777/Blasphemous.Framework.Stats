@@ -2,6 +2,7 @@
 using Gameplay.GameControllers.Entities;
 using Newtonsoft.Json;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents;
 
@@ -42,7 +43,7 @@ public class EntityStatsValues_Penitent : IAccessible_Class<EntityStats>
     /// <inheritdoc/>
     public void GetValueFrom(EntityStats stats)
     {
-        if (!TraverseUtils.Validate(stats, x => x != null))
+        if (!ValidationUtils.Validate(stats, x => x != null))
             return;
 
         life.GetValueFrom(stats.Life);
@@ -78,7 +79,7 @@ public class EntityStatsValues_Penitent : IAccessible_Class<EntityStats>
     /// <inheritdoc/>
     public void SetValueTo(EntityStats stats)
     {
-        if (!TraverseUtils.Validate(stats, x => x != null))
+        if (!ValidationUtils.Validate(stats, x => x != null))
             return;
 
         life.SetValueTo(stats.Life);
@@ -130,7 +131,7 @@ public class EntityStatsValues_Enemy : IAccessible_Class<EntityStats>
     /// <inheritdoc/>
     public void GetValueFrom(EntityStats stats)
     {
-        if (!TraverseUtils.Validate(stats, x => x != null))
+        if (!ValidationUtils.Validate(stats, x => x != null))
             return;
 
         life.GetValueFrom(stats.Life);
@@ -147,7 +148,7 @@ public class EntityStatsValues_Enemy : IAccessible_Class<EntityStats>
     /// <inheritdoc/>
     public void SetValueTo(EntityStats stats)
     {
-        if (!TraverseUtils.Validate(stats, x => x != null))
+        if (!ValidationUtils.Validate(stats, x => x != null))
             return;
 
         life.SetValueTo(stats.Life);

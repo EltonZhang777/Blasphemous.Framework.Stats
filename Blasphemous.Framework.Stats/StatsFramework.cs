@@ -1,4 +1,4 @@
-﻿global using BlasAttribute = Framework.FrameworkCore.Attributes.Logic.Attribute;
+global using BlasAttribute = Framework.FrameworkCore.Attributes.Logic.Attribute;
 global using UObject = UnityEngine.Object;
 using Blasphemous.CheatConsole;
 using Blasphemous.Framework.Stats.Commands;
@@ -12,8 +12,8 @@ using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.ModdingAPI;
 using Blasphemous.ModdingAPI.Helpers;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
 using System.IO;
+using Blasphemous.NewbieEltonLibs.Serialization;
 
 namespace Blasphemous.Framework.Stats;
 
@@ -52,15 +52,7 @@ public class StatsFramework : BlasMod
         provider.RegisterCommand(new PenitentStatsCommand());
         provider.RegisterCommand(new StatsPatchCommand());
 
-        JsonSerializerSettings jsonSerializerSettings = new()
-        {
-            Converters = [
-                new StringEnumConverter(),
-                ],
-            ReferenceLoopHandling = ReferenceLoopHandling.Ignore,
-            PreserveReferencesHandling = PreserveReferencesHandling.None,
-            TypeNameHandling = TypeNameHandling.Objects,
-        };
+        JsonSerializerSettings jsonSerializerSettings = JsonSerializerSettingsFactory.CreateStatsPatchSettings();
 #if DEBUG
         provider.RegisterStatsPatch(FileHandler.LoadDataAsJson<PenitentStatsPatch>("test_patch_penitent.json", jsonSerializerSettings));
         provider.RegisterStatsPatch(FileHandler.LoadDataAsJson<EnemyStatsPatch>("test_patch_enemy.json", jsonSerializerSettings));

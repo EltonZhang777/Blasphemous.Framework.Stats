@@ -3,6 +3,7 @@ using Blasphemous.ModdingAPI;
 using Framework.Inventory;
 using System.Collections.Generic;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 
@@ -26,7 +27,7 @@ public class ObjectEffectValues : IAccessible_Class<ObjectEffect>, IAccessible_P
     /// <inheritdoc/>
     public virtual void GetValueFrom(ObjectEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         effectType = TraverseUtils.GetValue<ObjectEffect.EffectType>(obj, "effectType", TraverseUtils.TraverseAccessType.Field);
@@ -48,7 +49,7 @@ public class ObjectEffectValues : IAccessible_Class<ObjectEffect>, IAccessible_P
     /// <inheritdoc/>
     public virtual void SetValueTo(ObjectEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         TraverseUtils.SetValueIfNotNull(ref obj, "effectType", effectType, TraverseUtils.TraverseAccessType.Field);

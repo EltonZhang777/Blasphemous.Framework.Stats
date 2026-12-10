@@ -1,5 +1,4 @@
-using Blasphemous.CheatConsole;
-using Blasphemous.NewbieEltonLibs.CheatConsole;
+﻿using Blasphemous.NewbieEltonLibs.CheatConsole;
 using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;

@@ -1,4 +1,4 @@
-global using BlasAttribute = Framework.FrameworkCore.Attributes.Logic.Attribute;
+﻿global using BlasAttribute = Framework.FrameworkCore.Attributes.Logic.Attribute;
 global using UObject = UnityEngine.Object;
 using Blasphemous.CheatConsole;
 using Blasphemous.Framework.Stats.Commands;

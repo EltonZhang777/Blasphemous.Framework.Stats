@@ -1,6 +1,6 @@
 # Spec 0002 — T7 待定 API 归属评估与落地计划
 
-> 状态：draft（T7 / issue #9 产物，本地 spec，gitignore 不进 git）。
+> 状态：draft（T7 / issue #9 产物，已纳入 git 跟踪；实际落地 lib 0.4.0，见 Further Notes）。
 > 关联：Spec 0001（`0001-migrate-to-newbieeltonlibs.md`）、issue #2（6 项候选清单）、issue #9（T7 落地）。
 
 ## Problem Statement
@@ -61,3 +61,4 @@ Spec 0001 迁移后，6 项候选 API 的归属（并入 `Blasphemous.NewbieElto
 - 事实核查时间点：`SerializableVector3` 1 处使用、`ItemCollection<T>` 0 使用、loadout 仅注释引用、`UnityEngineIgnoreConverter` 仅 DEBUG 命令使用、`EntityOrientationToDirectionalVector` 1 处使用（PR07）。
 - lib 0.4.0 已于 2026-11-11 发布到 NuGet；本仓库已于 2026-12-10 升级到 0.4.0 并完成替换（commit 4775417）。
 - 落地后更新本仓库 `CONTEXT.md`（已内嵌 AGENTS.md 领域词汇节）与 ADR：若 `ItemCollection`/`EntityOrientationToDirectionalVector` 移出，需修订词汇引用。（2026-12-10 已完成）
+- **旧导出兼容性**：T7 迁移前导出的 JSON 中，`SerializableVector3` 的 `$type` 指向本仓库已删除的本地类型 `Blasphemous.Framework.Stats.Components.SerializableVector3, StatsFramework`；当前版本使用 lib 的 `Blasphemous.NewbieEltonLibs.Serialization.SerializableVector3`。本仓库不提供向下兼容（不写 binder、不加迁移命令），旧导出需用当前版本重新导出（2026-12-10 决策，issue #12）。

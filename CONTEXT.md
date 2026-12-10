@@ -25,7 +25,7 @@
 
 ## Traverse Utils
 
-**Traverse Utils** 是 `Blasphemous.NewbieEltonLibs.Extensions.GameLibs.TraverseUtils`，用于通过 Harmony Traverse 读取和写入游戏字段或属性。常用 API 为 `GetValue`、`SetValue`、`SetValueIfNotNull`；条件校验用 `Blasphemous.NewbieEltonLibs.Extensions.GameLibs.ValidationUtils.Validate`（0.3.0 起 `TraverseUtils.Validate` 已 obsolete）。
+**Traverse Utils** 是 `Blasphemous.NewbieEltonLibs.Extensions.GameLibs.TraverseUtils`，用于通过 Harmony Traverse 读取和写入游戏字段或属性。常用 API 为 `GetValue`、`SetValue`、`SetValueIfNotNull`；条件校验用 `Blasphemous.NewbieEltonLibs.Extensions.System.ValidationUtils.Validate`（0.3.0 起 `TraverseUtils.Validate` 已 obsolete）。
 
 本仓库访问游戏私有成员统一使用 Traverse Utils。新增访问逻辑应复用该工具，不应散写直接反射或 `Traverse.Create`。
 

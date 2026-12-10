@@ -1,6 +1,6 @@
 # Spec 0003 — PR03 祷告持续时间（冷却）无法通过 JSON 修改（诊断 + 修复设计）
 
-> 状态：diagnosed（2025-09 调试遗留 bug 复盘定位，spec 文件已纳入 git 跟踪）。
+> 状态：implemented（2025-09 调试遗留 bug 复盘定位；2026-12-11 在 `issue-11-prayer-effect-time` 实现 Step 2：`effectDeletions` + `effectAdditions` 重建 `ItemTemporalEffectValues`，并在 `PatchItemStats` 末尾按 `Prayer.Awake` 逻辑重算 `Prayer.EffectTime`，显式 `prayerDuration` 优先。DEBUG 构建 0 errors；游戏内验收待执行）。追踪 issue：#11。
 > 来源：grilling 三轮推演（2025-09 桌面调试目录 `20250830 渎神1 数据魔改mod 修bug用祷文数据对比` 四个 JSON 复盘）。
 
 ## Problem Statement

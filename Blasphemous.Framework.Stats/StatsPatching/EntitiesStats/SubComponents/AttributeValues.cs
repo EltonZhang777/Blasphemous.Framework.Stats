@@ -2,6 +2,7 @@
 using Framework.FrameworkCore.Attributes.Logic;
 using System;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents;
 
@@ -20,7 +21,7 @@ public class AttributeValues : IAccessible_Class<BlasAttribute>
     /// <inheritdoc/>
     public void GetValueFrom(BlasAttribute attr)
     {
-        if (!TraverseUtils.Validate(attr, x => x != null))
+        if (!ValidationUtils.Validate(attr, x => x != null))
             return;
 
         baseValue = TraverseUtils.GetValue<float>(attr, "Base", TraverseUtils.TraverseAccessType.Property);
@@ -37,7 +38,7 @@ public class AttributeValues : IAccessible_Class<BlasAttribute>
     /// </summary>
     public void SetValueTo(BlasAttribute attr)
     {
-        if (!TraverseUtils.Validate(attr, x => x != null))
+        if (!ValidationUtils.Validate(attr, x => x != null))
             return;
 
         // reset `_bonusValue` since it won't be properly reset in vanilla code

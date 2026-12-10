@@ -25,7 +25,7 @@
 
 ## Traverse Utils
 
-**Traverse Utils** 是 `Blasphemous.NewbieEltonLibs.Extensions.GameLibs.TraverseUtils`，用于通过 Harmony Traverse 读取和写入游戏字段或属性。常用 API 为 `GetValue`、`SetValue`、`SetValueIfNotNull` 和 `Validate`。
+**Traverse Utils** 是 `Blasphemous.NewbieEltonLibs.Extensions.GameLibs.TraverseUtils`，用于通过 Harmony Traverse 读取和写入游戏字段或属性。常用 API 为 `GetValue`、`SetValue`、`SetValueIfNotNull`；条件校验用 `Blasphemous.NewbieEltonLibs.Extensions.GameLibs.ValidationUtils.Validate`（0.3.0 起 `TraverseUtils.Validate` 已 obsolete）。
 
 本仓库访问游戏私有成员统一使用 Traverse Utils。新增访问逻辑应复用该工具，不应散写直接反射或 `Traverse.Create`。
 
@@ -37,7 +37,7 @@
 
 **Loadout** 是忏悔者当前装备组合：念珠槽位、圣剑之心、祷告和遗物槽位。`SaveCurrentEquipmentAsLoadout` 保存组合，`EquipItemsInLoadout` 重新装备组合。
 
-Loadout 存取与 `UnityEngineIgnoreConverter`、本仓库的 `JsonSerializerSettings` 组装属于 mod 强耦合逻辑，不能仅因通用性而视为 `NewbieEltonLibs` 的替代 API。
+Loadout 存取属于本仓库的 mod 强耦合逻辑；`UnityEngineIgnoreConverter` 与 `JsonSerializerSettings` 工厂已迁入 `Blasphemous.NewbieEltonLibs`（0.4.0），本仓库不再维护本地实现。
 
 ## Item ID prefix
 

@@ -1,4 +1,4 @@
-﻿using Blasphemous.CheatConsole;
+using Blasphemous.CheatConsole;
 using Blasphemous.NewbieEltonLibs.CheatConsole;
 using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
@@ -9,11 +9,9 @@ using Blasphemous.ModdingAPI;
 using Framework.Inventory;
 using Framework.Managers;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
-using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Blasphemous.NewbieEltonLibs.Serialization;
 
 namespace Blasphemous.Framework.Stats.Commands;
 
@@ -103,15 +101,7 @@ internal class StatsPatchCommand : AutoModCommand
             return;
 
         string exportPath = Path.Combine(Main.StatsFramework.FileHandler.ContentFolder, $"exported--{patchName}.json");
-        JsonSerializerSettings jsonSerializerSettings = new()
-        {
-            Converters = [
-                new StringEnumConverter(),
-                ],
-            ReferenceLoopHandling = ReferenceLoopHandling.Ignore,
-            PreserveReferencesHandling = PreserveReferencesHandling.None,
-            TypeNameHandling = TypeNameHandling.Objects,
-        };
+        JsonSerializerSettings jsonSerializerSettings = JsonSerializerSettingsFactory.CreateStatsPatchSettings();
 
         File.WriteAllText(
             exportPath,
@@ -128,16 +118,7 @@ internal class StatsPatchCommand : AutoModCommand
     private void SubCommand_ExportAllInventoryItems(string[] parameters)
     {
         // WIP!
-        JsonSerializerSettings jsonSerializerSettings = new()
-        {
-            Converters = [
-                new UnityEngineIgnoreConverter(),
-                new StringEnumConverter(),
-                ],
-            ReferenceLoopHandling = ReferenceLoopHandling.Ignore,
-            PreserveReferencesHandling = PreserveReferencesHandling.None,
-            TypeNameHandling = TypeNameHandling.Objects,
-        };
+        JsonSerializerSettings jsonSerializerSettings = JsonSerializerSettingsFactory.CreateInventoryExportSettings();
 
         InventoryItemStatsPatch patch = new();
         foreach (BaseInventoryObject item in Core.InventoryManager.GetAllInventoryObjects())
@@ -184,35 +165,5 @@ internal class StatsPatchCommand : AutoModCommand
 
         targetPatch.isActive = active;
         return true;
-    }
-}
-
-public class UnityEngineIgnoreConverter : JsonConverter
-{
-    public override bool CanConvert(Type objectType)
-    {
-        // List of types to ignore
-        List<System.Type> ignoredTypes = [
-            typeof(UnityEngine.GameObject),
-            typeof(UnityEngine.Transform),
-            typeof(UnityEngine.Texture),
-            typeof(UnityEngine.Sprite),
-            typeof(UnityEngine.UI.Image),
-            typeof(UnityEngine.Material)
-            ];
-
-        return ignoredTypes.Contains(objectType);
-    }
-
-    public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
-    {
-        // Simply write a null value for ignored types
-        writer.WriteNull();
-    }
-
-    public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer)
-    {
-        // Handle deserialization if necessary, or just return null
-        return null;
     }
 }

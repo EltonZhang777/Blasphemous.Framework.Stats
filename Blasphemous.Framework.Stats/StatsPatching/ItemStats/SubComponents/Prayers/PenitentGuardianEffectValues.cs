@@ -1,6 +1,7 @@
 ﻿using Blasphemous.Framework.Stats.Components;
 using Tools.Items;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
@@ -17,7 +18,7 @@ public class PenitentGuardianEffectValues : ObjectEffectValues, IAccessible_Clas
 
     public void GetValueFrom(PenitentGuardianEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -27,7 +28,7 @@ public class PenitentGuardianEffectValues : ObjectEffectValues, IAccessible_Clas
 
     public void SetValueTo(PenitentGuardianEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

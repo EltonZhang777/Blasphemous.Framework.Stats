@@ -21,10 +21,10 @@ dotnet build Blasphemous.Framework.Stats.sln -c Debug
 
 | 路径 | 职责 |
 |---|---|
-| `Main.cs` | BepInEx 入口（`Main`）。含全部 Harmony `Traverse` 反射读写工具方法（`GetValue`/`SetValue`/`SetValueIfNotNull`/`SetValueIfValidated`/`Validate`） |
+| `Main.cs` | BepInEx 入口（`Main`），仅创建 `StatsFramework`；Harmony `Traverse` 读写走 lib `TraverseUtils` / `ValidationUtils` |
 | `StatsFramework.cs` | `BlasMod` 主类。`OnRegisterServices` 注册命令、加载 JSON、配置 JsonSerializerSettings；`OnLevelLoaded` 触发 `PatchController.PatchAllStats()` |
 | `StatsPatching/` | **核心：JSON 可序列化的数据 patch 体系**（见下节） |
-| `Components/` | 支撑接口与基类：`IStatsPatchable`、`IAccessible_Class/_Struct/_Polymorphic`、`BaseStatsPatch`、`EquipmentLoadout`、`ItemCollection<T>`、`SerializableVector3` |
+| `Components/` | 支撑接口与基类：`IStatsPatchable`、`IAccessible_Class/_Struct/_Polymorphic`、`BaseStatsPatch`、`EquipmentLoadout`（`SerializableVector3` 已改用 lib，`ItemCollection<T>` 已删除） |
 | `Patches/` | 运行时控制器 + Harmony patch。`PatchController`（按类型批量应用 patch）、`HitPatchController` + `HitPatchData`（伤害计算）、`ItemPatches/`（祈祷特效重写）、`MechanicsPatches/`（机制修复） |
 | `Commands/` | CheatConsole 命令：`statspatch`（list/activate/deactivate + DEBUG 下 exportjson）、`penitentstats`（DEBUG 下 export/importjson） |
 | `Extensions/` | `InventoryManagerExtensions`（物品 ID → 对象、loadout 存取）、`ModHitExtensions`（自定义 Hit 注入）、`FileHandlerExtensions`/`ConfigHandlerExtensions`（带 JsonSerializerSettings 的读写）、`ModCommandExtensions` |
@@ -54,7 +54,7 @@ dotnet build Blasphemous.Framework.Stats.sln -c Debug
 
 ## 编码约定
 
-- **访问私有成员一律用 `Main.GetValue<T>` / `Main.SetValue*`**（内部是 Harmony `Traverse`），不要直接反射或 `Traverse.Create` 散写。nullable 写入用 `SetValueIfNotNull`，条件校验用 `SetValueIfValidated`。
+- **访问私有成员一律用 lib `TraverseUtils.GetValue` / `TraverseUtils.SetValue`**（内部是 Harmony `Traverse`），不要直接反射或 `Traverse.Create` 散写。nullable 写入用 `SetValueIfNotNull`，条件校验用 `ValidationUtils.Validate`（本地 `Main.*` 与 `SetValueIfValidated` 已删除）。
 - **JSON 多态**：`JsonSerializerSettings` 必须带 `TypeNameHandling.Objects` + `StringEnumConverter`（见 `StatsFramework.OnRegisterServices`）。JSON 里每个 effect 需要 `"$type": "<完整类型名>, StatsFramework"`。新增 effect 派生类要同时加入 `InventoryItemData.scriptTypeToJsonType` 映射（vanilla MonoBehaviour 类型 ↔ JSON 类型），否则序列化/反序列化失败。
 - **物品 ID 前缀约定**（`GetItemTypeFromId`）：`RE`=遗物、`RB`=念珠、`QI`=任务物品、`PR`=祷告、`CO`=收集品、`HE`=剑。
 - **公共 API 写 XML 注释**（`<inheritdoc/>` 也行）；新公共类型缺注释会新增 CS1591 警告。

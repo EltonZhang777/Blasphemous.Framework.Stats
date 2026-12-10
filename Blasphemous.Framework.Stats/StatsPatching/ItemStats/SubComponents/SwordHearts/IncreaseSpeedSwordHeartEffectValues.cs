@@ -2,6 +2,7 @@
 using Framework.Inventory;
 using Gameplay.GameControllers.Penitent.Abilities;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
 
@@ -14,7 +15,7 @@ public class IncreaseSpeedSwordHeartEffectValues : ObjectEffectValues, IAccessib
 
     public void GetValueFrom(IncreaseSpeedSwordHeartEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -24,7 +25,7 @@ public class IncreaseSpeedSwordHeartEffectValues : ObjectEffectValues, IAccessib
 
     public void SetValueTo(IncreaseSpeedSwordHeartEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

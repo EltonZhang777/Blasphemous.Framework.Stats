@@ -59,5 +59,5 @@ Spec 0001 迁移后，6 项候选 API 的归属（并入 `Blasphemous.NewbieElto
 ## Further Notes
 
 - 事实核查时间点：`SerializableVector3` 1 处使用、`ItemCollection<T>` 0 使用、loadout 仅注释引用、`UnityEngineIgnoreConverter` 仅 DEBUG 命令使用、`EntityOrientationToDirectionalVector` 1 处使用（PR07）。
-- lib 当前版本 0.2.1（HEAD 一致）；入 lib 项需 lib 发版后才能替换。
-- 落地后更新本仓库 `CONTEXT.md`（已内嵌 AGENTS.md 领域词汇节）与 ADR：若 `ItemCollection`/`EntityOrientationToDirectionalVector` 移出，需修订词汇引用。
+- lib 0.4.0 已于 2026-11-11 发布到 NuGet；本仓库已于 2026-12-10 升级到 0.4.0 并完成替换（commit 4775417）。
+- 落地后更新本仓库 `CONTEXT.md`（已内嵌 AGENTS.md 领域词汇节）与 ADR：若 `ItemCollection`/`EntityOrientationToDirectionalVector` 移出，需修订词汇引用。（2026-12-10 已完成）

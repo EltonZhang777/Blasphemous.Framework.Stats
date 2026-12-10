@@ -1,6 +1,7 @@
 ﻿using Blasphemous.Framework.Stats.Components;
 using Tools.Items;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
 
@@ -13,7 +14,7 @@ public class BloodPenitenceBeadEffectValues : ObjectEffectValues, IAccessible_Cl
 
     public void GetValueFrom(BloodPenitenceBeadEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -23,7 +24,7 @@ public class BloodPenitenceBeadEffectValues : ObjectEffectValues, IAccessible_Cl
 
     public void SetValueTo(BloodPenitenceBeadEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

@@ -2,6 +2,7 @@
 using Blasphemous.Framework.Stats.Patches;
 using Tools.Items;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
@@ -15,7 +16,7 @@ public class PenitentCrawlerOrbsEffectValues : ObjectEffectValues, IAccessible_C
 
     public void GetValueFrom(PenitentCrawlerOrbsEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -29,7 +30,7 @@ public class PenitentCrawlerOrbsEffectValues : ObjectEffectValues, IAccessible_C
 
     public void SetValueTo(PenitentCrawlerOrbsEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

@@ -4,6 +4,7 @@ using Blasphemous.Framework.Stats.Patches.ItemPatches;
 using Tools.Items;
 using UnityEngine;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
@@ -19,7 +20,7 @@ public class PenitentLightBeamEffectValues : ObjectEffectValues, IAccessible_Cla
 
     public void GetValueFrom(PenitentLightBeamEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -34,7 +35,7 @@ public class PenitentLightBeamEffectValues : ObjectEffectValues, IAccessible_Cla
 
     public void SetValueTo(PenitentLightBeamEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

@@ -3,6 +3,7 @@ using Framework.Inventory;
 using Framework.Managers;
 using HarmonyLib;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
 
@@ -43,7 +44,7 @@ public class CloisteredGemBeadEffectValues : ObjectEffectValues, IAccessible_Cla
 
     public void GetValueFrom(CloisteredGemBeadEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -62,7 +63,7 @@ public class CloisteredGemBeadEffectValues : ObjectEffectValues, IAccessible_Cla
 
     public void SetValueTo(CloisteredGemBeadEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

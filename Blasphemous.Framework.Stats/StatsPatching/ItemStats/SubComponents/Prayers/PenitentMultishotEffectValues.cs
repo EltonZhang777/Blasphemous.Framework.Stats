@@ -6,6 +6,7 @@ using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Penitent.Abilities;
 using Tools.Items;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
@@ -39,7 +40,7 @@ public class PenitentMultishotEffectValues : ObjectEffectValues, IAccessible_Cla
 
     public void GetValueFrom(PenitentMultishotEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.GetValueFrom(obj);
@@ -59,7 +60,7 @@ public class PenitentMultishotEffectValues : ObjectEffectValues, IAccessible_Cla
 
     public void SetValueTo(PenitentMultishotEffect obj)
     {
-        if (!TraverseUtils.Validate(obj, x => x != null))
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
         base.SetValueTo(obj);

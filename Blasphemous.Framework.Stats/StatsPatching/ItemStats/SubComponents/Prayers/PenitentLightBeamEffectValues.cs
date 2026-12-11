@@ -1,10 +1,10 @@
-﻿using Blasphemous.Framework.Stats.Components;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.Patches.ItemPatches;
-using Tools.Items;
-using UnityEngine;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Tools.Items;
+using UnityEngine;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 

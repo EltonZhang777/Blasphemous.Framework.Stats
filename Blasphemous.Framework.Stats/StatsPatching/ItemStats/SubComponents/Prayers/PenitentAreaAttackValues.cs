@@ -1,14 +1,14 @@
-﻿using Blasphemous.Framework.Stats.Components;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.Patches;
+using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Gameplay.GameControllers.Entities;
 using HarmonyLib;
 using Newtonsoft.Json;
 using System.Collections.Generic;
 using Tools.Items;
 using UnityEngine;
-using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
-using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
-using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 

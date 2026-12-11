@@ -1,4 +1,4 @@
-﻿using Blasphemous.Framework.Stats.Components;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using Framework.Managers;

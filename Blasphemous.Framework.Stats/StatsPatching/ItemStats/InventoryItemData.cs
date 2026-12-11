@@ -1,11 +1,14 @@
-﻿using Blasphemous.Framework.Stats.Components;
-using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Relics;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
 using Blasphemous.ModdingAPI;
+using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Blasphemous.NewbieEltonLibs.Serialization;
 using Framework.Inventory;
 using Framework.Managers;
 using HarmonyLib;
@@ -18,9 +21,6 @@ using Tools.Items;
 using UnityEngine;
 using static Blasphemous.NewbieEltonLibs.Extensions.GameLibs.InventoryManagerExtensions;
 using static Framework.Managers.InventoryManager;
-using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
-using Blasphemous.NewbieEltonLibs.Serialization;
-using Blasphemous.NewbieEltonLibs.Extensions.System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 
@@ -79,7 +79,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     internal List<MonoBehaviour> vanillaMonoBehaviors = [];
 
     /// <summary>
-    /// Vanilla <see cref="ObjectEffect"/>s of the item, serialized as <see cref="ObjectEffectValues"/> for inspection. 
+    /// Vanilla <see cref="ObjectEffect"/>s of the item, serialized as <see cref="ObjectEffectValues"/> for inspection.
     /// Dictionary value indicates whether this effect is deleted by the deletion process.
     /// </summary>
     internal Dictionary<ObjectEffectValues, bool> vanillaEffectsToIsDeleted = [];
@@ -104,7 +104,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
         { typeof(ItemGhostTrail), typeof(ItemGhostTrailValues) },
         { typeof(ItemFlag), typeof(ItemFlagValues) },
         { typeof(ItemTemporalEffect), typeof(ItemTemporalEffectValues)},
-        
+
         // beads
         { typeof(BloodPenitenceBeadEffect), typeof(BloodPenitenceBeadEffectValues) },
         { typeof(GuiltPenitenceBeadEffect), typeof(GuiltPenitenceBeadEffectValues) },
@@ -577,8 +577,8 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     }
 
     /// <summary>
-    /// First check type, if the <paramref name="target"/> and <paramref name="conditions"/> are not of the same type, return false. 
-    /// Then check if the non-null fields of <paramref name="conditions"/> object matches the corresponding fields of <paramref name="target"/>. 
+    /// First check type, if the <paramref name="target"/> and <paramref name="conditions"/> are not of the same type, return false.
+    /// Then check if the non-null fields of <paramref name="conditions"/> object matches the corresponding fields of <paramref name="target"/>.
     /// If all the checked fields match, returns true.
     /// </summary>
     internal static bool ObjectEffectValuesMatchEvaluator(ObjectEffectValues target, ObjectEffectValues conditions)

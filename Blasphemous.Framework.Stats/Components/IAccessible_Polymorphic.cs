@@ -1,4 +1,4 @@
-﻿namespace Blasphemous.Framework.Stats.Components;
+namespace Blasphemous.Framework.Stats.Components;
 
 public interface IAccessible_Polymorphic
 {

@@ -1,4 +1,4 @@
-﻿using Blasphemous.Framework.Stats.Components;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents;
 using CreativeSpore.SmartColliders;
 using Gameplay.GameControllers.Enemies.Framework.Attack;

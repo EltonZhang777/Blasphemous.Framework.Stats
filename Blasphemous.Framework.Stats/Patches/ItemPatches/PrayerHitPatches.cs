@@ -1,6 +1,7 @@
-﻿using Blasphemous.Framework.Stats.Extensions;
-using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.Framework.Stats.Extensions;
 using Blasphemous.ModdingAPI;
+using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using Framework.FrameworkCore;
 using Framework.Managers;
 using Gameplay.GameControllers.Bosses.CommonAttacks;
@@ -14,7 +15,6 @@ using HarmonyLib;
 using System.Collections;
 using Tools.Items;
 using UnityEngine;
-using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 
 namespace Blasphemous.Framework.Stats.Patches.ItemPatches;
 

@@ -1,0 +1,108 @@
+name: Validate PR
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+# The two jobs are intentionally independent: each runs the full local gate and
+# reports on its own, so a failure in one never hides the result of the other.
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # The solution lives at the repository root and the Mod project lives one
+      # level down; resolve both so a layout change fails loudly instead of
+      # silently building the wrong thing.
+      - name: Resolve the solution and the Mod project
+        id: paths
+        run: |
+          $solutions = @(Get-ChildItem -Path . -Filter *.sln -File | ForEach-Object { $_.Name })
+          if ($solutions.Count -ne 1) {
+            throw "expected exactly one solution at the repository root, found $($solutions.Count): $($solutions -join ', ')"
+          }
+
+          $modProjects = @(Get-ChildItem -Path 'Blasphemous.Framework.Stats' -Filter *.csproj -File | ForEach-Object { $_.Name })
+          if ($modProjects.Count -ne 1) {
+            throw "expected exactly one Mod project under Blasphemous.Framework.Stats, found $($modProjects.Count): $($modProjects -join ', ')"
+          }
+
+          "solution=$($solutions[0])" >> $env:GITHUB_OUTPUT
+
+      - name: Restore
+        run: dotnet restore ${{ steps.paths.outputs.solution }}
+
+      - name: Build
+        run: >-
+          dotnet build ${{ steps.paths.outputs.solution }}
+          --configuration Release
+          --no-restore
+          -p:DeployToGame=false
+
+      - name: Test
+        run: >-
+          dotnet test ${{ steps.paths.outputs.solution }}
+          --configuration Release
+          --no-build
+
+  formatting:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # The solution lives at the repository root and the Mod project lives one
+      # level down; resolve both so a layout change fails loudly instead of
+      # silently building the wrong thing.
+      - name: Resolve the solution and the Mod project
+        id: paths
+        run: |
+          $solutions = @(Get-ChildItem -Path . -Filter *.sln -File | ForEach-Object { $_.Name })
+          if ($solutions.Count -ne 1) {
+            throw "expected exactly one solution at the repository root, found $($solutions.Count): $($solutions -join ', ')"
+          }
+
+          $modProjects = @(Get-ChildItem -Path 'Blasphemous.Framework.Stats' -Filter *.csproj -File | ForEach-Object { $_.Name })
+          if ($modProjects.Count -ne 1) {
+            throw "expected exactly one Mod project under Blasphemous.Framework.Stats, found $($modProjects.Count): $($modProjects -join ', ')"
+          }
+
+          "solution=$($solutions[0])" >> $env:GITHUB_OUTPUT
+
+      - name: Check CRLF line endings
+        run: ./scripts/check-crlf.ps1
+
+      - name: Restore
+        run: dotnet restore ${{ steps.paths.outputs.solution }}
+
+      - name: Verify whitespace formatting
+        run: >-
+          dotnet format whitespace ${{ steps.paths.outputs.solution }}
+          --no-restore
+          --verify-no-changes
+
+      - name: Verify style formatting
+        run: >-
+          dotnet format style ${{ steps.paths.outputs.solution }}
+          --severity warn
+          --no-restore
+          --verify-no-changes

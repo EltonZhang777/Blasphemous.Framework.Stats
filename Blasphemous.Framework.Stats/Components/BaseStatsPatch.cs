@@ -1,4 +1,4 @@
-﻿using Blasphemous.ModdingAPI;
+using Blasphemous.ModdingAPI;
 using Framework.Managers;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;

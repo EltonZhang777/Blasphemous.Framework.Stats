@@ -1,4 +1,4 @@
-﻿using Blasphemous.Framework.Stats.Components;
+using Blasphemous.Framework.Stats.Components;
 using System.Collections.Generic;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.EnemyStats;

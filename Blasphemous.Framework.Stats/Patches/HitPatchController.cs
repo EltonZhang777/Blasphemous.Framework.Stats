@@ -1,4 +1,4 @@
-﻿using Blasphemous.Framework.Stats.StatsPatching;
+using Blasphemous.Framework.Stats.StatsPatching;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 using Framework.Managers;
@@ -99,7 +99,7 @@ internal class HitPatchController
     }
 
     /// <summary>
-    /// Determines if a hit patch should be active. 
+    /// Determines if a hit patch should be active.
     /// It should activate if any active patch contains a modification to the specified child type of <see cref="ObjectEffectValues"/>
     /// </summary>
     public static bool AnyActiveModificationOf<T>() where T : ObjectEffectValues

@@ -1,8 +1,8 @@
-﻿using Blasphemous.Framework.Stats.Components;
-using Framework.FrameworkCore.Attributes.Logic;
-using System;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Framework.FrameworkCore.Attributes.Logic;
+using System;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents;
 
@@ -33,7 +33,7 @@ public class AttributeValues : IAccessible_Class<BlasAttribute>
     }
 
     /// <summary>
-    /// Write everything but bonusValue and finalValue of this instance to the specified <see cref="Attribute"/>. 
+    /// Write everything but bonusValue and finalValue of this instance to the specified <see cref="Attribute"/>.
     /// Safe method of writing since it does not directly modify finalValue
     /// </summary>
     public void SetValueTo(BlasAttribute attr)

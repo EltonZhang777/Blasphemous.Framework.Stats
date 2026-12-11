@@ -1,8 +1,8 @@
-﻿using Blasphemous.Framework.Stats.Components;
-using CreativeSpore.SmartColliders;
-using Gameplay.GameControllers.Entities;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using CreativeSpore.SmartColliders;
+using Gameplay.GameControllers.Entities;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents;
 

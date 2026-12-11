@@ -1,4 +1,4 @@
-﻿using Blasphemous.Framework.Stats.Components;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.EnemyStats;
 using Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.PenitentStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
@@ -48,7 +48,7 @@ public static class StatsPatchRegister
     }
 
     /// <summary>
-    /// Registers a new stats patch 
+    /// Registers a new stats patch
     /// </summary>
     public static void RegisterStatsPatch(
         this ModServiceProvider provider,

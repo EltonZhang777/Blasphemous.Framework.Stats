@@ -1,9 +1,9 @@
-﻿using Blasphemous.ModdingAPI;
+using Blasphemous.ModdingAPI;
+using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using Framework.Managers;
 using Gameplay.GameControllers.Penitent.Attack;
 using HarmonyLib;
 using UnityEngine;
-using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 
 namespace Blasphemous.Framework.Stats.Patches.ItemPatches;
 

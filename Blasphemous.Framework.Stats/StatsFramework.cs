@@ -1,8 +1,7 @@
-﻿global using BlasAttribute = Framework.FrameworkCore.Attributes.Logic.Attribute;
+global using BlasAttribute = Framework.FrameworkCore.Attributes.Logic.Attribute;
 global using UObject = UnityEngine.Object;
 using Blasphemous.CheatConsole;
 using Blasphemous.Framework.Stats.Commands;
-using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.Patches.ItemPatches;
 using Blasphemous.Framework.Stats.StatsPatching;
@@ -11,9 +10,10 @@ using Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.PenitentStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.ModdingAPI;
 using Blasphemous.ModdingAPI.Helpers;
+using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
+using Blasphemous.NewbieEltonLibs.Serialization;
 using Newtonsoft.Json;
 using System.IO;
-using Blasphemous.NewbieEltonLibs.Serialization;
 
 namespace Blasphemous.Framework.Stats;
 

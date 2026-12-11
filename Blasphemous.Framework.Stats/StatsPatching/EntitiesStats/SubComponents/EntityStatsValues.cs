@@ -1,8 +1,8 @@
-﻿using Blasphemous.Framework.Stats.Components;
-using Gameplay.GameControllers.Entities;
-using Newtonsoft.Json;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Gameplay.GameControllers.Entities;
+using Newtonsoft.Json;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents;
 

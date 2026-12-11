@@ -1,4 +1,4 @@
-﻿using BepInEx;
+using BepInEx;
 using Blasphemous.ModdingAPI;
 
 namespace Blasphemous.Framework.Stats;

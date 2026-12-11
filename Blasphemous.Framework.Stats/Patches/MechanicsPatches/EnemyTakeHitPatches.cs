@@ -1,11 +1,11 @@
-﻿using Gameplay.GameControllers.Enemies.Framework.Damage;
+using Gameplay.GameControllers.Enemies.Framework.Damage;
 using Gameplay.GameControllers.Entities;
 using HarmonyLib;
 
 namespace Blasphemous.Framework.Stats.Patches.MechanicsPatches;
 
 /// <summary>
-/// Make EnemyDamageArea.TakeDamageAmount apply damage reduction of the enemy. 
+/// Make EnemyDamageArea.TakeDamageAmount apply damage reduction of the enemy.
 /// (Yes, vanilla enemies don't use damage reduction even if it's non-zero)
 /// </summary>
 [HarmonyPatch(typeof(EnemyDamageArea), "TakeDamageAmount", [typeof(Hit)])]

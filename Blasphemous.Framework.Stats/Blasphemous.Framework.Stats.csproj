@@ -29,6 +29,11 @@
     <PackageReference Include="Blasphemous.NewbieEltonLibs" Version="0.4.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Expose the generated ModInfo type to the metadata test project. -->
+    <InternalsVisibleTo Include="Blasphemous.Framework.Stats.Tests" />
+  </ItemGroup>
+
   <Target Name="AddGeneratedFile" BeforeTargets="BeforeCompile;CoreCompile" Inputs="$(MSBuildAllProjects)" Outputs="$(IntermediateOutputPath)GeneratedFile.cs">
 
     <!-- Create ModInfo class from relevant data -->

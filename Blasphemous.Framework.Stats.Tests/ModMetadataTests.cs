@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using System.Reflection;
 using Xunit;
@@ -22,7 +21,7 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Equal("Blasphemous.Framework.Stats", ModInfo.MOD_ID);
             Assert.Equal("Stats Framework", ModInfo.MOD_NAME);
             Assert.Equal("NewbieElton", ModInfo.MOD_AUTHOR);
-            Assert.True(Version.TryParse(ModInfo.MOD_VERSION, out _), "MOD_VERSION must be a parseable version.");
+            Assert.Matches(@"^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.\-+]+)?$", ModInfo.MOD_VERSION);
         }
     }
 }

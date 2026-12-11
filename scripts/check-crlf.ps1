@@ -22,7 +22,7 @@ if ($rootExit -ne 0 -or [string]::IsNullOrWhiteSpace($root)) {
 }
 $root = $root.Trim()
 
-$output = (& git -c core.quotePath=false ls-files -z -- '*.cs') -join "`n"
+$output = (& git -C $root -c core.quotePath=false ls-files -z --full-name -- '*.cs') -join "`n"
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'check-crlf: unable to list tracked C# files with git.'
     exit 1

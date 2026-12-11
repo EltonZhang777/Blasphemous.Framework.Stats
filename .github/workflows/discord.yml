@@ -1,0 +1,34 @@
+name: Discord
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  notify:
+    if: ${{ !github.event.release.draft && !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    env:
+      WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+      RELEASE_NAME: ${{ github.event.release.name }}
+      RELEASE_URL: ${{ github.event.release.html_url }}
+    steps:
+      - name: Notify Discord
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WEBHOOK_URL)) {
+            Write-Host "::warning::WEBHOOK_URL is not configured; skipping the Discord notification."
+            exit 0
+          }
+
+          $payload = jq -c -n --arg content "Release published: $env:RELEASE_NAME - $env:RELEASE_URL" '{content: $content}'
+          curl --silent --show-error --fail-with-body `
+            --header "Content-Type: application/json" `
+            --data "$payload" `
+            "$env:WEBHOOK_URL"

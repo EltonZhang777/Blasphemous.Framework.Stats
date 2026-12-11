@@ -29,38 +29,10 @@
     <PackageReference Include="Blasphemous.NewbieEltonLibs" Version="0.4.0" />
   </ItemGroup>
 
-  <Target Name="Development" AfterTargets="PostBuildEvent">
-
-    <!-- Get dev and export folders -->
-    <PropertyGroup>
-      <DevFolder>C:\Program Files (x86)\Steam\steamapps\common\Blasphemous\Modding\</DevFolder>
-      <ExportFolder>$(SolutionDir)\publish\$(TargetName)</ExportFolder>
-    </PropertyGroup>
-    
-    <!-- Get plugin & resources -->
-    <ItemGroup>
-      <PluginDll Include="$(TargetPath)" />
-      <!-- Copy the NewbieEltonLibs dependency DLL alongside the plugin (game needs it at runtime) -->
-      <LibDeps Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'Blasphemous.NewbieEltonLibs'" />
-      <Resources Include="$(SolutionDir)\resources\**\*.*" />
-    </ItemGroup>
-
-    <!-- Clear export folder -->
-    <RemoveDir Directories="$(ExportFolder)" />
-
-    <!-- Copy plugin & resources to dev folder -->
-    <Copy SourceFiles="@(Resources)" DestinationFolder="$(ExportFolder)\%(RecursiveDir)" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(PluginDll)" DestinationFolder="$(ExportFolder)\plugins" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(LibDeps)" DestinationFolder="$(ExportFolder)\plugins" SkipUnchangedFiles="true" />
-
-    <!-- Copy plugin & resources to export folder -->
-    <Copy SourceFiles="@(Resources)" DestinationFolder="$(DevFolder)\%(RecursiveDir)" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(PluginDll)" DestinationFolder="$(DevFolder)\plugins" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(LibDeps)" DestinationFolder="$(DevFolder)\plugins" SkipUnchangedFiles="true" />
-
-    <ZipDirectory SourceDirectory="$(ExportFolder)" DestinationFile="$(ExportFolder)\..\$(TargetName).zip" Overwrite="true" />
-
-  </Target>
+  <ItemGroup>
+    <!-- Expose the generated ModInfo type to the metadata test project. -->
+    <InternalsVisibleTo Include="Blasphemous.Framework.Stats.Tests" />
+  </ItemGroup>
 
   <Target Name="AddGeneratedFile" BeforeTargets="BeforeCompile;CoreCompile" Inputs="$(MSBuildAllProjects)" Outputs="$(IntermediateOutputPath)GeneratedFile.cs">
 
@@ -80,6 +52,7 @@
     <WriteLinesToFile Lines="$(GeneratedText)" File="$(GeneratedFilePath)" WriteOnlyWhenDifferent="true" Overwrite="true" />
 
   </Target>
-  
+
+  <Import Project="$(MSBuildThisFileDirectory)..\PackageMod.targets" />
 </Project>
 

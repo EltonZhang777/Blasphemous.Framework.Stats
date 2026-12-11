@@ -1,0 +1,59 @@
+<Project>
+
+  <!--
+    Packaging target shared by the Mod project.
+
+    A default build produces the package without touching any game installation:
+      publish/StatsFramework/        staged package tree
+      publish/StatsFramework.zip     archive with the six entries at the archive root
+
+    Deployment is opt-in. Set DeployToGame=true together with a non-empty, existing
+    DevFolder to copy the whole package into that folder, preserving relative paths.
+    DeployToGame=true with a missing or nonexistent DevFolder copies nothing and does
+    not fail the build.
+
+    Paths resolve from $(MSBuildThisFileDirectory) because $(SolutionDir) is undefined
+    for single-project builds.
+  -->
+
+  <PropertyGroup>
+    <DeployToGame Condition="'$(DeployToGame)' == ''">false</DeployToGame>
+    <PublishFolder>$(MSBuildThisFileDirectory)publish\$(TargetName)</PublishFolder>
+    <ZipPath>$(MSBuildThisFileDirectory)publish\$(TargetName).zip</ZipPath>
+    <_StatsFrameworkDeployPackage Condition="'$(DeployToGame)' == 'true' and '$(DevFolder)' != '' and Exists('$(DevFolder)')">true</_StatsFrameworkDeployPackage>
+  </PropertyGroup>
+
+  <Target Name="PackageMod" AfterTargets="PostBuildEvent">
+
+    <ItemGroup>
+      <_StatsFrameworkPlugin Include="$(TargetPath)" />
+      <!-- Copy the NewbieEltonLibs dependency DLL alongside the plugin (game needs it at runtime) -->
+      <_StatsFrameworkDependency Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'Blasphemous.NewbieEltonLibs'" />
+      <_StatsFrameworkResources Include="$(MSBuildThisFileDirectory)resources\**\*.*" />
+    </ItemGroup>
+
+    <Error Condition="'@(_StatsFrameworkDependency)' == ''"
+           Text="PackageMod: the bundled dependency 'Blasphemous.NewbieEltonLibs' was not found in the reference copy local paths, so the package cannot be built." />
+
+    <RemoveDir Directories="$(PublishFolder)" />
+    <MakeDir Directories="$(PublishFolder)" />
+
+    <Copy SourceFiles="@(_StatsFrameworkResources)" DestinationFolder="$(PublishFolder)\%(RecursiveDir)" />
+    <Copy SourceFiles="@(_StatsFrameworkPlugin)" DestinationFolder="$(PublishFolder)\plugins" />
+    <Copy SourceFiles="@(_StatsFrameworkDependency)" DestinationFolder="$(PublishFolder)\plugins" />
+
+    <ZipDirectory SourceDirectory="$(PublishFolder)" DestinationFile="$(ZipPath)" Overwrite="true" />
+
+    <!-- Opt-in deployment: DeployToGame=true is equivalent to unzipping the zip into DevFolder. -->
+    <ItemGroup Condition="'$(_StatsFrameworkDeployPackage)' == 'true'">
+      <_StatsFrameworkPackage Include="$(PublishFolder)\**\*.*" />
+    </ItemGroup>
+
+    <Copy Condition="'$(_StatsFrameworkDeployPackage)' == 'true'"
+          SourceFiles="@(_StatsFrameworkPackage)"
+          DestinationFiles="@(_StatsFrameworkPackage->'$(DevFolder)\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+
+  </Target>
+
+</Project>

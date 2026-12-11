@@ -1,0 +1,180 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+      - '[0-9]*'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  NUGET_USERNAME: ${{ secrets.NUGET_USERNAME }}
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Validate the tag and derive VERSION
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag -replace '^v', ''
+
+          $semver = '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?<prerelease>(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$'
+          $match = [regex]::Match($version, $semver)
+          if (-not $match.Success) {
+            throw "tag '$tag' is not SemVer 2.0.0 with an optional 'v' prefix."
+          }
+
+          # Only the prerelease part triggers --prerelease; build metadata may contain '-'.
+          $prerelease = if ($match.Groups['prerelease'].Success) { 'true' } else { 'false' }
+
+          "TAG=$tag" >> $env:GITHUB_ENV
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "PRERELEASE=$prerelease" >> $env:GITHUB_ENV
+
+      # Releases are cut from main: a tag pushed from dev fails here by design,
+      # so merge dev into main before cutting a release tag.
+      - name: Require the tag to be cut from main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE -ne 0) {
+            throw "tag $env:TAG is not an ancestor of origin/main; merge dev into main before cutting a release."
+          }
+
+      - name: Resolve the solution and the Mod project
+        id: paths
+        run: |
+          $solutions = @(Get-ChildItem -Path . -Filter *.sln -File | ForEach-Object { $_.Name })
+          if ($solutions.Count -ne 1) {
+            throw "expected exactly one solution at the repository root, found $($solutions.Count): $($solutions -join ', ')"
+          }
+
+          $modProjects = @(Get-ChildItem -Path 'Blasphemous.Framework.Stats' -Filter *.csproj -File | ForEach-Object { Join-Path 'Blasphemous.Framework.Stats' $_.Name })
+          if ($modProjects.Count -ne 1) {
+            throw "expected exactly one Mod project under Blasphemous.Framework.Stats, found $($modProjects.Count): $($modProjects -join ', ')"
+          }
+
+          "solution=$($solutions[0])" >> $env:GITHUB_OUTPUT
+          "mod_project=$($modProjects[0])" >> $env:GITHUB_OUTPUT
+
+      - name: Restore
+        run: dotnet restore ${{ steps.paths.outputs.solution }}
+
+      - name: Build
+        run: >-
+          dotnet build ${{ steps.paths.outputs.solution }}
+          --configuration Release
+          --no-restore
+          -p:Version=$env:VERSION
+          -p:GeneratePackageOnBuild=false
+          -p:DeployToGame=false
+
+      - name: Test
+        run: >-
+          dotnet test ${{ steps.paths.outputs.solution }}
+          --configuration Release
+          --no-build
+
+      - name: Pack
+        run: >-
+          dotnet pack ${{ steps.paths.outputs.mod_project }}
+          --configuration Release
+          --no-build
+          --output publish/nuget
+          -p:PackageVersion=$env:VERSION
+
+      - name: Verify the artifacts
+        run: |
+          $title = (dotnet msbuild ${{ steps.paths.outputs.mod_project }} -getProperty:Title | Select-Object -Last 1).Trim()
+          $targetName = (dotnet msbuild ${{ steps.paths.outputs.mod_project }} -getProperty:TargetName | Select-Object -Last 1).Trim()
+          if ([string]::IsNullOrWhiteSpace($title) -or [string]::IsNullOrWhiteSpace($targetName)) {
+            throw "the Mod project did not expose both Title and TargetName."
+          }
+
+          $zip = "publish/$targetName.zip"
+          if (-not (Test-Path -LiteralPath $zip)) {
+            throw "expected $zip to exist; the packaging target did not produce it."
+          }
+
+          $nupkgs = @(Get-ChildItem -Path 'publish/nuget' -Filter '*.nupkg' -File)
+          if ($nupkgs.Count -ne 1) {
+            throw "expected exactly one .nupkg in publish/nuget, found $($nupkgs.Count)."
+          }
+
+          "TITLE=$title" >> $env:GITHUB_ENV
+          "TARGET_NAME=$targetName" >> $env:GITHUB_ENV
+          "ZIP_PATH=$zip" >> $env:GITHUB_ENV
+          "NUPKG_PATH=$($nupkgs[0].FullName)" >> $env:GITHUB_ENV
+
+      - name: Create or update the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $title = "$($env:TITLE) $($env:VERSION)"
+          $notes = "Draft release for $($env:TAG)."
+
+          $existing = gh release view $env:TAG --json isDraft 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            $arguments = @('release', 'create', $env:TAG, '--draft', '--title', $title, '--notes', $notes)
+            if ($env:PRERELEASE -eq 'true') { $arguments += '--prerelease' }
+            gh @arguments
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed for tag $($env:TAG)." }
+          }
+          else {
+            $isDraft = ($existing | ConvertFrom-Json).isDraft
+            if (-not $isDraft) {
+              throw "release $($env:TAG) already exists and is not a draft; refusing to overwrite it."
+            }
+            $arguments = @('release', 'edit', $env:TAG, '--title', $title, '--notes', $notes)
+            if ($env:PRERELEASE -eq 'true') { $arguments += '--prerelease' }
+            gh @arguments
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed for tag $($env:TAG)." }
+          }
+
+          gh release upload $env:TAG $env:ZIP_PATH --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed for tag $($env:TAG)." }
+
+      - name: Check the NuGet credentials
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:NUGET_USERNAME)) {
+            Write-Host "::warning::NUGET_USERNAME is not configured; skipping the NuGet login and push."
+            "NUGET_PUBLISH=false" >> $env:GITHUB_ENV
+          }
+          else {
+            "NUGET_PUBLISH=true" >> $env:GITHUB_ENV
+          }
+
+      - name: Log in to NuGet
+        id: nuget
+        if: ${{ env.NUGET_PUBLISH == 'true' }}
+        uses: NuGet/login@v1
+        with:
+          user: ${{ env.NUGET_USERNAME }}
+
+      - name: Publish to NuGet
+        if: ${{ env.NUGET_PUBLISH == 'true' }}
+        run: >-
+          dotnet nuget push $env:NUPKG_PATH
+          --api-key ${{ steps.nuget.outputs.NUGET_API_KEY }}
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate

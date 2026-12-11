@@ -1,4 +1,4 @@
-﻿namespace Blasphemous.Framework.Stats.Components;
+namespace Blasphemous.Framework.Stats.Components;
 
 /// <summary>
 /// Interface of classes that can read/write values of specific class instances

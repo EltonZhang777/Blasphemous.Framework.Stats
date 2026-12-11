@@ -9,13 +9,15 @@
 ## 构建与验证
 
 ```bash
-dotnet build Blasphemous.Framework.Stats.sln -c Debug
+dotnet build Blasphemous.Framework.Stats.sln -c Release
+dotnet test Blasphemous.Framework.Stats.sln -c Release
 ```
 
-- 构建产物：`Blasphemous.Framework.Stats/bin/Debug/StatsFramework.dll`（`TargetName=StatsFramework`）。
+- 构建产物：`Blasphemous.Framework.Stats/bin/Release/StatsFramework.dll`（`TargetName=StatsFramework`）。
 - 编译警告几乎全是 `CS1591`（公共成员缺 XML 注释，`GenerateDocumentationFile=True` 所致），属预期，可忽略。
-- **没有自动化测试项目**。验证手段 = 构建成功 + 游戏内实测（CheatConsole 命令 + `ModLog` 输出）。
-- csproj 的 `Development` target 在构建后把 DLL 和 `resources/` 拷入 Steam 的 `Modding/` 目录并打包 `publish/StatsFramework.zip`；路径硬编码为本机 Steam 目录，换机器需改。
+- `Blasphemous.Framework.Stats.Tests` (`net48`) references the Mod project through a `ProjectReference` and runs a single metadata test: it asserts the assembly name, the DLL file name, and the generated `ModInfo` constants. It does not cover in-game behaviour, so runtime verification still means building, launching the game, and checking `ModLog` and the CheatConsole commands.
+- Packaging is owned by the root `PackageMod.targets` (`PackageMod` target): a default build produces `publish/StatsFramework/` and `publish/StatsFramework.zip` with its six entries and needs no game installation. Deployment is opt-in, with no hard-coded path: `dotnet build Blasphemous.Framework.Stats.sln -c Release -p:DeployToGame=true -p:DevFolder="<game>/Modding"`.
+- Language policy: the spec, the tickets, and every new or materially rewritten project document are written in English; untouched Chinese documents keep their language (see ADR 0002).
 
 ## 目录结构
 
@@ -74,7 +76,7 @@ dotnet build Blasphemous.Framework.Stats.sln -c Debug
 
 ## Git 工作流
 
-- 开发在 `experimental` 分支；`main` 通过 PR 合入。
+- 开发在 `dev` 分支；`main` 通过 PR 合入。
 - **commit / push / PR 前必须先征求用户批准**（用户硬性要求，禁止自行 commit）。
 - commit message 一律**全英文**（subject + body），格式遵循 conventional commits（`feat:`/`fix:`/`refactor:` 等，仓库历史即如此）。
 

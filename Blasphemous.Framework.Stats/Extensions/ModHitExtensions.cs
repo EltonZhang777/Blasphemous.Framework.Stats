@@ -1,4 +1,4 @@
-﻿using Blasphemous.Framework.Stats.Patches;
+using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Framework.FrameworkCore;
 using Framework.Managers;

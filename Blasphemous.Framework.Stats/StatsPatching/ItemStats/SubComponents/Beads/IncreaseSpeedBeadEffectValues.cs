@@ -1,8 +1,8 @@
-﻿using Blasphemous.Framework.Stats.Components;
-using Framework.Inventory;
-using Gameplay.GameControllers.Penitent.Abilities;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Framework.Inventory;
+using Gameplay.GameControllers.Penitent.Abilities;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
 

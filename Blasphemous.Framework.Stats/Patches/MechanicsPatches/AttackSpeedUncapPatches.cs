@@ -1,4 +1,4 @@
-﻿/*
+/*
 using Framework.FrameworkCore.Attributes;
 using Gameplay.GameControllers.Entities;
 using Gameplay.GameControllers.Penitent.Attack;

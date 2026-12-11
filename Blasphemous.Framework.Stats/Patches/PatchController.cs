@@ -1,4 +1,4 @@
-﻿using Blasphemous.Framework.Stats.StatsPatching;
+using Blasphemous.Framework.Stats.StatsPatching;
 using Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.EnemyStats;
 using Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.PenitentStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
@@ -66,7 +66,7 @@ internal static class PatchController
     /// </summary>
     internal static void PatchItemStats()
     {
-        //// store the loadout and unequip everything before patching 
+        //// store the loadout and unequip everything before patching
         //EquipmentLoadout loadout = Core.InventoryManager.SaveCurrentEquipmentAsLoadout();
         //Core.InventoryManager.RemoveEquipableObjects();
 

@@ -1,8 +1,8 @@
-﻿using Blasphemous.Framework.Stats.Components;
-using System.Collections.Generic;
-using Tools.Items;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using System.Collections.Generic;
+using Tools.Items;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 

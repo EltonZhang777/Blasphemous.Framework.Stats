@@ -34,10 +34,10 @@ Install these before launching the game:
 
 ### Build
 
-- Windows (the project targets .NET Framework 3.5 and deploys through a Windows path).
+- Windows (the project targets .NET Framework 3.5 and the tests target .NET Framework 4.8).
 - .NET SDK. The project is tested with **10.0.401**.
 - NuGet access to `https://nuget.bepinex.dev/v3/index.json`, already configured in [`Blasphemous.Framework.Stats/NuGet.Config`](Blasphemous.Framework.Stats/NuGet.Config).
-- No game installation is needed to compile; game assemblies come from the `Blasphemous.GameLibs` package.
+- No game installation is needed to compile or test; game assemblies come from the `Blasphemous.GameLibs` package.
 
 Check the SDK:
 
@@ -118,16 +118,28 @@ The commands require `Blasphemous.CheatConsole`.
 ### Build
 
 ```bash
-dotnet build Blasphemous.Framework.Stats.sln -c Debug
+dotnet build Blasphemous.Framework.Stats.sln -c Release
 ```
 
-The build writes `Blasphemous.Framework.Stats/bin/Debug/StatsFramework.dll` and packages `publish/StatsFramework.zip`.
+The build writes `Blasphemous.Framework.Stats/bin/Release/StatsFramework.dll` and produces the installable package through the root [`PackageMod.targets`](PackageMod.targets): a staged tree at `publish/StatsFramework/` and the archive `publish/StatsFramework.zip` with exactly six entries. A default build never touches a game installation.
 
-The `Development` target in [`Blasphemous.Framework.Stats/Blasphemous.Framework.Stats.csproj`](Blasphemous.Framework.Stats/Blasphemous.Framework.Stats.csproj) also copies the DLL and resources to a hard-coded Steam path and rebuilds the zip. If your game is not at `C:\Program Files (x86)\Steam\steamapps\common\Blasphemous\`, change `<DevFolder>` in that file before building, or the post-build copy will write to the wrong place.
+### Deploy (opt-in)
+
+Deployment copies the whole package into an existing game folder:
+
+```bash
+dotnet build Blasphemous.Framework.Stats.sln -c Release -p:DeployToGame=true -p:DevFolder="D:\Games\Blasphemous\Modding"
+```
+
+`DeployToGame` defaults to `false`, and the destination is never hard-coded. A missing or nonexistent `DevFolder` copies nothing and does not fail the build.
 
 ### Tests
 
-There is no automated test suite. Verify a build by installing it, launching the game, checking `BepInEx/LogOutput.log`, and running `statspatch list`. See [`AGENTS.md`](AGENTS.md) for the manual verification notes.
+```bash
+dotnet test Blasphemous.Framework.Stats.sln -c Release
+```
+
+[`Blasphemous.Framework.Stats.Tests`](Blasphemous.Framework.Stats.Tests) targets .NET Framework 4.8 and references the mod project, so running the tests needs the .NET Framework 4.8 runtime. The suite asserts the assembly identity and the generated `ModInfo` metadata; it does not replace in-game verification, which still means launching the game, checking `BepInEx/LogOutput.log`, and running `statspatch list`.
 
 ## Contributing
 

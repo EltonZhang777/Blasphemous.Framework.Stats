@@ -1,4 +1,4 @@
-﻿namespace Blasphemous.Framework.Stats;
+namespace Blasphemous.Framework.Stats;
 
 internal class Config
 {

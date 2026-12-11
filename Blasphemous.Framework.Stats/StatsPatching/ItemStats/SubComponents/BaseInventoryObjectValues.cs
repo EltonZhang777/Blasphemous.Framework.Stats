@@ -1,6 +1,6 @@
-﻿using Blasphemous.Framework.Stats.Components;
-using Framework.Inventory;
+using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Framework.Inventory;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 

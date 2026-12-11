@@ -1,4 +1,4 @@
-﻿using Framework.FrameworkCore.Attributes.Logic;
+using Framework.FrameworkCore.Attributes.Logic;
 using HarmonyLib;
 
 namespace Blasphemous.Framework.Stats.Patches.MechanicsPatches;

@@ -1,4 +1,4 @@
-﻿namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
+namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
 /// <summary>
 /// Effect for PR10: Soleá of Excommunication

@@ -373,6 +373,15 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
                 continue;
             }
             ModLogExtensions.WarnIfDebugBuild($"Adding MonoBehavior of type `{mb.GetType()}` to inventory object `{obj.id}`!");
+
+            // An addition that replaces a deleted vanilla effect inherits the values that the JSON
+            // model does not carry (layer masks, VFX prefabs, ...) before its JSON overrides are applied.
+            ObjectEffectValues replacedVanilla = vanillaEffectsToIsDeleted
+                .Where(pair => pair.Value)
+                .Select(pair => pair.Key)
+                .FirstOrDefault(effect => effect.GetType() == addition.GetType());
+            addition.InheritVanillaValues(replacedVanilla);
+
             addition.SetValueTo(mb);
             modMonoBehaviors.Add(mb);
         }

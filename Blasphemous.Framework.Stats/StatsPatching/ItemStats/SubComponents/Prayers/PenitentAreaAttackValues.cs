@@ -40,6 +40,13 @@ public class PenitentAreaAttackValues : ObjectEffectValues, IAccessible_Class<Pe
     // prefabs, offsets, and slow-motion curve.
     [JsonIgnore] private Dictionary<string, object> capturedVanillaValues;
 
+    // Additions are separate JSON instances from the serialized vanilla effect, so a replacement
+    // addition receives the snapshot captured from the vanilla component it replaces.
+    internal override void InheritVanillaValues(ObjectEffectValues vanilla)
+    {
+        capturedVanillaValues = vanilla is PenitentAreaAttackValues source ? source.capturedVanillaValues : null;
+    }
+
     public void GetValueFrom(PenitentAreaAttack obj)
     {
         if (!ValidationUtils.Validate(obj, x => x != null))
@@ -71,9 +78,14 @@ public class PenitentAreaAttackValues : ObjectEffectValues, IAccessible_Class<Pe
         // AddComponent starts from class defaults, so the damage layer mask and VFX prefabs of
         // the vanilla component would be lost. Restore the captured values before JSON overrides.
         if (capturedVanillaValues == null)
+        {
             ModLogExtensions.WarnIfDebugBuild($"No captured vanilla values for `{obj}`; recreated effect may miss its layer mask and VFX prefabs");
+        }
         else
+        {
             ApplySerializedValues(obj, capturedVanillaValues);
+            ModLogExtensions.InfoIfDebugBuild($"Restored {capturedVanillaValues.Count} vanilla inspector values on recreated `{obj.GetType().Name}`");
+        }
 
         base.SetValueTo(obj);
         TraverseUtils.SetValueIfNotNull(ref obj, "Radius", attackRangeRadius, TraverseUtils.TraverseAccessType.Field);

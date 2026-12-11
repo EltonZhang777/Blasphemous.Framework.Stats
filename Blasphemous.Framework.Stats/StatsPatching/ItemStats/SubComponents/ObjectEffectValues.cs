@@ -68,6 +68,12 @@ public class ObjectEffectValues : IAccessible_Class<ObjectEffect>, IAccessible_P
         TraverseUtils.SetValueIfNotNull(ref obj, "ActivationFxSound", activationFxSound, TraverseUtils.TraverseAccessType.Field);
     }
 
+    /// <summary>
+    /// Lets an addition that replaces a deleted vanilla effect inherit the values that the JSON
+    /// model does not carry. Called before the addition's own JSON values are applied.
+    /// </summary>
+    internal virtual void InheritVanillaValues(ObjectEffectValues vanilla) { }
+
     public virtual void GetValueFrom(object obj)
     {
         if (obj is ObjectEffect t)

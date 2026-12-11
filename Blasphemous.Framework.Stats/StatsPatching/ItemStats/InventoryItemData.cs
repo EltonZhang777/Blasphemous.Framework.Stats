@@ -255,6 +255,24 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
         _vanillaPrayerDuration ??= prayer.EffectTime;
     }
 
+    /// <summary>
+    /// Writes a prayer's cast duration (cooldown) through its private setter.
+    /// </summary>
+    internal static void SetPrayerEffectTime(Prayer prayer, float effectTime)
+    {
+        TraverseUtils.SetValue(ref prayer, "EffectTime", effectTime, TraverseUtils.TraverseAccessType.Property);
+    }
+
+    /// <summary>
+    /// Destroys an effect component and records it so the current patch pass's prayer EffectTime
+    /// recomputation ignores it until Unity removes it at the end of the frame.
+    /// </summary>
+    private static void DestroyEffect(MonoBehaviour effect)
+    {
+        EffectDestructionTracker.MarkForDestruction(effect);
+        MonoBehaviour.Destroy(effect);
+    }
+
     /// <inheritdoc/>
     public void GetValueFromFirstTarget()
     {
@@ -303,7 +321,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
             // Apply prayer cast duration (cooldown) change
             if (prayerDuration.HasValue)
             {
-                TraverseUtils.SetValueIfNotNull(ref prayer, "EffectTime", prayerDuration, TraverseUtils.TraverseAccessType.Property);
+                SetPrayerEffectTime(prayer, prayerDuration.Value);
                 ModLogExtensions.InfoIfDebugBuild($"Setting Prayer `{obj.id}` EffectTime to {prayerDuration.Value}");
             }
         }
@@ -333,7 +351,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
                     continue;
 
                 Traverse.Create(mb).Method("OnUnEquipInventoryObject").GetValue(null);  // disable the effect if it is activated
-                MonoBehaviour.Destroy(mb);
+                DestroyEffect(mb);
                 vanillaEffectsToIsDeleted[vanillaEffect] = true;  // update deleted status to dictionary
                 ModLogExtensions.WarnIfDebugBuild($"Disabling MonoBehavior of type `{mb.GetType()}` to inventory object `{obj.id}`!");
                 break;
@@ -355,6 +373,15 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
                 continue;
             }
             ModLogExtensions.WarnIfDebugBuild($"Adding MonoBehavior of type `{mb.GetType()}` to inventory object `{obj.id}`!");
+
+            // An addition that replaces a deleted vanilla effect inherits the values that the JSON
+            // model does not carry (layer masks, VFX prefabs, ...) before its JSON overrides are applied.
+            ObjectEffectValues replacedVanilla = vanillaEffectsToIsDeleted
+                .Where(pair => pair.Value)
+                .Select(pair => pair.Key)
+                .FirstOrDefault(effect => effect.GetType() == addition.GetType());
+            addition.InheritVanillaValues(replacedVanilla);
+
             addition.SetValueTo(mb);
             modMonoBehaviors.Add(mb);
         }
@@ -399,7 +426,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
 
             if (_vanillaPrayerDuration.HasValue)
             {
-                TraverseUtils.SetValue(ref prayer, "EffectTime", _vanillaPrayerDuration.Value, TraverseUtils.TraverseAccessType.Property);
+                SetPrayerEffectTime(prayer, _vanillaPrayerDuration.Value);
                 ModLogExtensions.InfoIfDebugBuild($"Reverting Prayer `{obj.id}` EffectTime to {_vanillaPrayerDuration.Value}");
             }
         }
@@ -407,7 +434,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
         // Revert additions
         foreach (MonoBehaviour mb in modMonoBehaviors)
         {
-            MonoBehaviour.Destroy(mb);
+            DestroyEffect(mb);
         }
 
         // Revert deletions

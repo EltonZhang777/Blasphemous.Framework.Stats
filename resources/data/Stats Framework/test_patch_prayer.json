@@ -36,6 +36,24 @@
           "conditions": [],
           "stoppingConditions": [],
           "activationFxSound": ""
+        },
+        {
+          "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ItemTemporalEffectValues, StatsFramework",
+          "temporalEffects": [],
+          "effectType": "OnUse",
+          "abilityName": "",
+          "limitTime": true,
+          "effectTime": 4.0,
+          "usePrayerDurationAddition": false,
+          "triggerOnlyOnce": true,
+          "onlyWhenUsingPrayer": false,
+          "percentToExecute": 100,
+          "pingTime": 0.4,
+          "timeToWait": 3.0,
+          "useWhenCastingPrayer": true,
+          "conditions": [],
+          "stoppingConditions": [],
+          "activationFxSound": ""
         }
       ],
       "effectDeletions": [
@@ -206,18 +224,46 @@
           "conditions": [],
           "stoppingConditions": [],
           "activationFxSound": ""
+        },
+        {
+          "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ItemTemporalEffectValues, StatsFramework",
+          "temporalEffects": [
+            "StopFervourRecolection",
+            "Invulnerable"
+          ],
+          "effectType": "OnUse",
+          "abilityName": "",
+          "limitTime": true,
+          "effectTime": 4.0,
+          "usePrayerDurationAddition": false,
+          "triggerOnlyOnce": true,
+          "onlyWhenUsingPrayer": false,
+          "percentToExecute": 100,
+          "pingTime": 0.4,
+          "timeToWait": 3.0,
+          "useWhenCastingPrayer": true,
+          "conditions": [],
+          "stoppingConditions": [],
+          "activationFxSound": ""
         }
       ],
       "effectDeletions": [
         {
           "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentLightBeamEffectValues, StatsFramework",
           "activationFxSound": ""
+        },
+        {
+          "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ItemTemporalEffectValues, StatsFramework",
+          "effectType": "OnUse",
+          "limitTime": true,
+          "effectTime": 2.0
         }
       ]
     },
 
     {
       "itemId": "PR07",
+      "prayerDuration": 3.0,
       "effectAdditions": [
         {
           "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentMultishotEffectValues, StatsFramework",

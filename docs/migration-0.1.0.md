@@ -7,8 +7,10 @@ JSON field names are unchanged; the removals below are the whole migration surfa
 ## Public types and members that are gone
 
 - `BaseStatsPatch.UpdateActive()`: activation is session-owned runtime state now. The
-  serializable patch keeps `activeType` and `activeFlag`; use the `statspatch` console
-  commands, or the session API, to activate and deactivate a patch.
+  serializable patch keeps `activeType` and `activeFlag` and decides its own state through
+  `EvaluateActive()`; activate and deactivate a patch in game with the `statspatch activate`
+  and `statspatch deactivate` console commands. There is no public API for driving the session
+  from code, because the session is an implementation detail of the framework.
 - `IAccessible_Class<T>`, `IAccessible_Struct<T>` and `IAccessible_Polymorphic`: replaced by
   the single `IValueAccessor<T>` (`GetValueFrom(T)` / `SetValueTo(T)`). A Values class that
   implemented one of the old interfaces needs the new one, or no declaration at all when it

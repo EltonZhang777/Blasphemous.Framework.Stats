@@ -20,4 +20,4 @@ Status: accepted
 - `isActive` becomes session-owned runtime state; the serializable base keeps only the activation configuration (`activeType` / `activeFlag`).
 - Deactivating a patch triggers an item patch pass immediately when a game scene is loaded; otherwise it waits for the next level load. There is no JSON hot reload or unregister API.
 - A host port is added inside the applier so xUnit can exercise apply/revert/idempotence with fakes; it does not prove Unity `AddComponent` / `Destroy` timing, which still needs an in-game check.
-- Deleting the unused members and the two `NotImplementedException` types is a breaking change for the public 0.1.0 surface; downstream JSON using those `$type` values fails at deserialization instead of at apply.
+- Deleting the unused members and the two `NotImplementedException` types is a breaking change for the public 0.1.0 surface; downstream JSON using those `$type` values fails at deserialization instead of at apply. The removals and the migration path are listed in `docs/migration-0.1.0.md`.

@@ -1,0 +1,43 @@
+# Migrating to the 0.1.0 item patch surface
+
+This note covers the breaking changes introduced by the item patch application
+lifecycle work (ADR 0004) and the typed values adapter (ADR 0005). Behaviour and
+JSON field names are unchanged; the removals below are the whole migration surface.
+
+## Public types and members that are gone
+
+- `BaseStatsPatch.UpdateActive()`: activation is session-owned runtime state now. The
+  serializable patch keeps `activeType` and `activeFlag`; use the `statspatch` console
+  commands, or the session API, to activate and deactivate a patch.
+- `IAccessible_Class<T>`, `IAccessible_Struct<T>` and `IAccessible_Polymorphic`: replaced by
+  the single `IValueAccessor<T>` (`GetValueFrom(T)` / `SetValueTo(T)`). A Values class that
+  implemented one of the old interfaces needs the new one, or no declaration at all when it
+  derives from a tier that already satisfies it.
+- `HitPatchController.AnyActiveModificationOf<T>()` and `PatchController.Hits`: hit parameters
+  are resolved into the per-pass `PrayerHitSpec` instead of being read from static state.
+- `IncorruptHandBellValues` and `PrayerAlliedCherubEffectValues`: deleted. They only ever threw
+  `NotImplementedException` and were absent from the type registry.
+
+The unused `InventoryItemData` members (the reverse view, the `ObjectEffects` view, the
+`ItemType` view and both `CreateScriptInstanceFromJsonType` overloads) were internal and are
+deleted without a compatibility shim.
+
+## JSON files
+
+No field was renamed, added or removed. Two things can still make an existing file fail:
+
+1. A `$type` that names a deleted type (`...IncorruptHandBellValues, StatsFramework` or
+   `...PrayerAlliedCherubEffectValues, StatsFramework`). Remove that entry, or re-export the
+   item with `statspatch exportjson` after removing it and copy the regenerated value.
+2. A `$type` that names any type the registry does not map. It used to be silently replaced by
+   the nearest mapped base type; it now fails at load with a diagnostic that names the type and
+   lists the registered JSON types. Fix the `$type`, or re-export the item.
+
+Any other unmapped `$type` produces the same load-time diagnostic. An unregistered type is an
+authoring error, not something the framework guesses around.
+
+## What did not change
+
+- `name`, `activeType`, `activeFlag`, the three patch kinds, the effect field names, and the
+  order in which the framework applies effect additions and deletions.
+- `isActive` was never serialized, so removing it from the patch base does not affect a file.

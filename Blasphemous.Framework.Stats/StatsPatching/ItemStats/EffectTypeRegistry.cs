@@ -101,16 +101,34 @@ internal static class EffectTypeRegistry
     /// </summary>
     internal static bool TryResolveJsonType(Type scriptType, out Type jsonType, out string diagnostic)
     {
-        return TryResolve(scriptType, _scriptTypeToJsonType, "script", "JSON", out jsonType, out diagnostic);
+        return TryResolveJsonTypeFromScript(scriptType, out jsonType, out diagnostic);
     }
 
     /// <summary>
-    /// Resolves the vanilla script type of a JSON type: an exact mapping first, then the nearest
-    /// mapped base type.
+    /// Resolves the vanilla script type of a JSON type. A JSON <c>$type</c> must name a registered
+    /// type exactly: an unregistered type is a load-time failure, not a silent fallback to a base type.
     /// </summary>
     internal static bool TryResolveScriptType(Type jsonType, out Type scriptType, out string diagnostic)
     {
-        return TryResolve(jsonType, _jsonTypeToScriptType, "JSON", "script", out scriptType, out diagnostic);
+        scriptType = null;
+        diagnostic = null;
+
+        if (jsonType == null)
+        {
+            diagnostic = "Cannot resolve a script type because the JSON type is null.";
+            return false;
+        }
+
+        if (_jsonTypeToScriptType.TryGetValue(jsonType, out scriptType))
+            return true;
+
+        scriptType = null;
+        string registeredTypes = string.Join(
+            ", ",
+            _jsonTypeToScriptType.Keys.Select(x => x.FullName).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+        diagnostic = $"No script type is registered for the JSON type `{jsonType.FullName}`. " +
+            $"Remove the type from the patch or re-export it with one of the registered JSON types: {registeredTypes}.";
+        return false;
     }
 
     /// <summary>
@@ -174,37 +192,38 @@ internal static class EffectTypeRegistry
         return true;
     }
 
-    private static bool TryResolve(
-        Type type,
-        Dictionary<Type, Type> map,
-        string sourceKind,
-        string targetKind,
-        out Type resolvedType,
+    /// <summary>
+    /// Resolves a vanilla script type to its JSON type: an exact mapping first, then the nearest mapped
+    /// base type, because the game can hand over a MonoBehaviour subtype the map does not list.
+    /// </summary>
+    private static bool TryResolveJsonTypeFromScript(
+        Type scriptType,
+        out Type jsonType,
         out string diagnostic)
     {
-        resolvedType = null;
+        jsonType = null;
         diagnostic = null;
 
-        if (type == null)
+        if (scriptType == null)
         {
-            diagnostic = $"Cannot resolve a {targetKind} type because the {sourceKind} type is null.";
+            diagnostic = "Cannot resolve a JSON type because the script type is null.";
             return false;
         }
 
-        if (map.TryGetValue(type, out resolvedType))
+        if (_scriptTypeToJsonType.TryGetValue(scriptType, out jsonType))
             return true;
 
         // No exact mapping: use the nearest mapped base type
-        Type baseType = type.BaseType;
+        Type baseType = scriptType.BaseType;
         while (baseType != null)
         {
-            if (map.TryGetValue(baseType, out resolvedType))
+            if (_scriptTypeToJsonType.TryGetValue(baseType, out jsonType))
                 return true;
             baseType = baseType.BaseType;
         }
 
-        resolvedType = null;
-        diagnostic = $"No {targetKind} type is registered for the {sourceKind} type `{type.FullName}`, and none of its base types is registered.";
+        jsonType = null;
+        diagnostic = $"No JSON type is registered for the script type `{scriptType.FullName}`, and none of its base types is registered.";
         return false;
     }
 }

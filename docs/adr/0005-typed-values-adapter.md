@@ -39,9 +39,9 @@ Status: accepted
 - `HitValues` becomes a plain class. It keeps `GetValueFrom(Hit)` and `SetValueTo(ref Hit)`,
   because the ref setter is the reason it never fit the class-target interface. Its call sites
   are unchanged.
-- `PrayerAlliedCherubEffectValues` and `IncorruptHandBellValues` lose only their interface
-  declaration. Their typed methods, `NotImplementedException` bodies and absence from the
-  script-to-JSON mapping stay as they are.
+- `PrayerAlliedCherubEffectValues` and `IncorruptHandBellValues` lose their interface
+  declaration here and are deleted by the item patch lifecycle work (ticket #49), together
+  with every reference to them; see `docs/migration-0.1.0.md`.
 - `StatsPatchRegister`'s LINQ-shadowing `OfType<T>` and `SelectActive<T>` wrappers are deleted;
   call sites use `System.Linq` directly.
 

@@ -97,12 +97,20 @@ namespace Blasphemous.Framework.Stats.Tests
         }
 
         [Fact]
-        public void JsonTypeWithoutAnExactMappingUsesTheNearestMappedBaseType()
+        public void JsonTypeWithoutAnExactMappingFailsInsteadOfUsingABaseType()
         {
-            Assert.True(
-                EffectTypeRegistry.TryResolveScriptType(typeof(DerivedItemFlagValues), out Type scriptType, out string diagnostic),
-                diagnostic);
-            Assert.Equal(typeof(ItemFlag), scriptType);
+            // ItemFlagValues is registered, but the derived type is not: a JSON $type must match exactly
+            Assert.False(
+                EffectTypeRegistry.TryResolveScriptType(typeof(DerivedItemFlagValues), out Type scriptType, out string diagnostic));
+
+            Assert.Null(scriptType);
+            Assert.Contains(typeof(DerivedItemFlagValues).FullName, diagnostic);
+
+            // The diagnostic names the expected type set instead of degrading to a base effect
+            Assert.Contains(typeof(ItemFlagValues).FullName, diagnostic);
+
+            Assert.Null(EffectTypeRegistry.CreateScriptInstance<object>(typeof(DerivedItemFlagValues), out string factoryDiagnostic));
+            Assert.Equal(diagnostic, factoryDiagnostic);
         }
 
         [Fact]

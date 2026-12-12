@@ -76,23 +76,6 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
     /// </summary>
     internal Dictionary<ObjectEffectValues, MonoBehaviour> serializedObjectsToVanillaMonoBehaviors = [];
 
-    internal Dictionary<MonoBehaviour, ObjectEffectValues> MonoBehaviorsToSerializedObjects
-    {
-        get
-        {
-            Dictionary<MonoBehaviour, ObjectEffectValues> reversedDict = [];
-            foreach (KeyValuePair<ObjectEffectValues, MonoBehaviour> kvp in serializedObjectsToVanillaMonoBehaviors)
-            {
-                reversedDict[kvp.Value] = kvp.Key;
-            }
-            return reversedDict;
-        }
-    }
-
-    internal List<ObjectEffect> ObjectEffects => vanillaMonoBehaviors.Where(x => x is ObjectEffect).Select(x => x as ObjectEffect).ToList();
-
-    internal ItemType ItemType => Core.InventoryManager.GetItemTypeFromId(itemId);
-
     [JsonConstructor]
     public InventoryItemData()
     {
@@ -217,21 +200,6 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
             ModLog.Error(diagnostic);
         else
             ModLogExtensions.WarnIfDebugBuild($"JSON type: {instance.GetType()}");
-        return instance;
-    }
-
-    internal static object CreateScriptInstanceFromJsonType(Type jsonType)
-    {
-        return CreateScriptInstanceFromJsonType<object>(jsonType);
-    }
-
-    internal static TResult CreateScriptInstanceFromJsonType<TResult>(Type jsonType)
-    {
-        TResult instance = EffectTypeRegistry.CreateScriptInstance<TResult>(jsonType, out string diagnostic);
-        if (diagnostic != null)
-            ModLog.Error(diagnostic);
-        else
-            ModLogExtensions.WarnIfDebugBuild($"script type: {instance?.GetType()}");
         return instance;
     }
 }

@@ -1,3 +1,4 @@
+using Blasphemous.Framework.Stats.Components;
 using Framework.Inventory;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
@@ -7,7 +8,7 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 /// typed entry and falls back to the stat tier, then the effect tier, then the adapter root.
 /// </summary>
 /// <typeparam name="TTarget">The stat effect type whose values are accessed.</typeparam>
-public abstract class ObjectEffect_StatValues<TTarget> : ObjectEffect_StatValues
+public abstract class ObjectEffect_StatValues<TTarget> : ObjectEffect_StatValues, IValueAccessor<TTarget>
     where TTarget : ObjectEffect_Stat
 {
     /// <summary>

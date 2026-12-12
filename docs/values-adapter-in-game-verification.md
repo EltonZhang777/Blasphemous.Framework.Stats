@@ -18,8 +18,9 @@ exports the same field values before and after the refactor.
 
 ## Procedure
 
-1. Build the baseline with `dotnet build Blasphemous.Framework.Stats.sln -c Release` and deploy
-   it with the repository's normal deployment path. Launch the game and load the save.
+1. Build the baseline with `dotnet build Blasphemous.Framework.Stats.sln -c Debug` and deploy
+   it with the repository's normal deployment path. The export command exists only in the
+   DEBUG build. Launch the game and load the save.
 2. Wait until the level has loaded and the framework has applied its patches (the
    `PatchController` pass runs on level load). Open CheatConsole and run:
 
@@ -30,8 +31,9 @@ exports the same field values before and after the refactor.
    The command writes one `<itemId>.json` file per inventory object into the framework content
    folder and logs `Successfully exported all inventory items' data to ...`.
 3. Copy that folder outside `Modding` as `baseline-export/`. Do not let a later run overwrite it.
-4. Exit the game. Build and deploy the refactored branch, launch the same game version and load
-   the same save. Run `statspatch exportallinventoryitems` again.
+4. Exit the game. Build and deploy the refactored branch with the same `-c Debug` command,
+   launch the same game version and load the same save. Run
+   `statspatch exportallinventoryitems` again.
 5. Copy the new folder as `after-export/`.
 6. Compare the two folders field by field. Canonicalize each file first so property order and
    indentation do not create noise, for example:
@@ -56,11 +58,15 @@ exports the same field values before and after the refactor.
 
 ## Expected result
 
-`after-export` matches `baseline-export` for every item file. The serializer settings and all
-Values field sets and JSON names are unchanged by the refactor, so no field should appear,
-disappear or change type. The export contains runtime state, so compare only after both runs
-have loaded the same save and completed the same level load; a partially loaded scene can
-change effect values legitimately.
+`after-export` matches `baseline-export` for every item file, with one expected exception. The
+seven bead Values classes moved from the `...SubComponents.SwordHearts` namespace to
+`...SubComponents.Beads` when the mechanics-hygiene branch was merged, so their serialized
+`$type` strings change from the old namespace to the new one. That `$type` change is expected
+and is the only allowed difference; every field name, field type and field value must still
+match. The serializer settings and all other Values field sets and JSON names are unchanged by
+the refactor, so no other field should appear, disappear or change type. The export contains
+runtime state, so compare only after both runs have loaded the same save and completed the same
+level load; a partially loaded scene can change effect values legitimately.
 
 ## Notes
 

@@ -35,7 +35,9 @@ Status: accepted
 - `IValueAccessor<in T>` replaces the three legacy interfaces. Its members are ordinary
   `GetValueFrom(T)` / `SetValueTo(T)` members. The interface is contravariant, so an accessor
   for a base type can be used where a derived target is expected, and a Values class derived
-  from an effect tier satisfies the interface without declaring it.
+  from an effect tier satisfies the interface without declaring it. The two generic tiers
+  implement `IValueAccessor<TTarget>` for their own target so that a contravariant interface
+  call reaches the derived typed hook instead of the root effect hook.
 - `HitValues` becomes a plain class. It keeps `GetValueFrom(Hit)` and `SetValueTo(ref Hit)`,
   because the ref setter is the reason it never fit the class-target interface. Its call sites
   are unchanged.

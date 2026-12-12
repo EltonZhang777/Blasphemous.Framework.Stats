@@ -1,0 +1,146 @@
+using Blasphemous.Framework.Stats.Components;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Xunit;
+
+namespace Blasphemous.Framework.Stats.Tests
+{
+    /// <summary>
+    /// Pins the dispatch contract of <see cref="ValuesAdapter{TTarget}"/>: typed hits, one-level
+    /// fallback, mismatch handling and null targets.
+    /// </summary>
+    public sealed class ValuesAdapterTests
+    {
+        [Fact]
+        public void TypedReadAndWriteCallTheHooks()
+        {
+            TestRootAdapter adapter = new();
+            TestBaseTarget target = new() { Value = "read" };
+
+            adapter.GetValueFrom(target);
+            Assert.Equal(1, adapter.ReadCount);
+
+            adapter.SetValueTo(target);
+            Assert.Equal(1, adapter.WriteCount);
+        }
+
+        [Fact]
+        public void ObjectDispatchCallsTheTypedEntryOnAHit()
+        {
+            TestRootAdapter adapter = new();
+            TestBaseTarget target = new();
+
+            adapter.GetValueFrom((object)target);
+            Assert.Equal(1, adapter.ReadCount);
+
+            adapter.SetValueTo((object)target);
+            Assert.Equal(1, adapter.WriteCount);
+        }
+
+        [Fact]
+        public void AMoreSpecificTierFallsBackToItsParentTier()
+        {
+            TestStatAdapter adapter = new();
+
+            adapter.GetValueFrom((object)new TestDerivedTarget());
+            Assert.Equal(1, adapter.DerivedReadCount);
+            Assert.Equal(1, adapter.ReadCount);
+
+            adapter.GetValueFrom((object)new TestBaseTarget());
+            Assert.Equal(1, adapter.DerivedReadCount);
+            Assert.Equal(2, adapter.ReadCount);
+        }
+
+        [Fact]
+        public void MismatchedObjectWarnsAndSkips()
+        {
+            TestRootAdapter adapter = new();
+
+            adapter.GetValueFrom((object)new object());
+            adapter.SetValueTo((object)new object());
+
+            Assert.Equal(0, adapter.ReadCount);
+            Assert.Equal(0, adapter.WriteCount);
+        }
+
+        [Fact]
+        public void NullTargetWarnsAndSkips()
+        {
+            TestRootAdapter adapter = new();
+
+            adapter.GetValueFrom((TestBaseTarget)null!);
+            adapter.SetValueTo((TestBaseTarget)null!);
+            adapter.GetValueFrom((object)null!);
+            adapter.SetValueTo((object)null!);
+
+            Assert.Equal(0, adapter.ReadCount);
+            Assert.Equal(0, adapter.WriteCount);
+        }
+
+        [Fact]
+        public void BaseAccessorIsUsableWhereADerivedAccessorIsExpected()
+        {
+            TestRootAdapter adapter = new();
+            IValueAccessor<TestDerivedTarget> accessor = adapter;
+            TestDerivedTarget target = new();
+
+            accessor.GetValueFrom(target);
+            accessor.SetValueTo(target);
+
+            Assert.Equal(1, adapter.ReadCount);
+            Assert.Equal(1, adapter.WriteCount);
+        }
+
+        private class TestBaseTarget
+        {
+            public string Value { get; set; } = string.Empty;
+        }
+
+        private sealed class TestDerivedTarget : TestBaseTarget
+        {
+        }
+
+        private class TestRootAdapter : ValuesAdapter<TestBaseTarget>
+        {
+            public int ReadCount { get; private set; }
+
+            public int WriteCount { get; private set; }
+
+            protected override void Read(TestBaseTarget obj)
+            {
+                ReadCount++;
+                Value = obj.Value;
+            }
+
+            protected override void Write(TestBaseTarget obj)
+            {
+                WriteCount++;
+                obj.Value = Value;
+            }
+
+            public string Value { get; set; } = string.Empty;
+        }
+
+        private sealed class TestStatAdapter : TestRootAdapter
+        {
+            public int DerivedReadCount { get; private set; }
+
+            public void GetValueFrom(TestDerivedTarget obj)
+            {
+                DerivedReadCount++;
+                base.GetValueFrom((TestBaseTarget)obj);
+            }
+
+            public override void GetValueFrom(object obj)
+            {
+                if (obj is TestDerivedTarget target)
+                {
+                    GetValueFrom(target);
+                }
+                else
+                {
+                    base.GetValueFrom(obj);
+                }
+            }
+        }
+    }
+}

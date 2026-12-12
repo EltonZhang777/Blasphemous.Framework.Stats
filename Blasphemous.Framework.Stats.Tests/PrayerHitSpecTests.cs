@@ -135,6 +135,8 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Equal(150f, spec.PR14.basePrayerDamage);
             Assert.Equal(1f, spec.PR14.prayerBonusEfficiency);
             Assert.Equal(0f, spec.PR14.baseDamage);
+            Assert.Equal(0f, spec.PR14.attackDamageMultiplier);
+            Assert.Equal(0f, spec.PR07.attackDamageMultiplier);
             Assert.Equal(0.35f, spec.PR07.prayerBonusEfficiency);
             Assert.False(spec.PR03.IsActive());
             Assert.Equal(1f, spec.PR03.prayerBonusEfficiency);

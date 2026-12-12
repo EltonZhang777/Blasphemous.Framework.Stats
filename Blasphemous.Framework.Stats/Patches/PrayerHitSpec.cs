@@ -170,13 +170,14 @@ internal sealed class PrayerHitSpec
 
     /// <summary>
     /// Creates one prayer hit target with the framework defaults the old static hit data carried:
-    /// a zero base damage and the per-prayer bonus efficiency.
+    /// a zero base damage, a zero attack damage multiplier and the per-prayer bonus efficiency.
     /// </summary>
     private static HitPatchData CreateEntry(Func<bool> isActive, float prayerBonusEfficiency)
     {
         return new HitPatchData
         {
             baseDamage = 0f,
+            attackDamageMultiplier = 0f,
             prayerBonusEfficiency = prayerBonusEfficiency,
             IsActive = isActive,
         };

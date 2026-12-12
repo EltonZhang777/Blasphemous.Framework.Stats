@@ -14,10 +14,14 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
 
     <TargetName>StatsFramework</TargetName>
+    <!-- Deliberate template baseline: a local build also emits a nupkg beside the assembly. The release
+         workflow opts out with -p:GeneratePackageOnBuild=false and runs `dotnet pack` explicitly, so both
+         behaviours are intentional and neither should be "fixed" by deleting this line. -->
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+    <!-- DocumentationFile is deliberately not set: the SDK default writes <TargetName>.xml next to the
+         assembly in whichever output directory the configuration uses (bin\Debug or bin\Release). -->
     <GenerateDocumentationFile>True</GenerateDocumentationFile>
-    <DocumentationFile>bin\Release\$(TargetName).xml</DocumentationFile>
-    <RepositoryUrl>https://github.com/Example</RepositoryUrl>
+    <RepositoryUrl>https://github.com/EltonZhang777/Blasphemous.Framework.Stats</RepositoryUrl>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
 

@@ -1,55 +1,22 @@
-using Blasphemous.Framework.Stats.Components;
-using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
-using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
-// WIP
+// PLACEHOLDER: forwards to the base effect values for now; reserved for PR101-specific fields.
 /// <summary>
 /// Effect for PR101: Aubade of the Nameless Guardian
 /// </summary>
-public class PrayerGhostGuardianValues : ObjectEffectValues, IAccessible_Class<PrayerGhostGuardian>
+public class PrayerGhostGuardianValues : ObjectEffectValues<PrayerGhostGuardian>
 {
-    public void GetValueFrom(PrayerGhostGuardian obj)
+    /// <inheritdoc/>
+    protected override void Read(PrayerGhostGuardian obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
-
+        base.Read((ObjectEffect)obj);
     }
 
-    public void SetValueTo(PrayerGhostGuardian obj)
+    /// <inheritdoc/>
+    protected override void Write(PrayerGhostGuardian obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
-
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is PrayerGhostGuardian t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is PrayerGhostGuardian t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
+        base.Write((ObjectEffect)obj);
     }
 }

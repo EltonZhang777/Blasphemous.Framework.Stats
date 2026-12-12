@@ -1,55 +1,23 @@
-using Blasphemous.Framework.Stats.Components;
-using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
-using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Framework.Inventory;
 using Tools.Items;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
-// WIP
+// PLACEHOLDER: forwards to the base effect values for now; reserved for PR203-specific fields.
 /// <summary>
 /// Effect for PR203: Tirana of the Celestial Bastion
 /// </summary>
-public class PR203ElmFireLoopEffectValues : ObjectEffectValues, IAccessible_Class<PR203ElmFireLoopEffect>
+public class PR203ElmFireLoopEffectValues : ObjectEffectValues<PR203ElmFireLoopEffect>
 {
-    public void GetValueFrom(PR203ElmFireLoopEffect obj)
+    /// <inheritdoc/>
+    protected override void Read(PR203ElmFireLoopEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
-
+        base.Read((ObjectEffect)obj);
     }
 
-    public void SetValueTo(PR203ElmFireLoopEffect obj)
+    /// <inheritdoc/>
+    protected override void Write(PR203ElmFireLoopEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
-
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is PR203ElmFireLoopEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is PR203ElmFireLoopEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
+        base.Write((ObjectEffect)obj);
     }
 }

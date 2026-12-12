@@ -7,15 +7,24 @@ namespace Blasphemous.Framework.Stats.Patches.MechanicsPatches;
 /// <summary>
 /// Make EnemyDamageArea.TakeDamageAmount apply damage reduction of the enemy.
 /// (Yes, vanilla enemies don't use damage reduction even if it's non-zero)
+/// Gated by the <c>applyEnemyDamageReduction</c> configuration switch.
 /// </summary>
 [HarmonyPatch(typeof(EnemyDamageArea), "TakeDamageAmount", [typeof(Hit)])]
-class EnemyDamageArea_TakeDamageAmount_ApplyDamageReductionToEnemy_Patch
+internal static class EnemyDamageArea_TakeDamageAmount_ApplyDamageReductionToEnemy_Patch
 {
+    /// <summary>
+    /// Applies the reduced damage when the switch is on, and lets the vanilla method run when it is off.
+    /// </summary>
     [HarmonyPrefix]
     public static bool Prefix(
         Hit hit,
         Enemy ____enemyEntity)
     {
+        if (!StatsFramework.ApplyEnemyDamageReductionEnabled)
+        {
+            return true;
+        }
+
         if (!____enemyEntity)
         {
             return false;

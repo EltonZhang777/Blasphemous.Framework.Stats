@@ -1,55 +1,22 @@
-using Blasphemous.Framework.Stats.Components;
-using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
-using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
-// WIP
+// PLACEHOLDER: forwards to the base effect values for now; reserved for PR201-specific fields.
 /// <summary>
 /// Effect for PR201: Cantiña of the Blue Rose
 /// </summary>
-public class PrayerMiriamValues : ObjectEffectValues, IAccessible_Class<PrayerMiriam>
+public class PrayerMiriamValues : ObjectEffectValues<PrayerMiriam>
 {
-    public void GetValueFrom(PrayerMiriam obj)
+    /// <inheritdoc/>
+    protected override void Read(PrayerMiriam obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
-
+        base.Read((ObjectEffect)obj);
     }
 
-    public void SetValueTo(PrayerMiriam obj)
+    /// <inheritdoc/>
+    protected override void Write(PrayerMiriam obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
-
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is PrayerMiriam t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is PrayerMiriam t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
+        base.Write((ObjectEffect)obj);
     }
 }

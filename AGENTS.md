@@ -16,7 +16,7 @@ dotnet test Blasphemous.Framework.Stats.sln -c Release
 - 构建产物：`Blasphemous.Framework.Stats/bin/Release/StatsFramework.dll`（`TargetName=StatsFramework`）。
 - 编译警告几乎全是 `CS1591`（公共成员缺 XML 注释，`GenerateDocumentationFile=True` 所致），属预期，可忽略。
 - `Blasphemous.Framework.Stats.Tests` (`net48`) references the Mod project through a `ProjectReference` and runs a single metadata test: it asserts the assembly name, the DLL file name, and the generated `ModInfo` constants. It does not cover in-game behaviour, so runtime verification still means building, launching the game, and checking `ModLog` and the CheatConsole commands.
-- Packaging is owned by the root `PackageMod.targets` (`PackageMod` target): a default build produces `publish/StatsFramework/` and `publish/StatsFramework.zip` with its six entries and needs no game installation. Deployment is opt-in, with no hard-coded path: `dotnet build Blasphemous.Framework.Stats.sln -c Release -p:DeployToGame=true -p:DevFolder="<game>/Modding"`.
+- Packaging is owned by the root `PackageMod.targets` (`PackageMod` target): a default build produces `publish/StatsFramework/` and `publish/StatsFramework.zip` with its six entries and needs no game installation. A default build also emits a nupkg beside the assembly because `GeneratePackageOnBuild=True`; that is a deliberate template baseline, while the release workflow passes `-p:GeneratePackageOnBuild=false` and packs explicitly into `publish/nuget`. Deployment is opt-in, with no hard-coded path: `dotnet build Blasphemous.Framework.Stats.sln -c Release -p:DeployToGame=true -p:DevFolder="<game>/Modding"`.
 - Language policy: the spec, the tickets, and every new or materially rewritten project document are written in English; untouched Chinese documents keep their language (see ADR 0002).
 
 ## 目录结构
@@ -26,7 +26,7 @@ dotnet test Blasphemous.Framework.Stats.sln -c Release
 | `Main.cs` | BepInEx 入口（`Main`），仅创建 `StatsFramework`；Harmony `Traverse` 读写走 lib `TraverseUtils` / `ValidationUtils` |
 | `StatsFramework.cs` | `BlasMod` 主类。`OnRegisterServices` 注册命令、加载 JSON、配置 JsonSerializerSettings；`OnLevelLoaded` 触发 `PatchController.PatchAllStats()` |
 | `StatsPatching/` | **核心：JSON 可序列化的数据 patch 体系**（见下节） |
-| `Components/` | 支撑接口与基类：`IStatsPatchable`、`IAccessible_Class/_Struct/_Polymorphic`、`BaseStatsPatch`、`EquipmentLoadout`（`SerializableVector3` 已改用 lib，`ItemCollection<T>` 已删除） |
+| `Components/` | 支撑接口与基类：`IStatsPatchable`、`IValueAccessor<T>`、`BaseStatsPatch`、`EquipmentLoadout`（`SerializableVector3` 已改用 lib，`ItemCollection<T>` 已删除） |
 | `Patches/` | 运行时控制器 + Harmony patch。`PatchController`（按类型批量应用 patch）、`HitPatchController` + `HitPatchData`（伤害计算）、`ItemPatches/`（祈祷特效重写）、`MechanicsPatches/`（机制修复） |
 | `Commands/` | CheatConsole 命令：`statspatch`（list/activate/deactivate + DEBUG 下 exportjson）、`penitentstats`（DEBUG 下 export/importjson） |
 | `Extensions/` | `InventoryLoadoutExtensions`（loadout 存取）、`ModHitExtensions`（自定义 Hit 注入）；FileHandler / ConfigHandler 的带 JsonSerializerSettings 读写已迁入 lib `Extensions.ModdingAPI`，本地不再维护 |
@@ -40,7 +40,7 @@ dotnet test Blasphemous.Framework.Stats.sln -c Release
 - `EnemyStatsPatch` → `List<EnemyData>`（按 `entityId` 匹配的敌人属性）
 - `InventoryItemStatsPatch` → `List<InventoryItemData>`（按 `itemId` 匹配的物品 effects / fervourCost / 继承设置）
 
-**数据类模式**：每个 Data 类实现 `IAccessible_Class<T>`（`GetValueFrom`/`SetValueTo`）+ `IStatsPatchable`（`TryGetTargets`/`GetValueFromFirstTarget`/`SetValueToAllTargets`）。`GetValueFrom` 用于把游戏对象当前值读入 JSON 结构（导出），`SetValueToAllTargets` 用于把 JSON 值写回游戏对象（应用）。内部再组合 SubComponents（`AttributeValues`、`EntityStatsValues_Penitent/_Enemy`、`PlatformCharacterControllerValues_*`、`ObjectEffectValues` 及 Beads/Prayers/SwordHearts/Relics 派生类）。
+**数据类模式**：每个 Data 类实现 `IValueAccessor<T>`（`GetValueFrom`/`SetValueTo`）+ `IStatsPatchable`（`TryGetTargets`/`GetValueFromFirstTarget`/`SetValueToAllTargets`）。`GetValueFrom` 用于把游戏对象当前值读入 JSON 结构（导出），`SetValueToAllTargets` 用于把 JSON 值写回游戏对象（应用）。内部再组合 SubComponents（`AttributeValues`、`EntityStatsValues_Penitent/_Enemy`、`PlatformCharacterControllerValues_*`、`ObjectEffectValues` 及 Beads/Prayers/SwordHearts/Relics 派生类）。
 
 **生命周期**：
 
@@ -60,6 +60,7 @@ dotnet test Blasphemous.Framework.Stats.sln -c Release
 - **JSON 多态**：`JsonSerializerSettings` 必须带 `TypeNameHandling.Objects` + `StringEnumConverter`（见 `StatsFramework.OnRegisterServices`）。JSON 里每个 effect 需要 `"$type": "<完整类型名>, StatsFramework"`。新增 effect 派生类要同时加入 `InventoryItemData.scriptTypeToJsonType` 映射（vanilla MonoBehaviour 类型 ↔ JSON 类型），否则序列化/反序列化失败。
 - **物品 ID 前缀约定**（`GetItemTypeFromId`）：`RE`=遗物、`RB`=念珠、`QI`=任务物品、`PR`=祷告、`CO`=收集品、`HE`=剑。
 - **公共 API 写 XML 注释**（`<inheritdoc/>` 也行）；新公共类型缺注释会新增 CS1591 警告。
+- **代码标记**：只转发基类、留给未来字段的子组件标 `// PLACEHOLDER:`；空体但字段继承自基类的映射类标 `// SERIALIZATION ANCHOR:`。两者都是 JSON 的 `$type` 锚点，不可合并进泛型基类、不可删除；定义见 `docs/agents/code-markers.md`。
 - **`#if DEBUG` 块**：仅 DEBUG 下存在（测试 patch 加载、导出命令、详尽日志）。别把 DEBUG 代码放进 Release 路径。
 - **`net35` 限制**：语言特性（record、集合表达式、target-typed new）编译器允许，但运行时只能用 net35 存在的 BCL API；涉及 Unity/游戏内部 API 时按游戏版本（Unity 2017.4）查文档。
 - 局部函数、现代 C# 语法在该仓库很常见，保持风格一致。
@@ -72,7 +73,7 @@ dotnet test Blasphemous.Framework.Stats.sln -c Release
 - **PR03 的 tint 材质**在第一个游戏场景加载时初始化（`StatsFramework.OnLevelLoaded` 调 `PR03_HitPatch.GetTintMaterial()`）——不要把这个调用挪到更早时机。
 - **伤害计算在 `HitPatchController`**：`CalculateFinalDamageWithBonuses(base, multiplier, damageBonuses…)` = `(base + Σ bonus×系数) × multiplier`；祷告伤害乘 `CalculatePrayerDamageMultiplier(prayerBonusEfficiency)`。`HitPatchData.FinalDamage` 是现成的组合公式。
 - `PatchItemStats` 里 loadout 保存/重穿的代码被**注释掉**（曾经为了安全替换装备），别误以为 patch 会脱装备。
-- `MechanicsPatches/AttackSpeedUncapPatches.cs` 整体被注释（WIP），不要取消注释就提交。
+- 攻击速度解除上限的 WIP 已从编译树删除（原文件整体被注释）；放弃原因、待确认的冗余点和未实现部分见 `docs/wip/attack-speed-uncap.md`，不要再按旧文件恢复后再提交。
 
 ## Git 工作流
 

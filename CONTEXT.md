@@ -23,6 +23,14 @@
 3. 每次场景加载后，`StatsFramework.OnLevelLoaded` 调用 `PatchController.PatchAllStats()`。
 4. 激活 patch 调用 `SetValueToAllTargets()`；物品 patch 失活时调用 `RevertValueToAllTargets()`，并用 `InventoryItemData.isApplied` 避免重复应用。
 
+`StatsPatchRegister` 及其背后的 `PatchSession` 是进程级状态：新建游戏或重新加载场景都不会清空或重新注册它，因此刻意不提供 `Clear()`——其他 mod 只在 `OnRegisterServices` 中注册一次，中途清空会丢掉它们的 patch。
+
+## Mechanics Patch
+
+**Mechanics Patch** 是绕过 JSON patch 体系、直接改写原版全局机制的 Harmony 补丁；当前有数值上限解除与敌人受击减伤两项，由 `Config` 中的开关控制，默认启用。它与 Stats Patch 的分工是：Stats Patch 修改具体实体的数据，Mechanics Patch 改变所有实体共享的运行时规则。
+
+使用 **Mechanics Patch**，不要用“全局补丁”或“机制修复”泛指。
+
 ## Traverse Utils
 
 **Traverse Utils** 是 `Blasphemous.NewbieEltonLibs.Extensions.GameLibs.TraverseUtils`，用于通过 Harmony Traverse 读取和写入游戏字段或属性。常用 API 为 `GetValue`、`SetValue`、`SetValueIfNotNull`；条件校验用 `Blasphemous.NewbieEltonLibs.Extensions.System.ValidationUtils.Validate`（0.3.0 起 `TraverseUtils.Validate` 已 obsolete）。
@@ -77,3 +85,23 @@ JSON 中 effect 的生命周期字段属于 effect values 的顶层；`hitData` 
 - `Stats Patch` 描述 JSON 驱动的数据应用单元；`Hit Patch` 只描述伤害计算，不替代完整的 Stats Patch。
 - `Traverse Utils` 是访问游戏内部成员的工具边界；`AutoModCommand` 是命令声明的工具边界。
 - `Loadout`、`Effect`、`Hit` 和 `Prayer.EffectTime` 分别表示装备组合、对象行为、伤害数据和祷告时序字段，不能混用。
+
+## Item patch application
+
+**Patch pass**:
+One application or revert cycle over the registered Stats Patches, after which prayer effect times are settled once.
+_Avoid_: patch tick, patch update
+
+**Item Patch Applier**:
+The boundary that applies or reverts one item patch's effects, fervour cost, prayer duration, and inheritance settings, and reports whether that patch is applied.
+_Avoid_: item patcher, effect manager
+
+**Patch Session**:
+The runtime owner of the registered patch set and of each patch's per-session application state across patch passes.
+_Avoid_: patch manager, patch context
+
+**Prayer Hit Spec**:
+The per-prayer hit and presentation parameters that a patch pass resolves from JSON effect additions.
+_Avoid_: prayer config, hit config
+
+A patch pass owns ordering; an Item Patch Applier owns one item patch's reversible application; a Patch Session owns the registration snapshot and per-patch state. A Prayer Hit Spec is resolved per pass and does not replace the JSON effect values.

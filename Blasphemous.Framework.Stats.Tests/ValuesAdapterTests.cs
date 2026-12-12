@@ -1,5 +1,7 @@
 using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Blasphemous.NewbieEltonLibs.Serialization;
+using Newtonsoft.Json;
 using Xunit;
 
 namespace Blasphemous.Framework.Stats.Tests
@@ -10,6 +12,24 @@ namespace Blasphemous.Framework.Stats.Tests
     /// </summary>
     public sealed class ValuesAdapterTests
     {
+        private static readonly JsonSerializerSettings Settings =
+            JsonSerializerSettingsFactory.CreateStatsPatchSettings();
+
+        [Theory]
+        [InlineData("ObjectEffectValues")]
+        [InlineData("ObjectEffect_StatValues")]
+        public void NonGenericJsonTypeTargetsStillDeserialize(string typeName)
+        {
+            string qualifiedName =
+                $"Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.{typeName}, StatsFramework";
+            string json = $"{{\"$type\":\"{qualifiedName}\"}}";
+
+            ObjectEffectValues values =
+                JsonConvert.DeserializeObject<ObjectEffectValues>(json, Settings)!;
+
+            Assert.Equal(typeName, values.GetType().Name);
+        }
+
         [Fact]
         public void TypedReadAndWriteCallTheHooks()
         {

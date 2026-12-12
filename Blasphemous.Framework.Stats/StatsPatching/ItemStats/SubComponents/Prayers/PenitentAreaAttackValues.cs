@@ -1,8 +1,8 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Framework.Inventory;
 using Gameplay.GameControllers.Entities;
 using HarmonyLib;
 using Newtonsoft.Json;
@@ -16,7 +16,7 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Pray
 /// <summary>
 /// Effect for PR12: Cante Jondo of the Three Sisters
 /// </summary>
-public class PenitentAreaAttackValues : ObjectEffectValues, IAccessible_Class<PenitentAreaAttack>
+public class PenitentAreaAttackValues : ObjectEffectValues<PenitentAreaAttack>
 {
     /// <summary>
     /// The max enemy detection range of Cante Jondo
@@ -47,12 +47,10 @@ public class PenitentAreaAttackValues : ObjectEffectValues, IAccessible_Class<Pe
         capturedVanillaValues = vanilla is PenitentAreaAttackValues source ? source.capturedVanillaValues : null;
     }
 
-    public void GetValueFrom(PenitentAreaAttack obj)
+    /// <inheritdoc/>
+    protected override void Read(PenitentAreaAttack obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
+        base.Read((ObjectEffect)obj);
 
         attackRangeRadius = TraverseUtils.GetValue<float>(obj, "Radius", TraverseUtils.TraverseAccessType.Field);
         delayBetweenHitsSeconds = TraverseUtils.GetValue<float>(obj, "damageDelay", TraverseUtils.TraverseAccessType.Field);
@@ -70,11 +68,9 @@ public class PenitentAreaAttackValues : ObjectEffectValues, IAccessible_Class<Pe
         hitData.hitValues.GetValueFrom(TraverseUtils.GetValue<Hit>(obj, "attackHit", TraverseUtils.TraverseAccessType.Field));
     }
 
-    public void SetValueTo(PenitentAreaAttack obj)
+    /// <inheritdoc/>
+    protected override void Write(PenitentAreaAttack obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
         // AddComponent starts from class defaults, so the damage layer mask and VFX prefabs of
         // the vanilla component would be lost. Restore the captured values before JSON overrides.
         if (capturedVanillaValues == null)
@@ -87,7 +83,7 @@ public class PenitentAreaAttackValues : ObjectEffectValues, IAccessible_Class<Pe
             ModLogExtensions.InfoIfDebugBuild($"Restored {capturedVanillaValues.Count} vanilla inspector values on recreated `{obj.GetType().Name}`");
         }
 
-        base.SetValueTo(obj);
+        base.Write((ObjectEffect)obj);
         TraverseUtils.SetValueIfNotNull(ref obj, "Radius", attackRangeRadius, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "damageDelay", delayBetweenHitsSeconds, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "slowTimeDuration", slowTimeDuration, TraverseUtils.TraverseAccessType.Field);
@@ -123,30 +119,6 @@ public class PenitentAreaAttackValues : ObjectEffectValues, IAccessible_Class<Pe
         foreach (KeyValuePair<string, object> value in values)
         {
             TraverseUtils.SetValue(ref obj, value.Key, value.Value, TraverseUtils.TraverseAccessType.Field);
-        }
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is PenitentAreaAttack t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is PenitentAreaAttack t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
         }
     }
 }

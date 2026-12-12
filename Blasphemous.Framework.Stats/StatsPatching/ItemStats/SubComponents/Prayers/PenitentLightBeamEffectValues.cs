@@ -1,8 +1,8 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.Patches.ItemPatches;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Framework.Inventory;
 using Tools.Items;
 using UnityEngine;
 
@@ -12,18 +12,16 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Pray
 /// <summary>
 /// Effect for PR03: Debla of the Lights
 /// </summary>
-public class PenitentLightBeamEffectValues : ObjectEffectValues, IAccessible_Class<PenitentLightBeamEffect>
+public class PenitentLightBeamEffectValues : ObjectEffectValues<PenitentLightBeamEffect>
 {
     public string penitentColorWhileCasting;
     public HitPatchData hitData;
     private string _vanillaDefaultColor = "#439AC3FF";
 
-    public void GetValueFrom(PenitentLightBeamEffect obj)
+    /// <inheritdoc/>
+    protected override void Read(PenitentLightBeamEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
+        base.Read((ObjectEffect)obj);
 
         penitentColorWhileCasting = _vanillaDefaultColor;
         hitData = new()
@@ -33,12 +31,10 @@ public class PenitentLightBeamEffectValues : ObjectEffectValues, IAccessible_Cla
         };
     }
 
-    public void SetValueTo(PenitentLightBeamEffect obj)
+    /// <inheritdoc/>
+    protected override void Write(PenitentLightBeamEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
+        base.Write((ObjectEffect)obj);
 
         hitData.CopyNonNullValuesTo(PatchController.Hits.PR03);
 
@@ -48,29 +44,5 @@ public class PenitentLightBeamEffectValues : ObjectEffectValues, IAccessible_Cla
             : new Color32(67, 154, 195, 255); // fallback to the vanilla blue tint color, Tint: (0.2627451, 0.6039216, 0.764706, 1.0)
         color.a = 1f;
         PR03_HitPatch.penitentColorWhileCasting = color;
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is PenitentLightBeamEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is PenitentLightBeamEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
     }
 }

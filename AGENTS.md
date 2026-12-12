@@ -72,7 +72,7 @@ dotnet test Blasphemous.Framework.Stats.sln -c Release
 - **PR03 的 tint 材质**在第一个游戏场景加载时初始化（`StatsFramework.OnLevelLoaded` 调 `PR03_HitPatch.GetTintMaterial()`）——不要把这个调用挪到更早时机。
 - **伤害计算在 `HitPatchController`**：`CalculateFinalDamageWithBonuses(base, multiplier, damageBonuses…)` = `(base + Σ bonus×系数) × multiplier`；祷告伤害乘 `CalculatePrayerDamageMultiplier(prayerBonusEfficiency)`。`HitPatchData.FinalDamage` 是现成的组合公式。
 - `PatchItemStats` 里 loadout 保存/重穿的代码被**注释掉**（曾经为了安全替换装备），别误以为 patch 会脱装备。
-- `MechanicsPatches/AttackSpeedUncapPatches.cs` 整体被注释（WIP），不要取消注释就提交。
+- 攻击速度解除上限的 WIP 已从编译树删除（原文件整体被注释）；放弃原因、待确认的冗余点和未实现部分见 `docs/wip/attack-speed-uncap.md`，不要再按旧文件恢复后再提交。
 
 ## Git 工作流
 

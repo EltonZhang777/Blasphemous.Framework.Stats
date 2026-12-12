@@ -162,7 +162,21 @@ internal class StatsPatchCommand : AutoModCommand
             return false;
         }
 
-        PatchSession.Current.SetActive(targetPatch, active);
+        PatchSession session = PatchSession.Current;
+        if (active)
+        {
+            session.SetActive(targetPatch, true);
+            return true;
+        }
+
+        if (session.Deactivate(targetPatch))
+        {
+            Write($"Deactivated stats patch `{patchName}` and updated item stats immediately");
+        }
+        else
+        {
+            Write($"Deactivated stats patch `{patchName}`; item stats will update on the next level load");
+        }
         return true;
     }
 }

@@ -1,5 +1,7 @@
 using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
+using Blasphemous.ModdingAPI;
+using Blasphemous.ModdingAPI.Helpers;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using System;
 using System.Collections.Generic;
@@ -31,6 +33,16 @@ internal sealed class PatchSession
     /// The game port the appliers and the item pass drive. Tests substitute a fake host.
     /// </summary>
     internal IItemPatchHost Host { get; set; } = UnityItemPatchHost.Instance;
+
+    /// <summary>
+    /// Whether a game scene is loaded, which decides if a deactivation can update item stats right away.
+    /// </summary>
+    internal Func<bool> IsGameSceneLoaded { get; set; } = () => SceneHelper.GameSceneLoaded;
+
+    /// <summary>
+    /// Reports a rejected item patch. Tests capture the diagnostics instead of reading the mod log.
+    /// </summary>
+    internal Action<string> ReportConflict { get; set; } = message => ModLog.Warn(message);
 
     /// <summary>
     /// Number of registered patches.
@@ -122,15 +134,41 @@ internal sealed class PatchSession
     }
 
     /// <summary>
-    /// Runs one item patch pass over the current registration snapshot: active patches apply,
-    /// applied but inactive patches revert, then prayer <c>EffectTime</c> is settled once for every
-    /// touched prayer.
+    /// Deactivates a patch. While a game scene is loaded the item pass runs immediately, so no interval
+    /// leaves hits disabled while the item effects are still applied; outside a scene the new activation
+    /// state is only recorded and the next level load applies it.
     /// </summary>
+    /// <returns><c>true</c> when the item pass ran immediately.</returns>
+    internal bool Deactivate(BaseStatsPatch patch)
+    {
+        SetActive(patch, false);
+
+        if (!IsGameSceneLoaded())
+        {
+            ModLogExtensions.InfoIfDebugBuild($"Deferred deactivation of `{patch.name}` until the next level load");
+            return false;
+        }
+
+        RunItemPass();
+        return true;
+    }
+
+    /// <summary>
+    /// Runs one item patch pass over the current registration snapshot: active patches apply, applied
+    /// but inactive patches revert, then prayer <c>EffectTime</c> is settled once for every touched
+    /// prayer.
+    /// </summary>
+    /// <remarks>
+    /// Items are claimed by the first active patch that reaches them in registration order. A later patch
+    /// that targets an already claimed item is rejected with a diagnostic and retried on the next pass,
+    /// so effects never stack on one item.
+    /// </remarks>
     internal void RunItemPass()
     {
         BaseStatsPatch[] snapshot = CreateSnapshot();
         HashSet<string> itemIdsToRefresh = [];
         Dictionary<string, float> explicitPrayerDurations = [];
+        Dictionary<string, string> itemOwners = [];
         EffectDestructionTracker.Clear();
 
         foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
@@ -139,15 +177,32 @@ internal sealed class PatchSession
 
             if (IsActive(patch))
             {
+                bool appliedAny = false;
                 foreach (InventoryItemData itemPatch in patch.statsPatches)
                 {
-                    GetApplier(itemPatch).Apply();
+                    if (itemOwners.TryGetValue(itemPatch.itemId, out string owner))
+                    {
+                        // Another patch already owns this item in this pass; it is retried on the next one
+                        ReportItemConflict(itemPatch.itemId, owner, patch.name);
+                        if (GetApplier(itemPatch).IsApplied)
+                        {
+                            GetApplier(itemPatch).Revert();
+                            itemIdsToRefresh.Add(itemPatch.itemId);
+                        }
+                        continue;
+                    }
+
+                    if (!GetApplier(itemPatch).Apply())
+                        continue;
+
+                    appliedAny = true;
+                    itemOwners[itemPatch.itemId] = patch.name;
                     itemIdsToRefresh.Add(itemPatch.itemId);
 
                     if (itemPatch.prayerDuration.HasValue)
                         explicitPrayerDurations[itemPatch.itemId] = itemPatch.prayerDuration.Value;
                 }
-                MarkApplied(patch, true);
+                MarkApplied(patch, appliedAny);
             }
             else if (IsApplied(patch))
             {
@@ -157,6 +212,7 @@ internal sealed class PatchSession
                         continue;
 
                     GetApplier(itemPatch).Revert();
+                    itemOwners.Remove(itemPatch.itemId);
                     itemIdsToRefresh.Add(itemPatch.itemId);
                 }
                 MarkApplied(patch, false);
@@ -167,6 +223,17 @@ internal sealed class PatchSession
         // so an explicit prayerDuration is never overridden by the recomputed value
         RefreshPrayerEffectTimes(itemIdsToRefresh, explicitPrayerDurations);
         EffectDestructionTracker.Clear();
+    }
+
+    private void ReportItemConflict(string itemId, string owner, string rejected)
+    {
+        if (string.Equals(owner, rejected, StringComparison.Ordinal))
+        {
+            ReportConflict($"Skipping duplicate item `{itemId}` in stats patch `{rejected}`: it is listed more than once");
+            return;
+        }
+
+        ReportConflict($"Skipping item `{itemId}` in stats patch `{rejected}`: already patched by `{owner}` in this pass");
     }
 
     private PatchRuntimeState GetState(BaseStatsPatch patch)

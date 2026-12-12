@@ -1,5 +1,4 @@
 using Blasphemous.Framework.Stats.Patches;
-using Blasphemous.Framework.Stats.Patches.ItemPatches;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
@@ -60,12 +59,5 @@ public class PenitentMultishotEffectValues : ObjectEffectValues<PenitentMultisho
     protected override void Write(PenitentMultishotEffect obj)
     {
         base.Write((ObjectEffect)obj);
-
-        PR07_HitPatch.beamsCount = beamsCount;
-        PR07_HitPatch.delayBetweenHitsSeconds = delayBetweenHitsSeconds;
-        hitData.CopyNonNullValuesTo(PatchController.Hits.PR07);
-
-        PR07_HitPatch.slowTimeDuration = slowTimeDuration;
-        PR07_HitPatch.beamShootSound = beamShootSound;
     }
 }

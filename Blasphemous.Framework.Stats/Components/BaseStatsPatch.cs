@@ -32,9 +32,6 @@ public abstract class BaseStatsPatch
     /// </summary>
     public string activeFlag;
 
-    [JsonIgnore]
-    internal bool isActive = false;
-
     /// <summary>
     /// Conditions of when the patch should be active
     /// </summary>
@@ -57,22 +54,25 @@ public abstract class BaseStatsPatch
     }
 
     /// <summary>
-    /// Update whether the patch should be active based on its activate conditions
+    /// Whether the patch should currently be active, or <c>null</c> when its activation type leaves
+    /// the decision to manual control.
     /// </summary>
-    public virtual void UpdateActive()
+    /// <remarks>
+    /// The result is not stored on the patch: the owning
+    /// <see cref="Blasphemous.Framework.Stats.StatsPatching.PatchSession"/> owns runtime activation
+    /// state, so it never leaks into the serialized patch.
+    /// </remarks>
+    public virtual bool? EvaluateActive()
     {
         switch (activeType)
         {
             case ActiveType.Unconditional:
-                isActive = true;
-                break;
+                return true;
             case ActiveType.OnFlag:
-                isActive = Core.Events.GetFlag(activeFlag);
-                break;
-            case ActiveType.Manually:
-                break;
+                return Core.Events.GetFlag(activeFlag);
             default:
-                break;
+                // Manually: the session keeps the state set by code or the debug console
+                return null;
         }
     }
 }

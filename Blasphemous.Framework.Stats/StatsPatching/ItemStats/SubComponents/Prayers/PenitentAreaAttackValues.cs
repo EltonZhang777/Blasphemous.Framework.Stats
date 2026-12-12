@@ -65,6 +65,9 @@ public class PenitentAreaAttackValues : ObjectEffectValues<PenitentAreaAttack>
 
         // make the target create hit before getting the hit
         Traverse.Create(obj).Method("CreateHit").GetValue(null);
+        if (hitData == null)
+            return;
+
         hitData.hitValues.GetValueFrom(TraverseUtils.GetValue<Hit>(obj, "attackHit", TraverseUtils.TraverseAccessType.Field));
     }
 
@@ -88,8 +91,6 @@ public class PenitentAreaAttackValues : ObjectEffectValues<PenitentAreaAttack>
         TraverseUtils.SetValueIfNotNull(ref obj, "damageDelay", delayBetweenHitsSeconds, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "slowTimeDuration", slowTimeDuration, TraverseUtils.TraverseAccessType.Field);
 
-        // Register hit changes to patch controller
-        hitData.CopyNonNullValuesTo(PatchController.Hits.PR12);
     }
 
     private static Dictionary<string, object> CaptureSerializedValues(PenitentAreaAttack obj)

@@ -1,5 +1,7 @@
 using Blasphemous.Framework.Stats.Components;
+using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.ModdingAPI;
 using Blasphemous.ModdingAPI.Helpers;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
@@ -43,6 +45,10 @@ internal sealed class PatchSession
     /// Reports a rejected item patch. Tests capture the diagnostics instead of reading the mod log.
     /// </summary>
     internal Action<string> ReportConflict { get; set; } = message => ModLog.Warn(message);
+    /// <summary>
+    /// The prayer hit parameters resolved for the current pass.
+    /// </summary>
+    internal PrayerHitSpec PrayerSpec { get; private set; } = PrayerHitSpec.Empty;
 
     /// <summary>
     /// Number of registered patches.
@@ -174,7 +180,13 @@ internal sealed class PatchSession
         foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
         {
             RefreshActivation(patch);
+        }
 
+        // The spec is a per-pass aggregate of the active effect additions, keyed by prayer target
+        PrayerSpec = ResolvePrayerSpec(snapshot);
+
+        foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
+        {
             if (IsActive(patch))
             {
                 bool appliedAny = false;
@@ -223,6 +235,21 @@ internal sealed class PatchSession
         // so an explicit prayerDuration is never overridden by the recomputed value
         RefreshPrayerEffectTimes(itemIdsToRefresh, explicitPrayerDurations);
         EffectDestructionTracker.Clear();
+    }
+
+    private PrayerHitSpec ResolvePrayerSpec(BaseStatsPatch[] snapshot)
+    {
+        List<ObjectEffectValues> additions = [];
+        foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
+        {
+            if (!IsActive(patch))
+                continue;
+
+            foreach (InventoryItemData itemPatch in patch.statsPatches)
+                additions.AddRange(itemPatch.effectAdditions);
+        }
+
+        return PrayerHitSpec.Resolve(additions);
     }
 
     private void ReportItemConflict(string itemId, string owner, string rejected)

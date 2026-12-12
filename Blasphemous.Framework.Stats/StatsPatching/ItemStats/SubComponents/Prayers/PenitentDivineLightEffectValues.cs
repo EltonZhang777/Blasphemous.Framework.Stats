@@ -1,5 +1,4 @@
 using Blasphemous.Framework.Stats.Patches;
-using Blasphemous.Framework.Stats.Patches.ItemPatches;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
@@ -7,6 +6,7 @@ using Framework.Managers;
 using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Penitent.Abilities;
 using HarmonyLib;
+using System;
 using Tools.Items;
 using UnityEngine;
 
@@ -42,7 +42,7 @@ public class PenitentDivineLightEffectValues : ObjectEffectValues<PenitentDivine
             if (!totalLightningBoltsCount.HasValue)
                 return 20;
 
-            return Mathf.Max(20, 8 + (totalLightningBoltsCount.Value * 2));
+            return Math.Max(20, 8 + (totalLightningBoltsCount.Value * 2));
         }
     }
 
@@ -70,18 +70,5 @@ public class PenitentDivineLightEffectValues : ObjectEffectValues<PenitentDivine
     protected override void Write(PenitentDivineLightEffect obj)
     {
         base.Write((ObjectEffect)obj);
-
-        // Cannot direction set the values to the AreaSummonAttack,
-        // as it is a component of the Penitent's abilities,
-        // which get refreshed each time a new Penitent instance is created.
-        // Setting the values to the Harmony patch and patch them on-the-spot instead.
-        PR09_HitPatch.totalPrayerDuration = totalPrayerDuration;
-        PR09_HitPatch.initialXOffsetScale = initialXOffsetScale;
-        PR09_HitPatch.totalLightningBoltsCount = totalLightningBoltsCount;
-        PR09_HitPatch.distanceBetweenLightningBolts = distanceBetweenLightningBolts;
-        PR09_HitPatch.lightningBoltPoolSize = LightningBoltPoolSize;
-
-        // Register hit changes to patch controller
-        hitData.CopyNonNullValuesTo(PatchController.Hits.PR09);
     }
 }

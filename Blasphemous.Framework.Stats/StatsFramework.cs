@@ -96,7 +96,7 @@ public class StatsFramework : BlasMod
                 _firstLevelLoadedFlag = true;
 
                 // Do initialization work when a game scene is loaded for the first time
-                PR03_HitPatch.GetTintMaterial();
+                PenitentLightBeamEffect_OnApplyEffect_Hit_Patch.GetTintMaterial();
             }
 
             PatchController.PatchAllStats();

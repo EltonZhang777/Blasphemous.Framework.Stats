@@ -1,0 +1,3082 @@
+[
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents.AttributeValues",
+    "fields": [
+      {
+        "name": "baseValue",
+        "type": "System.Single?",
+        "jsonName": "baseValue"
+      },
+      {
+        "name": "initialValue",
+        "type": "System.Single?",
+        "jsonName": "initialValue"
+      },
+      {
+        "name": "upgradeIncrement",
+        "type": "System.Single?",
+        "jsonName": "upgradeIncrement"
+      },
+      {
+        "name": "upgradeCount",
+        "type": "System.Int32?",
+        "jsonName": "upgradeCount"
+      },
+      {
+        "name": "bonusValue",
+        "type": "System.Single?",
+        "jsonName": "bonusValue"
+      },
+      {
+        "name": "finalValue",
+        "type": "System.Single?",
+        "jsonName": "finalValue"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.BaseInventoryObjectValues",
+    "fields": [
+      {
+        "name": "carryOnStart",
+        "type": "System.Boolean?",
+        "jsonName": "carryOnStart"
+      },
+      {
+        "name": "preserveInNewGamePlus",
+        "type": "System.Boolean?",
+        "jsonName": "preserveInNewGamePlus"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads.BidirectionalParryBeadEffectValues",
+    "fields": [
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads.BloodPenitenceBeadEffectValues",
+    "fields": [
+      {
+        "name": "regenFactorIncrease",
+        "type": "System.Single?",
+        "jsonName": "regenFactorIncrease"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads.CloisteredGemBeadEffectValues",
+    "fields": [
+      {
+        "name": "maxUses",
+        "type": "System.Int32?",
+        "jsonName": "maxUses"
+      },
+      {
+        "name": "projectileSpeed",
+        "type": "System.Single?",
+        "jsonName": "projectileSpeed"
+      },
+      {
+        "name": "baseDamage",
+        "type": "System.Single?",
+        "jsonName": "baseDamage"
+      },
+      {
+        "name": "attackDamageMultiplier",
+        "type": "System.Single?",
+        "jsonName": "attackDamageMultiplier"
+      },
+      {
+        "name": "finalDamageMultiplier",
+        "type": "System.Single?",
+        "jsonName": "finalDamageMultiplier"
+      },
+      {
+        "name": "hitValues",
+        "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.HitValues",
+        "jsonName": "hitValues"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads.FamiliarSpawnEffectValues",
+    "fields": [
+      {
+        "name": "minionOffsetToPenitent",
+        "type": "Blasphemous.NewbieEltonLibs.Serialization.SerializableVector3?",
+        "jsonName": "minionOffsetToPenitent"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads.GuiltPenitenceBeadEffectValues",
+    "fields": [
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads.HardLandingBeadEffectValues",
+    "fields": [
+      {
+        "name": "fallRecoveryAnimationSpeed",
+        "type": "System.Single?",
+        "jsonName": "fallRecoveryAnimationSpeed"
+      },
+      {
+        "name": "useHitAsBaseValue",
+        "type": "System.Boolean?",
+        "jsonName": "useHitAsBaseValue"
+      },
+      {
+        "name": "effectMode",
+        "type": "Framework.Inventory.ObjectEffect_Stat+EffectMode?",
+        "jsonName": "effectMode"
+      },
+      {
+        "name": "statType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statType"
+      },
+      {
+        "name": "valueType",
+        "type": "Framework.Inventory.ObjectEffect_Stat+ValueType?",
+        "jsonName": "valueType"
+      },
+      {
+        "name": "statValueType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statValueType"
+      },
+      {
+        "name": "value",
+        "type": "System.Single?",
+        "jsonName": "value"
+      },
+      {
+        "name": "multiplier",
+        "type": "System.Single?",
+        "jsonName": "multiplier"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads.IncreaseSpeedBeadEffectValues",
+    "fields": [
+      {
+        "name": "movementSetting",
+        "type": "Gameplay.GameControllers.Penitent.Abilities.Dash+MoveSetting?",
+        "jsonName": "movementSetting"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads.QuickAreaTransformBeadEffectValues",
+    "fields": [
+      {
+        "name": "prayerCastSpeedMultiplier",
+        "type": "System.Single?",
+        "jsonName": "prayerCastSpeedMultiplier"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads.QuickHealingBeadEffectValues",
+    "fields": [
+      {
+        "name": "flaskUseSpeedMultiplier",
+        "type": "System.Single?",
+        "jsonName": "flaskUseSpeedMultiplier"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.HitValues",
+    "fields": [
+      {
+        "name": "attackingEntity",
+        "type": "UnityEngine.GameObject",
+        "jsonName": "attackingEntity"
+      },
+      {
+        "name": "damageAmount",
+        "type": "System.Single?",
+        "jsonName": "damageAmount"
+      },
+      {
+        "name": "damageType",
+        "type": "Gameplay.GameControllers.Entities.DamageArea+DamageType?",
+        "jsonName": "damageType"
+      },
+      {
+        "name": "damageElement",
+        "type": "Gameplay.GameControllers.Entities.DamageArea+DamageElement?",
+        "jsonName": "damageElement"
+      },
+      {
+        "name": "unavoidable",
+        "type": "System.Boolean?",
+        "jsonName": "unavoidable"
+      },
+      {
+        "name": "unparriable",
+        "type": "System.Boolean?",
+        "jsonName": "unparriable"
+      },
+      {
+        "name": "unblockable",
+        "type": "System.Boolean?",
+        "jsonName": "unblockable"
+      },
+      {
+        "name": "knockbackDistance",
+        "type": "System.Single?",
+        "jsonName": "knockbackDistance"
+      },
+      {
+        "name": "knockbackDirectionByOwnerPosition",
+        "type": "System.Boolean?",
+        "jsonName": "knockbackDirectionByOwnerPosition"
+      },
+      {
+        "name": "forceGuardslide",
+        "type": "System.Boolean?",
+        "jsonName": "forceGuardslide"
+      },
+      {
+        "name": "forceGuardSlideDirection",
+        "type": "System.Boolean?",
+        "jsonName": "forceGuardSlideDirection"
+      },
+      {
+        "name": "checkOrientationsForGuardslide",
+        "type": "System.Boolean?",
+        "jsonName": "checkOrientationsForGuardslide"
+      },
+      {
+        "name": "destroysProjectiles",
+        "type": "System.Boolean?",
+        "jsonName": "destroysProjectiles"
+      },
+      {
+        "name": "dontSpawnBlood",
+        "type": "System.Boolean?",
+        "jsonName": "dontSpawnBlood"
+      },
+      {
+        "name": "hitSoundId",
+        "type": "System.String",
+        "jsonName": "hitSoundId"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ItemFlagValues",
+    "fields": [
+      {
+        "name": "flagName",
+        "type": "System.String",
+        "jsonName": "flagName"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ItemGhostTrailValues",
+    "fields": [
+      {
+        "name": "trailColor",
+        "type": "System.String",
+        "jsonName": "trailColor"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ItemTemporalEffectValues",
+    "fields": [
+      {
+        "name": "temporalEffects",
+        "type": "System.Collections.Generic.List<Tools.Items.ItemTemporalEffect+PenitentEffects>",
+        "jsonName": "temporalEffects"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ObjectEffectValues",
+    "fields": [
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ObjectEffect_ChangeItemValues",
+    "fields": [
+      {
+        "name": "changeToNewItem",
+        "type": "System.Boolean?",
+        "jsonName": "changeToNewItem"
+      },
+      {
+        "name": "autoEquipNewItem",
+        "type": "System.Boolean?",
+        "jsonName": "autoEquipNewItem"
+      },
+      {
+        "name": "newItem",
+        "type": "InventoryObjectInspector",
+        "jsonName": "newItem"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ObjectEffect_StatValues",
+    "fields": [
+      {
+        "name": "useHitAsBaseValue",
+        "type": "System.Boolean?",
+        "jsonName": "useHitAsBaseValue"
+      },
+      {
+        "name": "effectMode",
+        "type": "Framework.Inventory.ObjectEffect_Stat+EffectMode?",
+        "jsonName": "effectMode"
+      },
+      {
+        "name": "statType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statType"
+      },
+      {
+        "name": "valueType",
+        "type": "Framework.Inventory.ObjectEffect_Stat+ValueType?",
+        "jsonName": "valueType"
+      },
+      {
+        "name": "statValueType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statValueType"
+      },
+      {
+        "name": "value",
+        "type": "System.Single?",
+        "jsonName": "value"
+      },
+      {
+        "name": "multiplier",
+        "type": "System.Single?",
+        "jsonName": "multiplier"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.HeavyAttackPrayerEffectValues",
+    "fields": [
+      {
+        "name": "useHitAsBaseValue",
+        "type": "System.Boolean?",
+        "jsonName": "useHitAsBaseValue"
+      },
+      {
+        "name": "effectMode",
+        "type": "Framework.Inventory.ObjectEffect_Stat+EffectMode?",
+        "jsonName": "effectMode"
+      },
+      {
+        "name": "statType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statType"
+      },
+      {
+        "name": "valueType",
+        "type": "Framework.Inventory.ObjectEffect_Stat+ValueType?",
+        "jsonName": "valueType"
+      },
+      {
+        "name": "statValueType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statValueType"
+      },
+      {
+        "name": "value",
+        "type": "System.Single?",
+        "jsonName": "value"
+      },
+      {
+        "name": "multiplier",
+        "type": "System.Single?",
+        "jsonName": "multiplier"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PR203ElmFireLoopEffectValues",
+    "fields": [
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentAreaAttackValues",
+    "fields": [
+      {
+        "name": "attackRangeRadius",
+        "type": "System.Single?",
+        "jsonName": "attackRangeRadius"
+      },
+      {
+        "name": "delayBetweenHitsSeconds",
+        "type": "System.Single?",
+        "jsonName": "delayBetweenHitsSeconds"
+      },
+      {
+        "name": "slowTimeDuration",
+        "type": "System.Single?",
+        "jsonName": "slowTimeDuration"
+      },
+      {
+        "name": "hitData",
+        "type": "Blasphemous.Framework.Stats.Patches.HitPatchData",
+        "jsonName": "hitData"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentCrawlerOrbsEffectValues",
+    "fields": [
+      {
+        "name": "hitData",
+        "type": "Blasphemous.Framework.Stats.Patches.HitPatchData",
+        "jsonName": "hitData"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentDivineLightEffectValues",
+    "fields": [
+      {
+        "name": "totalPrayerDuration",
+        "type": "System.Single?",
+        "jsonName": "totalPrayerDuration"
+      },
+      {
+        "name": "initialXOffsetScale",
+        "type": "System.Single?",
+        "jsonName": "initialXOffsetScale"
+      },
+      {
+        "name": "totalLightningBoltsCount",
+        "type": "System.Int32?",
+        "jsonName": "totalLightningBoltsCount"
+      },
+      {
+        "name": "distanceBetweenLightningBolts",
+        "type": "System.Single?",
+        "jsonName": "distanceBetweenLightningBolts"
+      },
+      {
+        "name": "hitData",
+        "type": "Blasphemous.Framework.Stats.Patches.HitPatchData",
+        "jsonName": "hitData"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentGuardianEffectValues",
+    "fields": [
+      {
+        "name": "yOffset",
+        "type": "System.Single?",
+        "jsonName": "yOffset"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentLightBeamEffectValues",
+    "fields": [
+      {
+        "name": "penitentColorWhileCasting",
+        "type": "System.String",
+        "jsonName": "penitentColorWhileCasting"
+      },
+      {
+        "name": "hitData",
+        "type": "Blasphemous.Framework.Stats.Patches.HitPatchData",
+        "jsonName": "hitData"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentMultishotEffectValues",
+    "fields": [
+      {
+        "name": "beamsCount",
+        "type": "System.Int32?",
+        "jsonName": "beamsCount"
+      },
+      {
+        "name": "delayBetweenHitsSeconds",
+        "type": "System.Single?",
+        "jsonName": "delayBetweenHitsSeconds"
+      },
+      {
+        "name": "slowTimeDuration",
+        "type": "System.Single?",
+        "jsonName": "slowTimeDuration"
+      },
+      {
+        "name": "beamShootSound",
+        "type": "System.String",
+        "jsonName": "beamShootSound"
+      },
+      {
+        "name": "hitData",
+        "type": "Blasphemous.Framework.Stats.Patches.HitPatchData",
+        "jsonName": "hitData"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentTeleportToPriedieuValues",
+    "fields": [
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PrayerAlliedCherubEffectValues",
+    "fields": [
+      {
+        "name": "useHitAsBaseValue",
+        "type": "System.Boolean?",
+        "jsonName": "useHitAsBaseValue"
+      },
+      {
+        "name": "effectMode",
+        "type": "Framework.Inventory.ObjectEffect_Stat+EffectMode?",
+        "jsonName": "effectMode"
+      },
+      {
+        "name": "statType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statType"
+      },
+      {
+        "name": "valueType",
+        "type": "Framework.Inventory.ObjectEffect_Stat+ValueType?",
+        "jsonName": "valueType"
+      },
+      {
+        "name": "statValueType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statValueType"
+      },
+      {
+        "name": "value",
+        "type": "System.Single?",
+        "jsonName": "value"
+      },
+      {
+        "name": "multiplier",
+        "type": "System.Single?",
+        "jsonName": "multiplier"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PrayerGhostGuardianValues",
+    "fields": [
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PrayerMiriamValues",
+    "fields": [
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PrayerShieldEffectValues",
+    "fields": [
+      {
+        "name": "useHitAsBaseValue",
+        "type": "System.Boolean?",
+        "jsonName": "useHitAsBaseValue"
+      },
+      {
+        "name": "effectMode",
+        "type": "Framework.Inventory.ObjectEffect_Stat+EffectMode?",
+        "jsonName": "effectMode"
+      },
+      {
+        "name": "statType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statType"
+      },
+      {
+        "name": "valueType",
+        "type": "Framework.Inventory.ObjectEffect_Stat+ValueType?",
+        "jsonName": "valueType"
+      },
+      {
+        "name": "statValueType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statValueType"
+      },
+      {
+        "name": "value",
+        "type": "System.Single?",
+        "jsonName": "value"
+      },
+      {
+        "name": "multiplier",
+        "type": "System.Single?",
+        "jsonName": "multiplier"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.ToxicCloudEffectValues",
+    "fields": [
+      {
+        "name": "useHitAsBaseValue",
+        "type": "System.Boolean?",
+        "jsonName": "useHitAsBaseValue"
+      },
+      {
+        "name": "effectMode",
+        "type": "Framework.Inventory.ObjectEffect_Stat+EffectMode?",
+        "jsonName": "effectMode"
+      },
+      {
+        "name": "statType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statType"
+      },
+      {
+        "name": "valueType",
+        "type": "Framework.Inventory.ObjectEffect_Stat+ValueType?",
+        "jsonName": "valueType"
+      },
+      {
+        "name": "statValueType",
+        "type": "Gameplay.GameControllers.Entities.EntityStats+StatsTypes?",
+        "jsonName": "statValueType"
+      },
+      {
+        "name": "value",
+        "type": "System.Single?",
+        "jsonName": "value"
+      },
+      {
+        "name": "multiplier",
+        "type": "System.Single?",
+        "jsonName": "multiplier"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.ZambraTearsHarvestEffectValues",
+    "fields": [
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Relics.ChaliceEffectValues",
+    "fields": [
+      {
+        "name": "targetEnemyNames",
+        "type": "System.Collections.Generic.List<System.String>",
+        "jsonName": "targetEnemyNames"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Relics.IncorruptHandBellValues",
+    "fields": [
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts.IncreaseSpeedSwordHeartEffectValues",
+    "fields": [
+      {
+        "name": "movementSetting",
+        "type": "Gameplay.GameControllers.Penitent.Abilities.Dash+MoveSetting?",
+        "jsonName": "movementSetting"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts.PowerSlashesSwordHeartEffectValues",
+    "fields": [
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  }
+]

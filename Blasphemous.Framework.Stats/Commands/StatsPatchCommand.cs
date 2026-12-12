@@ -165,7 +165,14 @@ internal class StatsPatchCommand : AutoModCommand
         PatchSession session = PatchSession.Current;
         if (active)
         {
-            session.SetActive(targetPatch, true);
+            if (session.Activate(targetPatch))
+            {
+                Write($"Activated stats patch `{patchName}` and updated item stats immediately");
+            }
+            else
+            {
+                Write($"Activated stats patch `{patchName}`; item stats will update on the next level load");
+            }
             return true;
         }
 

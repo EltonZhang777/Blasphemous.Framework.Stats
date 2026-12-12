@@ -14,8 +14,6 @@ namespace Blasphemous.Framework.Stats.Patches;
 /// </summary>
 internal static class PatchController
 {
-    internal static HitPatchController Hits { get; set; } = new();
-
     /// <summary>
     /// Patch all active stats patches.
     /// </summary>

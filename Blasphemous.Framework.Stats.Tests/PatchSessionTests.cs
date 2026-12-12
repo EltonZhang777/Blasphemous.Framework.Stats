@@ -1,6 +1,8 @@
 using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.StatsPatching;
 using Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.PenitentStats;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.NewbieEltonLibs.Serialization;
 using Newtonsoft.Json;
 using System.Linq;
@@ -134,6 +136,75 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Contains("\"activeType\":\"Manually\"", json);
         }
 
+        [Fact]
+        public void ActivatingWhileASceneIsLoadedAppliesImmediately()
+        {
+            var host = new FakeItemPatchHost();
+            host.AddTarget("RB01");
+            var session = new PatchSession { Host = host, IsGameSceneLoaded = () => true };
+            InventoryItemData data = CreateItemData("RB01");
+            InventoryItemStatsPatch patch = CreateItemPatch("manual", data);
+            session.Register(patch);
+
+            Assert.True(session.Activate(patch));
+
+            Assert.True(session.IsActive(patch));
+            Assert.True(session.GetApplier(data).IsApplied);
+        }
+
+        [Fact]
+        public void ActivatingOutsideASceneDefersThePass()
+        {
+            var host = new FakeItemPatchHost();
+            host.AddTarget("RB01");
+            var session = new PatchSession { Host = host, IsGameSceneLoaded = () => false };
+            InventoryItemData data = CreateItemData("RB01");
+            InventoryItemStatsPatch patch = CreateItemPatch("manual", data);
+            session.Register(patch);
+
+            Assert.False(session.Activate(patch));
+
+            Assert.True(session.IsActive(patch));
+            Assert.False(session.GetApplier(data).IsApplied);
+
+            // The next level load applies the activation
+            session.RunItemPass();
+
+            Assert.True(session.GetApplier(data).IsApplied);
+        }
+
+        private static InventoryItemData CreateItemData(string itemId)
+        {
+            return new InventoryItemData(itemId)
+            {
+                inheritenceSettings = new BaseInventoryObjectValues { carryOnStart = true },
+            };
+        }
+
+        private static InventoryItemStatsPatch CreateItemPatch(string name, InventoryItemData data)
+        {
+            return new InventoryItemStatsPatch
+            {
+                name = name,
+                activeType = BaseStatsPatch.ActiveType.Manually,
+                statsPatches = [data],
+            };
+        }
+        [Fact]
+        public void TheActiveOverloadsFilterOnTheRequestedState()
+        {
+            var active = new FakePatch { name = "register-active-filter" };
+            var inactive = new FakePatch { name = "register-inactive-filter" };
+            PatchSession.Current.Register(active);
+            PatchSession.Current.Register(inactive);
+            PatchSession.Current.SetActive(active, true);
+            PatchSession.Current.SetActive(inactive, false);
+
+            Assert.True(StatsPatchRegister.Exists<FakePatch>("register-active-filter", true));
+            Assert.False(StatsPatchRegister.Exists<FakePatch>("register-active-filter", false));
+            Assert.True(StatsPatchRegister.Exists<FakePatch>("register-inactive-filter", false));
+            Assert.False(StatsPatchRegister.Exists<FakePatch>("register-inactive-filter", true));
+        }
         private sealed class FakePatch : BaseStatsPatch
         {
             internal bool? ActivationResult;

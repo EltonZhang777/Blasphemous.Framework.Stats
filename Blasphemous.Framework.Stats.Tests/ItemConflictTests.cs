@@ -4,6 +4,7 @@ using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using System.Collections.Generic;
 using System.Linq;
+using Tools.Items;
 using Xunit;
 
 namespace Blasphemous.Framework.Stats.Tests
@@ -140,6 +141,51 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Contains(conflicts, message => message.Contains("more than once"));
         }
 
+        [Fact]
+        public void TheNewOwnerAppliesAfterTheOldOneReverted()
+        {
+            // A patch that wins the item must not have its writes overwritten by the revert of the
+            // patch that held the item in the previous pass
+            var host = new FakeItemPatchHost();
+            FakeItemTarget target = host.AddTarget(ItemId);
+
+            var session = new PatchSession { Host = host, IsGameSceneLoaded = () => true };
+            InventoryItemData previousData = new InventoryItemData(ItemId)
+            {
+                inheritenceSettings = new BaseInventoryObjectValues { carryOnStart = true },
+            };
+            InventoryItemData winnerData = new InventoryItemData(ItemId)
+            {
+                inheritenceSettings = new BaseInventoryObjectValues
+                {
+                    carryOnStart = true,
+                    preserveInNewGamePlus = true,
+                },
+            };
+            InventoryItemStatsPatch winner = CreatePatch("winner", winnerData);
+            InventoryItemStatsPatch previous = CreatePatch("previous", previousData);
+            session.Register(winner);
+            session.Register(previous);
+            session.SetActive(previous, true);
+            session.RunItemPass();
+
+            Assert.True(session.GetApplier(previousData).IsApplied);
+            Assert.True(target.CarryOnStart);
+
+            // The earlier registered patch becomes active and claims the item from the applied one
+            var conflicts = new List<string>();
+            session.ReportConflict = conflicts.Add;
+            session.SetActive(winner, true);
+            session.RunItemPass();
+
+            Assert.True(session.GetApplier(winnerData).IsApplied);
+            Assert.False(session.GetApplier(previousData).IsApplied);
+            // Both patches write carryOnStart, so the loser's revert used to run after the winner
+            // applied and put its captured vanilla value back over the winner's write
+            Assert.True(target.CarryOnStart);
+            Assert.True(target.PreserveInNewGamePlus);
+            Assert.Single(conflicts);
+        }
         private static InventoryItemData CreateData(bool carryOnStart)
         {
             return new InventoryItemData(ItemId)

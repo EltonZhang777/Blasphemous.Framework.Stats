@@ -1,5 +1,7 @@
 using Blasphemous.Framework.Stats.Components;
+using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.ModdingAPI;
 using Blasphemous.ModdingAPI.Helpers;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
@@ -43,6 +45,10 @@ internal sealed class PatchSession
     /// Reports a rejected item patch. Tests capture the diagnostics instead of reading the mod log.
     /// </summary>
     internal Action<string> ReportConflict { get; set; } = message => ModLog.Warn(message);
+    /// <summary>
+    /// The prayer hit parameters resolved for the current pass.
+    /// </summary>
+    internal PrayerHitSpec PrayerSpec { get; private set; } = PrayerHitSpec.Empty;
 
     /// <summary>
     /// Number of registered patches.
@@ -134,6 +140,24 @@ internal sealed class PatchSession
     }
 
     /// <summary>
+    /// Activates a patch. While a game scene is loaded the item pass runs immediately, so the applied
+    /// effects and the prayer spec match the reported state instead of waiting for a level load.
+    /// </summary>
+    /// <returns><c>true</c> when the item pass ran immediately.</returns>
+    internal bool Activate(BaseStatsPatch patch)
+    {
+        SetActive(patch, true);
+
+        if (!IsGameSceneLoaded())
+        {
+            ModLogExtensions.InfoIfDebugBuild($"Deferred activation of `{patch.name}` until the next level load");
+            return false;
+        }
+
+        RunItemPass();
+        return true;
+    }
+    /// <summary>
     /// Deactivates a patch. While a game scene is loaded the item pass runs immediately, so no interval
     /// leaves hits disabled while the item effects are still applied; outside a scene the new activation
     /// state is only recorded and the next level load applies it.
@@ -168,61 +192,115 @@ internal sealed class PatchSession
         BaseStatsPatch[] snapshot = CreateSnapshot();
         HashSet<string> itemIdsToRefresh = [];
         Dictionary<string, float> explicitPrayerDurations = [];
-        Dictionary<string, string> itemOwners = [];
         EffectDestructionTracker.Clear();
 
         foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
         {
             RefreshActivation(patch);
+        }
 
-            if (IsActive(patch))
+        // Every item is assigned to one owner before any item is touched: a patch that loses an item it
+        // still holds from an earlier pass has to release it before the winner captures the vanilla
+        // state, otherwise the release writes the loser's captured values over the winner's.
+        Dictionary<string, KeyValuePair<InventoryItemStatsPatch, InventoryItemData>> itemOwners = ResolveItemOwners(snapshot);
+
+        foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
+        {
+            foreach (InventoryItemData itemPatch in patch.statsPatches)
             {
-                bool appliedAny = false;
-                foreach (InventoryItemData itemPatch in patch.statsPatches)
-                {
-                    if (itemOwners.TryGetValue(itemPatch.itemId, out string owner))
-                    {
-                        // Another patch already owns this item in this pass; it is retried on the next one
-                        ReportItemConflict(itemPatch.itemId, owner, patch.name);
-                        if (GetApplier(itemPatch).IsApplied)
-                        {
-                            GetApplier(itemPatch).Revert();
-                            itemIdsToRefresh.Add(itemPatch.itemId);
-                        }
-                        continue;
-                    }
+                bool keepsItem = itemOwners.TryGetValue(itemPatch.itemId, out KeyValuePair<InventoryItemStatsPatch, InventoryItemData> claim)
+                    && ReferenceEquals(claim.Value, itemPatch);
 
-                    if (!GetApplier(itemPatch).Apply())
-                        continue;
+                if (keepsItem || !GetApplier(itemPatch).IsApplied)
+                    continue;
 
-                    appliedAny = true;
-                    itemOwners[itemPatch.itemId] = patch.name;
-                    itemIdsToRefresh.Add(itemPatch.itemId);
-
-                    if (itemPatch.prayerDuration.HasValue)
-                        explicitPrayerDurations[itemPatch.itemId] = itemPatch.prayerDuration.Value;
-                }
-                MarkApplied(patch, appliedAny);
+                GetApplier(itemPatch).Revert();
+                itemIdsToRefresh.Add(itemPatch.itemId);
             }
-            else if (IsApplied(patch))
+        }
+
+        foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
+        {
+            bool appliedAny = false;
+            foreach (InventoryItemData itemPatch in patch.statsPatches)
             {
-                foreach (InventoryItemData itemPatch in patch.statsPatches)
-                {
-                    if (!GetApplier(itemPatch).IsApplied)
-                        continue;
+                if (!IsActive(patch))
+                    continue;
 
-                    GetApplier(itemPatch).Revert();
-                    itemOwners.Remove(itemPatch.itemId);
-                    itemIdsToRefresh.Add(itemPatch.itemId);
-                }
-                MarkApplied(patch, false);
+                if (!itemOwners.TryGetValue(itemPatch.itemId, out KeyValuePair<InventoryItemStatsPatch, InventoryItemData> claim))
+                    continue;
+
+                // The conflict was reported while the owners were resolved
+                if (!ReferenceEquals(claim.Value, itemPatch))
+                    continue;
+
+                if (!GetApplier(itemPatch).Apply())
+                    continue;
+
+                appliedAny = true;
+                itemIdsToRefresh.Add(itemPatch.itemId);
+
+                if (itemPatch.prayerDuration.HasValue)
+                    explicitPrayerDurations[itemPatch.itemId] = itemPatch.prayerDuration.Value;
             }
+            MarkApplied(patch, IsActive(patch) && appliedAny);
         }
 
         // Settle only after every patch applied or reverted its own values,
         // so an explicit prayerDuration is never overridden by the recomputed value
         RefreshPrayerEffectTimes(itemIdsToRefresh, explicitPrayerDurations);
+
+        // The spec is a per-pass aggregate of the effect additions that actually reached their item,
+        // so a rejected conflict and a reverted patch never contribute values, keyed by prayer target
+        PrayerSpec = ResolvePrayerSpec(snapshot);
+
         EffectDestructionTracker.Clear();
+    }
+
+    /// <summary>
+    /// Assigns every item targeted by an active patch to the first active patch that reaches it in
+    /// registration order, reporting every later claim as a conflict.
+    /// </summary>
+    private Dictionary<string, KeyValuePair<InventoryItemStatsPatch, InventoryItemData>> ResolveItemOwners(BaseStatsPatch[] snapshot)
+    {
+        Dictionary<string, KeyValuePair<InventoryItemStatsPatch, InventoryItemData>> owners = [];
+        foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
+        {
+            if (!IsActive(patch))
+                continue;
+
+            foreach (InventoryItemData itemPatch in patch.statsPatches)
+            {
+                if (owners.TryGetValue(itemPatch.itemId, out KeyValuePair<InventoryItemStatsPatch, InventoryItemData> claim))
+                {
+                    ReportItemConflict(itemPatch.itemId, claim.Key.name, patch.name);
+                    continue;
+                }
+
+                owners[itemPatch.itemId] = new KeyValuePair<InventoryItemStatsPatch, InventoryItemData>(patch, itemPatch);
+            }
+        }
+
+        return owners;
+    }
+    private PrayerHitSpec ResolvePrayerSpec(BaseStatsPatch[] snapshot)
+    {
+        List<ObjectEffectValues> additions = [];
+        foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
+        {
+            if (!IsActive(patch))
+                continue;
+
+            foreach (InventoryItemData itemPatch in patch.statsPatches)
+            {
+                if (!GetApplier(itemPatch).IsApplied)
+                    continue;
+
+                additions.AddRange(itemPatch.effectAdditions);
+            }
+        }
+
+        return PrayerHitSpec.Resolve(additions);
     }
 
     private void ReportItemConflict(string itemId, string owner, string rejected)

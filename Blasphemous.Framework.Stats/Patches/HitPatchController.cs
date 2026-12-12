@@ -1,4 +1,5 @@
 using Blasphemous.Framework.Stats.StatsPatching;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 using Framework.Managers;
@@ -104,9 +105,10 @@ internal class HitPatchController
     /// </summary>
     public static bool AnyActiveModificationOf<T>() where T : ObjectEffectValues
     {
-        return StatsPatchRegister.ItemPatches.Any(
+        PatchSession session = PatchSession.Current;
+        return session.Registrations.OfType<InventoryItemStatsPatch>().Any(
             invItemStatsPatch =>
-                invItemStatsPatch.isActive
+                session.IsActive(invItemStatsPatch)
                 && invItemStatsPatch.statsPatches.Any(
                     invItemData =>
                         invItemData.effectAdditions.Any(

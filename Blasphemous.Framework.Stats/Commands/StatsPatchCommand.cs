@@ -28,7 +28,7 @@ internal class StatsPatchCommand : AutoModCommand
             foreach (BaseStatsPatch patch in StatsPatchRegister.StatsPatches)
             {
                 hasAny = true;
-                string activeState = patch.isActive ? "yes" : "no";
+                string activeState = PatchSession.Current.IsActive(patch) ? "yes" : "no";
                 Write($"  {patch.name}\n    [active?: {activeState}]\n    [type: {patch.GetType()}]");
             }
             if (!hasAny)
@@ -41,7 +41,7 @@ internal class StatsPatchCommand : AutoModCommand
             if (parameters[0].Equals("active"))
             {
                 Write($"All active stats patches: ");
-                foreach (BaseStatsPatch patch in StatsPatchRegister.StatsPatches.Where(x => x.isActive == true))
+                foreach (BaseStatsPatch patch in StatsPatchRegister.StatsPatches.Where(x => PatchSession.Current.IsActive(x)))
                 {
                     hasAny = true;
                     Write($"  {patch.name}");
@@ -54,7 +54,7 @@ internal class StatsPatchCommand : AutoModCommand
             else if (parameters[0].Equals("inactive"))
             {
                 Write($"All inactive stats patches: ");
-                foreach (BaseStatsPatch patch in StatsPatchRegister.StatsPatches.Where(x => x.isActive == false))
+                foreach (BaseStatsPatch patch in StatsPatchRegister.StatsPatches.Where(x => !PatchSession.Current.IsActive(x)))
                 {
                     hasAny = true;
                     Write($"  {patch.name}");
@@ -162,7 +162,7 @@ internal class StatsPatchCommand : AutoModCommand
             return false;
         }
 
-        targetPatch.isActive = active;
+        PatchSession.Current.SetActive(targetPatch, active);
         return true;
     }
 }

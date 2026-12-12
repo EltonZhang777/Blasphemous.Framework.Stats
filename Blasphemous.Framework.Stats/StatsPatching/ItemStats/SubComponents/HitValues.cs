@@ -1,4 +1,3 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Gameplay.GameControllers.Entities;
 using Newtonsoft.Json;
@@ -6,7 +5,7 @@ using UnityEngine;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 
-public class HitValues : IAccessible_Struct<Hit>
+public class HitValues
 {
     [JsonIgnore]
     public GameObject attackingEntity;

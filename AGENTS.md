@@ -26,7 +26,7 @@ dotnet test Blasphemous.Framework.Stats.sln -c Release
 | `Main.cs` | BepInEx 入口（`Main`），仅创建 `StatsFramework`；Harmony `Traverse` 读写走 lib `TraverseUtils` / `ValidationUtils` |
 | `StatsFramework.cs` | `BlasMod` 主类。`OnRegisterServices` 注册命令、加载 JSON、配置 JsonSerializerSettings；`OnLevelLoaded` 触发 `PatchController.PatchAllStats()` |
 | `StatsPatching/` | **核心：JSON 可序列化的数据 patch 体系**（见下节） |
-| `Components/` | 支撑接口与基类：`IStatsPatchable`、`IAccessible_Class/_Struct/_Polymorphic`、`BaseStatsPatch`、`EquipmentLoadout`（`SerializableVector3` 已改用 lib，`ItemCollection<T>` 已删除） |
+| `Components/` | 支撑接口与基类：`IStatsPatchable`、`IValueAccessor<T>`、`BaseStatsPatch`、`EquipmentLoadout`（`SerializableVector3` 已改用 lib，`ItemCollection<T>` 已删除） |
 | `Patches/` | 运行时控制器 + Harmony patch。`PatchController`（按类型批量应用 patch）、`HitPatchController` + `HitPatchData`（伤害计算）、`ItemPatches/`（祈祷特效重写）、`MechanicsPatches/`（机制修复） |
 | `Commands/` | CheatConsole 命令：`statspatch`（list/activate/deactivate + DEBUG 下 exportjson）、`penitentstats`（DEBUG 下 export/importjson） |
 | `Extensions/` | `InventoryLoadoutExtensions`（loadout 存取）、`ModHitExtensions`（自定义 Hit 注入）；FileHandler / ConfigHandler 的带 JsonSerializerSettings 读写已迁入 lib `Extensions.ModdingAPI`，本地不再维护 |
@@ -40,7 +40,7 @@ dotnet test Blasphemous.Framework.Stats.sln -c Release
 - `EnemyStatsPatch` → `List<EnemyData>`（按 `entityId` 匹配的敌人属性）
 - `InventoryItemStatsPatch` → `List<InventoryItemData>`（按 `itemId` 匹配的物品 effects / fervourCost / 继承设置）
 
-**数据类模式**：每个 Data 类实现 `IAccessible_Class<T>`（`GetValueFrom`/`SetValueTo`）+ `IStatsPatchable`（`TryGetTargets`/`GetValueFromFirstTarget`/`SetValueToAllTargets`）。`GetValueFrom` 用于把游戏对象当前值读入 JSON 结构（导出），`SetValueToAllTargets` 用于把 JSON 值写回游戏对象（应用）。内部再组合 SubComponents（`AttributeValues`、`EntityStatsValues_Penitent/_Enemy`、`PlatformCharacterControllerValues_*`、`ObjectEffectValues` 及 Beads/Prayers/SwordHearts/Relics 派生类）。
+**数据类模式**：每个 Data 类实现 `IValueAccessor<T>`（`GetValueFrom`/`SetValueTo`）+ `IStatsPatchable`（`TryGetTargets`/`GetValueFromFirstTarget`/`SetValueToAllTargets`）。`GetValueFrom` 用于把游戏对象当前值读入 JSON 结构（导出），`SetValueToAllTargets` 用于把 JSON 值写回游戏对象（应用）。内部再组合 SubComponents（`AttributeValues`、`EntityStatsValues_Penitent/_Enemy`、`PlatformCharacterControllerValues_*`、`ObjectEffectValues` 及 Beads/Prayers/SwordHearts/Relics 派生类）。
 
 **生命周期**：
 

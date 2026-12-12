@@ -1,4 +1,3 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
@@ -9,51 +8,23 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Swor
 /// <summary>
 /// Effect for HE101: Brilliant Heart of Dawn
 /// </summary>
-public class IncreaseSpeedSwordHeartEffectValues : ObjectEffectValues, IAccessible_Class<IncreaseSpeedSwordHeartEffect>
+public class IncreaseSpeedSwordHeartEffectValues : ObjectEffectValues<IncreaseSpeedSwordHeartEffect>
 {
     public Dash.MoveSetting? movementSetting;
 
-    public void GetValueFrom(IncreaseSpeedSwordHeartEffect obj)
+    /// <inheritdoc/>
+    protected override void Read(IncreaseSpeedSwordHeartEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
+        base.Read((ObjectEffect)obj);
 
         movementSetting = TraverseUtils.GetValue<Dash.MoveSetting>(obj, "MotionSettings", TraverseUtils.TraverseAccessType.Field);
     }
 
-    public void SetValueTo(IncreaseSpeedSwordHeartEffect obj)
+    /// <inheritdoc/>
+    protected override void Write(IncreaseSpeedSwordHeartEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
+        base.Write((ObjectEffect)obj);
 
         TraverseUtils.SetValueIfNotNull(ref obj, "MotionSettings", movementSetting, TraverseUtils.TraverseAccessType.Field);
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is IncreaseSpeedSwordHeartEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is IncreaseSpeedSwordHeartEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
     }
 }

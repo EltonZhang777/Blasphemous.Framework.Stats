@@ -27,7 +27,7 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 /// <summary>
 /// Stats of an of Inventory Item
 /// </summary>
-public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsPatchable
+public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatchable
 {
     [JsonProperty(Required = Required.Always)]
     public string itemId;

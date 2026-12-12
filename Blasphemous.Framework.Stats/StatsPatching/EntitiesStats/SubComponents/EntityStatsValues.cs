@@ -9,7 +9,7 @@ namespace Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents;
 /// <summary>
 /// Documenting useful values of a Blasphemous <see cref="EntityStats"/> for <see cref="Gameplay.GameControllers.Penitent.Penitent"/>
 /// </summary>
-public class EntityStatsValues_Penitent : IAccessible_Class<EntityStats>
+public class EntityStatsValues_Penitent : IValueAccessor<EntityStats>
 {
     [JsonProperty] public AttributeValues life = new();
     [JsonProperty] public AttributeValues strength = new();
@@ -116,7 +116,7 @@ public class EntityStatsValues_Penitent : IAccessible_Class<EntityStats>
 /// <summary>
 /// Documenting useful values of a Blasphemous <see cref="EntityStats"/> for <see cref="Enemy"/>
 /// </summary>
-public class EntityStatsValues_Enemy : IAccessible_Class<EntityStats>
+public class EntityStatsValues_Enemy : IValueAccessor<EntityStats>
 {
     [JsonProperty] public AttributeValues life = new();
     [JsonProperty] public AttributeValues strength = new();

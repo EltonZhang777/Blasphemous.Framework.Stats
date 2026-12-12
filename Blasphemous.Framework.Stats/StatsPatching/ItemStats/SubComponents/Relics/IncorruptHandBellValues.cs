@@ -1,4 +1,3 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
 using System;
@@ -9,7 +8,7 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Reli
 /// <summary>
 /// Effect for RE02: Incorrupt Hand of the Fraternal Master
 /// </summary>
-public class IncorruptHandBellValues : ObjectEffectValues, IAccessible_Class<IncorruptHandBell>
+public class IncorruptHandBellValues : ObjectEffectValues
 {
     public void GetValueFrom(IncorruptHandBell obj)
     {

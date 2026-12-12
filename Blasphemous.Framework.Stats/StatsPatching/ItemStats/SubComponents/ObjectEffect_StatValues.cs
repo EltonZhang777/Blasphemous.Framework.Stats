@@ -1,4 +1,3 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
@@ -6,7 +5,11 @@ using Gameplay.GameControllers.Entities;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 
-public class ObjectEffect_StatValues : ObjectEffectValues, IAccessible_Class<ObjectEffect_Stat>, IAccessible_Polymorphic
+/// <summary>
+/// Values of a vanilla <see cref="ObjectEffect_Stat"/>. This is also the JSON <c>$type</c> target
+/// for stat effects that have no more specific values class.
+/// </summary>
+public class ObjectEffect_StatValues : ObjectEffectValues<ObjectEffect_Stat>
 {
     public bool? useHitAsBaseValue;
     public ObjectEffect_Stat.EffectMode? effectMode;
@@ -17,12 +20,9 @@ public class ObjectEffect_StatValues : ObjectEffectValues, IAccessible_Class<Obj
     public float? multiplier;
 
     /// <inheritdoc/>
-    public void GetValueFrom(ObjectEffect_Stat obj)
+    protected override void Read(ObjectEffect_Stat obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
+        base.Read((ObjectEffect)obj);
 
         useHitAsBaseValue = TraverseUtils.GetValue<bool>(obj, "UseHitAsBaseValue", TraverseUtils.TraverseAccessType.Field);
         effectMode = TraverseUtils.GetValue<ObjectEffect_Stat.EffectMode>(obj, "effectMode", TraverseUtils.TraverseAccessType.Field);
@@ -34,12 +34,9 @@ public class ObjectEffect_StatValues : ObjectEffectValues, IAccessible_Class<Obj
     }
 
     /// <inheritdoc/>
-    public void SetValueTo(ObjectEffect_Stat obj)
+    protected override void Write(ObjectEffect_Stat obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
+        base.Write((ObjectEffect)obj);
 
         TraverseUtils.SetValueIfNotNull(ref obj, "UseHitAsBaseValue", useHitAsBaseValue, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "effectMode", effectMode, TraverseUtils.TraverseAccessType.Field);
@@ -49,28 +46,5 @@ public class ObjectEffect_StatValues : ObjectEffectValues, IAccessible_Class<Obj
         TraverseUtils.SetValueIfNotNull(ref obj, "value", value, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "multiplier", multiplier, TraverseUtils.TraverseAccessType.Field);
     }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is ObjectEffect_Stat t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is ObjectEffect_Stat t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
-    }
 }
+

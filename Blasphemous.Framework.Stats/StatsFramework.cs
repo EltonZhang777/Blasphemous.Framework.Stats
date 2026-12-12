@@ -25,6 +25,18 @@ public class StatsFramework : BlasMod
     internal static Config Config { get; set; }
     internal string StatsFolder => FileHandler.ModdingFolder + @"stats/";
 
+    /// <summary>
+    /// Whether the mechanics patch that lifts <c>VariableAttribute.MaxValue</c> runs.
+    /// Resolves to <c>true</c> when the configuration has not been loaded yet, so the prefix is safe before load.
+    /// </summary>
+    internal static bool UncapMaxValueEnabled => Config?.uncapMaxValue ?? true;
+
+    /// <summary>
+    /// Whether the mechanics patch that applies enemy damage reduction runs.
+    /// Resolves to <c>true</c> when the configuration has not been loaded yet, so the prefix is safe before load.
+    /// </summary>
+    internal static bool ApplyEnemyDamageReductionEnabled => Config?.applyEnemyDamageReduction ?? true;
+
     internal delegate void StandardEvent();
     internal event StandardEvent OnLateUpdateEvent;
 
@@ -39,7 +51,14 @@ public class StatsFramework : BlasMod
     {
         //LocalizationHandler.RegisterDefaultLanguage("en");
         Config = ConfigHandler.Load<Config>();
+
+        // Save once after loading so a missing or empty file is materialized with both switches at their defaults.
+        // There is deliberately no save on exit: the configuration is read once at startup, and saving at exit
+        // would overwrite a hand-edited file with the values this session loaded.
         ConfigHandler.Save(Config);
+
+        ModLog.Info($"Mechanics patches: {nameof(Config.uncapMaxValue)}={UncapMaxValueEnabled}, {nameof(Config.applyEnemyDamageReduction)}={ApplyEnemyDamageReductionEnabled}");
+
         if (!Directory.Exists(StatsFolder))
         {
             Directory.CreateDirectory(StatsFolder);
@@ -82,11 +101,5 @@ public class StatsFramework : BlasMod
 
             PatchController.PatchAllStats();
         }
-    }
-
-    /// <inheritdoc/>
-    protected override void OnExitGame()
-    {
-        ConfigHandler.Save(Config);
     }
 }

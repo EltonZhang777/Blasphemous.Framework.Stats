@@ -1,8 +1,8 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.Patches.ItemPatches;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Framework.Inventory;
 using Framework.Managers;
 using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Penitent.Abilities;
@@ -16,7 +16,7 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Pray
 /// <summary>
 /// Effect for PR09: Taranto to My Sister
 /// </summary>
-public class PenitentDivineLightEffectValues : ObjectEffectValues, IAccessible_Class<PenitentDivineLightEffect>
+public class PenitentDivineLightEffectValues : ObjectEffectValues<PenitentDivineLightEffect>
 {
     /// <summary>
     /// Total duration of the lightning storm, from start to finish
@@ -49,12 +49,10 @@ public class PenitentDivineLightEffectValues : ObjectEffectValues, IAccessible_C
     private BossAreaSummonAttack AreaSummonAttack => Core.Logic.Penitent.GetComponentInChildren<PrayerUse>().divineLightPrayer;
     private Traverse AreaSummonAttackTraverse => Traverse.Create(AreaSummonAttack);
 
-    public void GetValueFrom(PenitentDivineLightEffect obj)
+    /// <inheritdoc/>
+    protected override void Read(PenitentDivineLightEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
+        base.Read((ObjectEffect)obj);
 
         totalPrayerDuration = TraverseUtils.GetValue<float>(AreaSummonAttackTraverse, "seconds", TraverseUtils.TraverseAccessType.Field);
         initialXOffsetScale = TraverseUtils.GetValue<float>(AreaSummonAttackTraverse, "offset", TraverseUtils.TraverseAccessType.Field);
@@ -68,12 +66,10 @@ public class PenitentDivineLightEffectValues : ObjectEffectValues, IAccessible_C
         };
     }
 
-    public void SetValueTo(PenitentDivineLightEffect obj)
+    /// <inheritdoc/>
+    protected override void Write(PenitentDivineLightEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
+        base.Write((ObjectEffect)obj);
 
         // Cannot direction set the values to the AreaSummonAttack,
         // as it is a component of the Penitent's abilities,
@@ -87,29 +83,5 @@ public class PenitentDivineLightEffectValues : ObjectEffectValues, IAccessible_C
 
         // Register hit changes to patch controller
         hitData.CopyNonNullValuesTo(PatchController.Hits.PR09);
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is PenitentDivineLightEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is PenitentDivineLightEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
     }
 }

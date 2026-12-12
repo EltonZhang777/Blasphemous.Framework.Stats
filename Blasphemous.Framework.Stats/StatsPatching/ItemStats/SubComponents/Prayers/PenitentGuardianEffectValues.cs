@@ -1,6 +1,6 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Framework.Inventory;
 using Tools.Items;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
@@ -9,54 +9,26 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Pray
 /// <summary>
 /// Effect for PR11: Tiento to your Thorned Hairs
 /// </summary>
-public class PenitentGuardianEffectValues : ObjectEffectValues, IAccessible_Class<PenitentGuardianEffect>
+public class PenitentGuardianEffectValues : ObjectEffectValues<PenitentGuardianEffect>
 {
     /// <summary>
     /// Y offset of the thorned lady VFX to Penitent
     /// </summary>
     public float? yOffset;
 
-    public void GetValueFrom(PenitentGuardianEffect obj)
+    /// <inheritdoc/>
+    protected override void Read(PenitentGuardianEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
+        base.Read((ObjectEffect)obj);
 
         yOffset = TraverseUtils.GetValue<float>(obj, "YOffset", TraverseUtils.TraverseAccessType.Field);
     }
 
-    public void SetValueTo(PenitentGuardianEffect obj)
+    /// <inheritdoc/>
+    protected override void Write(PenitentGuardianEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
+        base.Write((ObjectEffect)obj);
 
         TraverseUtils.SetValueIfNotNull(ref obj, "YOffset", yOffset, TraverseUtils.TraverseAccessType.Field);
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is PenitentGuardianEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is PenitentGuardianEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
     }
 }

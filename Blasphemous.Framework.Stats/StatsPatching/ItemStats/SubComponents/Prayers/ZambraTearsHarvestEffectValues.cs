@@ -1,6 +1,3 @@
-using Blasphemous.Framework.Stats.Components;
-using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
-using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
@@ -9,47 +6,17 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Pray
 /// <summary>
 /// Effect for PR16: Zambra to the Resplendent Crown
 /// </summary>
-public class ZambraTearsHarvestEffectValues : ObjectEffectValues, IAccessible_Class<ZambraTearsHarvestEffect>
+public class ZambraTearsHarvestEffectValues : ObjectEffectValues<ZambraTearsHarvestEffect>
 {
-    public void GetValueFrom(ZambraTearsHarvestEffect obj)
+    /// <inheritdoc/>
+    protected override void Read(ZambraTearsHarvestEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
-
+        base.Read((ObjectEffect)obj);
     }
 
-    public void SetValueTo(ZambraTearsHarvestEffect obj)
+    /// <inheritdoc/>
+    protected override void Write(ZambraTearsHarvestEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
-
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is ZambraTearsHarvestEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is ZambraTearsHarvestEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
+        base.Write((ObjectEffect)obj);
     }
 }

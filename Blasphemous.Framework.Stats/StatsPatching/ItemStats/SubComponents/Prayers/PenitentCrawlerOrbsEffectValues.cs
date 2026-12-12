@@ -1,7 +1,7 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Framework.Inventory;
 using Tools.Items;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
@@ -10,16 +10,14 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Pray
 /// <summary>
 /// Effect for PR14: Verdiales of the Forsaken Hamlet
 /// </summary>
-public class PenitentCrawlerOrbsEffectValues : ObjectEffectValues, IAccessible_Class<PenitentCrawlerOrbsEffect>
+public class PenitentCrawlerOrbsEffectValues : ObjectEffectValues<PenitentCrawlerOrbsEffect>
 {
     public HitPatchData hitData;
 
-    public void GetValueFrom(PenitentCrawlerOrbsEffect obj)
+    /// <inheritdoc/>
+    protected override void Read(PenitentCrawlerOrbsEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
+        base.Read((ObjectEffect)obj);
 
         hitData = new()
         {
@@ -28,40 +26,14 @@ public class PenitentCrawlerOrbsEffectValues : ObjectEffectValues, IAccessible_C
         };
     }
 
-    public void SetValueTo(PenitentCrawlerOrbsEffect obj)
+    /// <inheritdoc/>
+    protected override void Write(PenitentCrawlerOrbsEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
+        base.Write((ObjectEffect)obj);
 
         TraverseUtils.SetValueIfNotNull(ref obj, "DamageAmount", (int?)hitData.basePrayerDamage, TraverseUtils.TraverseAccessType.Field);
 
         // Register hit changes to patch controller
         hitData.CopyNonNullValuesTo(PatchController.Hits.PR14);
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is PenitentCrawlerOrbsEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is PenitentCrawlerOrbsEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
     }
 }

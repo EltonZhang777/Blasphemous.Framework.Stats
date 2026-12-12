@@ -1,5 +1,3 @@
-using Blasphemous.Framework.Stats.Components;
-using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
@@ -7,7 +5,11 @@ using System.Collections.Generic;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 
-public class ObjectEffectValues : IAccessible_Class<ObjectEffect>, IAccessible_Polymorphic
+/// <summary>
+/// Values of a vanilla <see cref="ObjectEffect"/>. This is also the JSON <c>$type</c> target
+/// for effects that have no more specific values class.
+/// </summary>
+public class ObjectEffectValues : ValuesAdapter<ObjectEffect>
 {
     public ObjectEffect.EffectType? effectType;
     public string abilityName;
@@ -25,11 +27,8 @@ public class ObjectEffectValues : IAccessible_Class<ObjectEffect>, IAccessible_P
     public string activationFxSound;
 
     /// <inheritdoc/>
-    public virtual void GetValueFrom(ObjectEffect obj)
+    protected override void Read(ObjectEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
         effectType = TraverseUtils.GetValue<ObjectEffect.EffectType>(obj, "effectType", TraverseUtils.TraverseAccessType.Field);
         abilityName = TraverseUtils.GetValue<string>(obj, "abilityName", TraverseUtils.TraverseAccessType.Field);
         limitTime = TraverseUtils.GetValue<bool>(obj, "LimitTime", TraverseUtils.TraverseAccessType.Field);
@@ -47,11 +46,8 @@ public class ObjectEffectValues : IAccessible_Class<ObjectEffect>, IAccessible_P
     }
 
     /// <inheritdoc/>
-    public virtual void SetValueTo(ObjectEffect obj)
+    protected override void Write(ObjectEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
         TraverseUtils.SetValueIfNotNull(ref obj, "effectType", effectType, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "abilityName", abilityName, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "LimitTime", limitTime, TraverseUtils.TraverseAccessType.Field);
@@ -73,28 +69,4 @@ public class ObjectEffectValues : IAccessible_Class<ObjectEffect>, IAccessible_P
     /// model does not carry. Called before the addition's own JSON values are applied.
     /// </summary>
     internal virtual void InheritVanillaValues(ObjectEffectValues vanilla) { }
-
-    public virtual void GetValueFrom(object obj)
-    {
-        if (obj is ObjectEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            ModLog.Warn($"Error getting value from `{obj}` of type `{obj.GetType()}`! Expected type: {typeof(ObjectEffect)} or its derived types.");
-        }
-    }
-
-    public virtual void SetValueTo(object obj)
-    {
-        if (obj is ObjectEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            ModLog.Warn($"Error getting value from `{obj}` of type `{obj.GetType()}`! Expected type: {typeof(ObjectEffect)} or its derived types.");
-        }
-    }
 }

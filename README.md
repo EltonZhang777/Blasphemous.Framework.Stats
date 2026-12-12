@@ -113,6 +113,19 @@ The commands require `Blasphemous.CheatConsole`.
 | `penitentstats exportjson` | Export the Penitent One's stats to `penitent_data.json` (debug builds only). |
 | `penitentstats importjson` | Import the Penitent One's stats from `penitent_data.json` (debug builds only). |
 
+### Mechanics patches
+
+Two Harmony patches change vanilla combat mechanics globally. Both are on by default, and both are read once at startup, so **changing a switch takes effect on the next launch**, not on the next level load.
+
+| Key | Default | Effect when on | Effect when off |
+| --- | --- | --- | --- |
+| `uncapMaxValue` | `true` | Every attribute's effective maximum is `float.MaxValue`, so configured values above the vanilla caps take effect. | The vanilla `MaxValue` getter runs unchanged, so the vanilla cap applies. |
+| `applyEnemyDamageReduction` | `true` | Enemy damage reduction is applied to incoming damage; vanilla ignores a non-zero reduction value. | The vanilla `EnemyDamageArea.TakeDamageAmount` path runs unchanged, so enemy damage reduction stays ignored. |
+
+The configuration file is `Modding/config/Stats Framework.cfg`. The framework writes it on first launch with both keys, and it does not overwrite the file when the game exits, so a hand edit survives.
+
+The default is on because vanilla caps many attributes at unreasonably low values such as 999 or 9999, and vanilla enemies ignore a non-zero damage reduction; leaving the patches off would hide the framework's own effect behind a limit a mod author has to discover first. A default-on global change needs a documented off switch, which is what these two keys are. [ADR-0003](docs/adr/0003-mechanics-patches-default-on.md) records the decision and keeps the two reasons separate: the cap is a data limit that hides values, while the damage-reduction patch replaces a vanilla path that silently ignores a configured field.
+
 ## Build, test, and deploy
 
 ### Build

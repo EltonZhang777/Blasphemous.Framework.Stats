@@ -1,8 +1,8 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.Patches.ItemPatches;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Framework.Inventory;
 using Framework.Managers;
 using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Penitent.Abilities;
@@ -14,7 +14,7 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Pray
 /// <summary>
 /// Effect for PR07: Lorquiana
 /// </summary>
-public class PenitentMultishotEffectValues : ObjectEffectValues, IAccessible_Class<PenitentMultishotEffect>
+public class PenitentMultishotEffectValues : ObjectEffectValues<PenitentMultishotEffect>
 {
     /// <summary>
     /// Total number of beams fired by the prayer
@@ -38,12 +38,10 @@ public class PenitentMultishotEffectValues : ObjectEffectValues, IAccessible_Cla
 
     public HitPatchData hitData;
 
-    public void GetValueFrom(PenitentMultishotEffect obj)
+    /// <inheritdoc/>
+    protected override void Read(PenitentMultishotEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
+        base.Read((ObjectEffect)obj);
 
         beamsCount = 3;
         delayBetweenHitsSeconds = 0.15f;
@@ -58,12 +56,10 @@ public class PenitentMultishotEffectValues : ObjectEffectValues, IAccessible_Cla
         beamShootSound = TraverseUtils.GetValue<string>(bossInstantProjectileAttack, "shotSound", TraverseUtils.TraverseAccessType.Field);
     }
 
-    public void SetValueTo(PenitentMultishotEffect obj)
+    /// <inheritdoc/>
+    protected override void Write(PenitentMultishotEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
+        base.Write((ObjectEffect)obj);
 
         PR07_HitPatch.beamsCount = beamsCount;
         PR07_HitPatch.delayBetweenHitsSeconds = delayBetweenHitsSeconds;
@@ -71,29 +67,5 @@ public class PenitentMultishotEffectValues : ObjectEffectValues, IAccessible_Cla
 
         PR07_HitPatch.slowTimeDuration = slowTimeDuration;
         PR07_HitPatch.beamShootSound = beamShootSound;
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is PenitentMultishotEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is PenitentMultishotEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
     }
 }

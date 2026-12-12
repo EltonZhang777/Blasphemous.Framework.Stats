@@ -1,4 +1,3 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
@@ -10,7 +9,7 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Pray
 /// <summary>
 /// Effect for PR05: Campanillero to the Sons of the Aurora
 /// </summary>
-public class PrayerAlliedCherubEffectValues : ObjectEffect_StatValues, IAccessible_Class<PrayerAlliedCherubEffect>
+public class PrayerAlliedCherubEffectValues : ObjectEffect_StatValues
 {
     public void GetValueFrom(PrayerAlliedCherubEffect obj)
     {

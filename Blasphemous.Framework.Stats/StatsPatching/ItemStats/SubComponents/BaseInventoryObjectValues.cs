@@ -4,7 +4,7 @@ using Framework.Inventory;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 
-public class BaseInventoryObjectValues : IAccessible_Class<BaseInventoryObject>
+public class BaseInventoryObjectValues : IValueAccessor<BaseInventoryObject>
 {
     public bool? carryOnStart;
     public bool? preserveInNewGamePlus;

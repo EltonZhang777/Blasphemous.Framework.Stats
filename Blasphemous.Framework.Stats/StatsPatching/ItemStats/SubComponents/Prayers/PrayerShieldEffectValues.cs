@@ -1,6 +1,3 @@
-using Blasphemous.Framework.Stats.Components;
-using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
-using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
@@ -9,47 +6,17 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Pray
 /// <summary>
 /// Effect for PR08: Zarabanda of the Safe Haven
 /// </summary>
-public class PrayerShieldEffectValues : ObjectEffect_StatValues, IAccessible_Class<PrayerShieldEffect>
+public class PrayerShieldEffectValues : ObjectEffect_StatValues<PrayerShieldEffect>
 {
-    public void GetValueFrom(PrayerShieldEffect obj)
+    /// <inheritdoc/>
+    protected override void Read(PrayerShieldEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
-
+        base.Read((ObjectEffect_Stat)obj);
     }
 
-    public void SetValueTo(PrayerShieldEffect obj)
+    /// <inheritdoc/>
+    protected override void Write(PrayerShieldEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
-
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is PrayerShieldEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is PrayerShieldEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
+        base.Write((ObjectEffect_Stat)obj);
     }
 }

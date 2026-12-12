@@ -9,23 +9,25 @@ using System.Linq;
 namespace Blasphemous.Framework.Stats.StatsPatching;
 
 /// <summary>
-/// Register handler for new stats patches
+/// Register handler for new stats patches. Registrations are forwarded to the active
+/// <see cref="PatchSession"/>, which owns the live registration set and the runtime state.
 /// </summary>
 public static class StatsPatchRegister
 {
-    private static readonly List<BaseStatsPatch> _statsPatches = [];
-    internal static IEnumerable<BaseStatsPatch> StatsPatches => _statsPatches;
-    internal static IEnumerable<PenitentStatsPatch> PenitentPatches => _statsPatches.OfType<PenitentStatsPatch>();
-    internal static IEnumerable<EnemyStatsPatch> EnemyPatches => _statsPatches.OfType<EnemyStatsPatch>();
-    internal static IEnumerable<InventoryItemStatsPatch> ItemPatches => _statsPatches.OfType<InventoryItemStatsPatch>();
-    internal static int Total => _statsPatches.Count;
+    private static PatchSession Session => PatchSession.Current;
 
-    internal static BaseStatsPatch AtIndex(int index) => _statsPatches[index];
+    internal static IEnumerable<BaseStatsPatch> StatsPatches => Session.Registrations;
+    internal static IEnumerable<PenitentStatsPatch> PenitentPatches => Session.Registrations.OfType<PenitentStatsPatch>();
+    internal static IEnumerable<EnemyStatsPatch> EnemyPatches => Session.Registrations.OfType<EnemyStatsPatch>();
+    internal static IEnumerable<InventoryItemStatsPatch> ItemPatches => Session.Registrations.OfType<InventoryItemStatsPatch>();
+    internal static int Total => Session.RegistrationCount;
+
+    internal static BaseStatsPatch AtIndex(int index) => Session.AtIndex(index);
 
     internal static BaseStatsPatch AtName(string name)
     {
-        BaseStatsPatch result = Exists(name)
-            ? _statsPatches.First(x => x.name == name)
+        BaseStatsPatch result = Session.Contains(name)
+            ? Session.Find(name)
             : null;
         if (result == null)
         {
@@ -34,10 +36,14 @@ public static class StatsPatchRegister
         return result;
     }
 
-    internal static bool Exists(string name) => _statsPatches.Any(x => x.name == name);
-    internal static bool Exists(string name, bool active) => _statsPatches.Any(x => x.name == name && x.isActive == active);
-    internal static bool Exists<T>(string name) where T : BaseStatsPatch => _statsPatches.OfType<T>().Any(x => x.name == name);
-    internal static bool Exists<T>(string name, bool active) where T : BaseStatsPatch => _statsPatches.OfType<T>().Any(x => x.name == name && x.isActive == active);
+    internal static bool Exists(string name) => Session.Contains(name);
+    internal static bool Exists(string name, bool active)
+    {
+        BaseStatsPatch patch = Session.Find(name);
+        return patch != null && Session.IsActive(patch) == active;
+    }
+    internal static bool Exists<T>(string name) where T : BaseStatsPatch => Session.Registrations.OfType<T>().Any(x => x.name == name);
+    internal static bool Exists<T>(string name, bool active) where T : BaseStatsPatch => Session.Registrations.OfType<T>().Any(x => x.name == name && Session.IsActive(x));
 
     /// <summary>
     /// Registers a new stats patch
@@ -50,11 +56,10 @@ public static class StatsPatchRegister
             return;
 
         // prevents repeated registering
-        if (_statsPatches.Any(x => x.name == statsPatch.name))
+        if (!Session.Register(statsPatch))
             return;
 
         statsPatch.parentModId = provider.RegisteringMod.Id;
-        _statsPatches.Add(statsPatch);
         ModLog.Info($"Registered custom stats patch: {statsPatch.name}");
     }
 }

@@ -1,5 +1,5 @@
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
-using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads;
 using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Serialization;
 using Newtonsoft.Json;

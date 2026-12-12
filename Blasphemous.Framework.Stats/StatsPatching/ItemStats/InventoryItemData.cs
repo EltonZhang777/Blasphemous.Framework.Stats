@@ -29,7 +29,7 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 /// <see cref="ItemPatchApplier"/>, which keeps runtime state out of this type: the only writer of
 /// these values is the export path (<see cref="GetValueFrom(BaseInventoryObject)"/>).
 /// </remarks>
-public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsPatchable
+public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatchable
 {
     [JsonProperty(Required = Required.Always)]
     public string itemId;

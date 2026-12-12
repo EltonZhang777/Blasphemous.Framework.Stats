@@ -120,6 +120,25 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Null(session.PrayerSpec.PR09TotalPrayerDuration);
         }
 
+        [Fact]
+        public void EveryTargetKeepsTheFrameworkHitDefaults()
+        {
+            // A patch file written before the split only sets basePrayerDamage, so the targets have
+            // to keep the defaults the old HitPatchController statics seeded
+            PrayerHitSpec spec = PrayerHitSpec.Resolve(
+            [
+                new PenitentCrawlerOrbsEffectValues { hitData = new HitPatchData { basePrayerDamage = 150f } },
+                new PenitentMultishotEffectValues { hitData = new HitPatchData { basePrayerDamage = 80f } },
+            ]);
+
+            Assert.True(spec.PR14.IsActive());
+            Assert.Equal(150f, spec.PR14.basePrayerDamage);
+            Assert.Equal(1f, spec.PR14.prayerBonusEfficiency);
+            Assert.Equal(0f, spec.PR14.baseDamage);
+            Assert.Equal(0.35f, spec.PR07.prayerBonusEfficiency);
+            Assert.False(spec.PR03.IsActive());
+            Assert.Equal(1f, spec.PR03.prayerBonusEfficiency);
+        }
         private static HitPatchData CreateHitData(float basePrayerDamage)
         {
             return new HitPatchData

@@ -28,11 +28,12 @@ internal sealed class PrayerHitSpec
 
     internal PrayerHitSpec()
     {
-        PR03 = CreateEntry(() => _pr03);
-        PR07 = CreateEntry(() => _pr07);
-        PR09 = CreateEntry(() => _pr09);
-        PR12 = CreateEntry(() => _pr12);
-        PR14 = CreateEntry(() => _pr14);
+        // The per-prayer efficiencies are the ones the deleted HitPatchController used to seed
+        PR03 = CreateEntry(() => _pr03, 1f);
+        PR07 = CreateEntry(() => _pr07, 0.35f);
+        PR09 = CreateEntry(() => _pr09, 1f);
+        PR12 = CreateEntry(() => _pr12, 0.5f);
+        PR14 = CreateEntry(() => _pr14, 1f);
     }
 
     /// <summary>
@@ -167,8 +168,17 @@ internal sealed class PrayerHitSpec
         }
     }
 
-    private static HitPatchData CreateEntry(Func<bool> isActive)
+    /// <summary>
+    /// Creates one prayer hit target with the framework defaults the old static hit data carried:
+    /// a zero base damage and the per-prayer bonus efficiency.
+    /// </summary>
+    private static HitPatchData CreateEntry(Func<bool> isActive, float prayerBonusEfficiency)
     {
-        return new HitPatchData { IsActive = isActive };
+        return new HitPatchData
+        {
+            baseDamage = 0f,
+            prayerBonusEfficiency = prayerBonusEfficiency,
+            IsActive = isActive,
+        };
     }
 }

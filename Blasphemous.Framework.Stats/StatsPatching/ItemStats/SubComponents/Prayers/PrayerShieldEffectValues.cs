@@ -2,7 +2,7 @@ using Framework.Inventory;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
-// WIP
+// PLACEHOLDER: forwards to the base effect values for now; reserved for PR08-specific fields.
 /// <summary>
 /// Effect for PR08: Zarabanda of the Safe Haven
 /// </summary>

@@ -60,6 +60,7 @@ dotnet test Blasphemous.Framework.Stats.sln -c Release
 - **JSON 多态**：`JsonSerializerSettings` 必须带 `TypeNameHandling.Objects` + `StringEnumConverter`（见 `StatsFramework.OnRegisterServices`）。JSON 里每个 effect 需要 `"$type": "<完整类型名>, StatsFramework"`。新增 effect 派生类要同时加入 `InventoryItemData.scriptTypeToJsonType` 映射（vanilla MonoBehaviour 类型 ↔ JSON 类型），否则序列化/反序列化失败。
 - **物品 ID 前缀约定**（`GetItemTypeFromId`）：`RE`=遗物、`RB`=念珠、`QI`=任务物品、`PR`=祷告、`CO`=收集品、`HE`=剑。
 - **公共 API 写 XML 注释**（`<inheritdoc/>` 也行）；新公共类型缺注释会新增 CS1591 警告。
+- **代码标记**：只转发基类、留给未来字段的子组件标 `// PLACEHOLDER:`；空体但字段继承自基类的映射类标 `// SERIALIZATION ANCHOR:`。两者都是 JSON 的 `$type` 锚点，不可合并进泛型基类、不可删除；定义见 `docs/agents/code-markers.md`。
 - **`#if DEBUG` 块**：仅 DEBUG 下存在（测试 patch 加载、导出命令、详尽日志）。别把 DEBUG 代码放进 Release 路径。
 - **`net35` 限制**：语言特性（record、集合表达式、target-typed new）编译器允许，但运行时只能用 net35 存在的 BCL API；涉及 Unity/游戏内部 API 时按游戏版本（Unity 2017.4）查文档。
 - 局部函数、现代 C# 语法在该仓库很常见，保持风格一致。

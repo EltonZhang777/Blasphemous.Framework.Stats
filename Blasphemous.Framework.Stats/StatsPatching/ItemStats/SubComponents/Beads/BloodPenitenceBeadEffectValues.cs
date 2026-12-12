@@ -1,58 +1,30 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Framework.Inventory;
 using Tools.Items;
 
-namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
+namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads;
 
 /// <summary>
 /// Effect for RB102: Reliquary of the Suffering Heart
 /// </summary>
-public class BloodPenitenceBeadEffectValues : ObjectEffectValues, IAccessible_Class<BloodPenitenceBeadEffect>
+public class BloodPenitenceBeadEffectValues : ObjectEffectValues<BloodPenitenceBeadEffect>
 {
     public float? regenFactorIncrease;
 
-    public void GetValueFrom(BloodPenitenceBeadEffect obj)
+    /// <inheritdoc/>
+    protected override void Read(BloodPenitenceBeadEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
+        base.Read((ObjectEffect)obj);
 
         regenFactorIncrease = TraverseUtils.GetValue<float>(obj, "regenFactorIncrease", TraverseUtils.TraverseAccessType.Field);
     }
 
-    public void SetValueTo(BloodPenitenceBeadEffect obj)
+    /// <inheritdoc/>
+    protected override void Write(BloodPenitenceBeadEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
+        base.Write((ObjectEffect)obj);
 
         TraverseUtils.SetValueIfNotNull(ref obj, "regenFactorIncrease", regenFactorIncrease, TraverseUtils.TraverseAccessType.Field);
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is BloodPenitenceBeadEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is BloodPenitenceBeadEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
     }
 }

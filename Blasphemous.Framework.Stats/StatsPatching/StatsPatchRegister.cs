@@ -38,14 +38,6 @@ public static class StatsPatchRegister
     internal static bool Exists(string name, bool active) => _statsPatches.Any(x => x.name == name && x.isActive == active);
     internal static bool Exists<T>(string name) where T : BaseStatsPatch => _statsPatches.OfType<T>().Any(x => x.name == name);
     internal static bool Exists<T>(string name, bool active) where T : BaseStatsPatch => _statsPatches.OfType<T>().Any(x => x.name == name && x.isActive == active);
-    internal static IEnumerable<T> OfType<T>(this IEnumerable<BaseStatsPatch> collection) where T : BaseStatsPatch
-    {
-        return collection.Where(x => x is T)?.Select(x => x as T);
-    }
-    internal static IEnumerable<T> SelectActive<T>(this IEnumerable<T> collection, bool active) where T : BaseStatsPatch
-    {
-        return collection.Where(x => x.isActive == active);
-    }
 
     /// <summary>
     /// Registers a new stats patch

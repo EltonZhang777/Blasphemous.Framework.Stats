@@ -1,4 +1,3 @@
-using Blasphemous.Framework.Stats.Components;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
@@ -9,9 +8,9 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Bead
 
 // WIP
 /// <summary>
-/// Effect for RB105 and RB107: Cloistered Ruby & Cloistered Sapphire
+/// Effect for RB105 and RB107: Cloistered Ruby &amp; Cloistered Sapphire
 /// </summary>
-public class CloisteredGemBeadEffectValues : ObjectEffectValues, IAccessible_Class<CloisteredGemBeadEffect>
+public class CloisteredGemBeadEffectValues : ObjectEffectValues<CloisteredGemBeadEffect>
 {
     /// <summary>
     /// Number of attacks that can spawn blades after the effect is triggered.
@@ -42,12 +41,10 @@ public class CloisteredGemBeadEffectValues : ObjectEffectValues, IAccessible_Cla
     protected internal float CurrentPenitentAttackDamage => Core.Logic.Penitent.Stats.Strength.Final;
     protected internal float? ProjectileFinalDamage => baseDamage + (CurrentPenitentAttackDamage * attackDamageMultiplier);
 
-    public void GetValueFrom(CloisteredGemBeadEffect obj)
+    /// <inheritdoc/>
+    protected override void Read(CloisteredGemBeadEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.GetValueFrom(obj);
+        base.Read((ObjectEffect)obj);
 
         finalDamageMultiplier = TraverseUtils.GetValue<int>(obj, "DamageAmount", TraverseUtils.TraverseAccessType.Field);
         maxUses = TraverseUtils.GetValue<int>(obj, "MaxUses", TraverseUtils.TraverseAccessType.Field);
@@ -61,39 +58,13 @@ public class CloisteredGemBeadEffectValues : ObjectEffectValues, IAccessible_Cla
         }
     }
 
-    public void SetValueTo(CloisteredGemBeadEffect obj)
+    /// <inheritdoc/>
+    protected override void Write(CloisteredGemBeadEffect obj)
     {
-        if (!ValidationUtils.Validate(obj, x => x != null))
-            return;
-
-        base.SetValueTo(obj);
+        base.Write((ObjectEffect)obj);
 
         // WIP
         TraverseUtils.SetValueIfNotNull(ref obj, "DamageAmount", finalDamageMultiplier, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "MaxUses", maxUses, TraverseUtils.TraverseAccessType.Field);
-    }
-
-    public override void GetValueFrom(object obj)
-    {
-        if (obj is CloisteredGemBeadEffect t)
-        {
-            GetValueFrom(t);
-        }
-        else
-        {
-            base.GetValueFrom(obj);
-        }
-    }
-
-    public override void SetValueTo(object obj)
-    {
-        if (obj is CloisteredGemBeadEffect t)
-        {
-            SetValueTo(t);
-        }
-        else
-        {
-            base.SetValueTo(obj);
-        }
     }
 }

@@ -16,8 +16,6 @@ using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
-using Tools.Items;
 using UnityEngine;
 using static Blasphemous.NewbieEltonLibs.Extensions.GameLibs.InventoryManagerExtensions;
 using static Framework.Managers.InventoryManager;
@@ -94,52 +92,6 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     /// </summary>
     internal Dictionary<ObjectEffectValues, MonoBehaviour> serializedObjectsToVanillaMonoBehaviors = [];
 
-    internal static readonly Dictionary<Type, Type> scriptTypeToJsonType = new()
-    {
-        // basic types
-        { typeof(BaseInventoryObject), typeof(BaseInventoryObjectValues) },
-        { typeof(ObjectEffect), typeof(ObjectEffectValues) },
-        { typeof(ObjectEffect_Stat), typeof(ObjectEffect_StatValues) },
-        { typeof(ObjectEffect_ChangeItem), typeof(ObjectEffect_ChangeItemValues) },
-        { typeof(ItemGhostTrail), typeof(ItemGhostTrailValues) },
-        { typeof(ItemFlag), typeof(ItemFlagValues) },
-        { typeof(ItemTemporalEffect), typeof(ItemTemporalEffectValues)},
-
-        // beads
-        { typeof(BloodPenitenceBeadEffect), typeof(BloodPenitenceBeadEffectValues) },
-        { typeof(GuiltPenitenceBeadEffect), typeof(GuiltPenitenceBeadEffectValues) },
-        { typeof(CloisteredGemBeadEffect), typeof(CloisteredGemBeadEffectValues) },
-        { typeof(QuickHealingBeadEffect), typeof(QuickHealingBeadEffectValues) },
-        { typeof(QuickAreaTransformBeadEffect), typeof(QuickAreaTransformBeadEffectValues) },
-        { typeof(HardLandingBeadEffect), typeof(HardLandingBeadEffectValues) },
-        { typeof(BidirectionalParryBeadEffect), typeof(BidirectionalParryBeadEffectValues) },
-        { typeof(IncreaseSpeedBeadEffect), typeof(IncreaseSpeedBeadEffectValues) },
-        { typeof(FamiliarSpawnEffect), typeof(FamiliarSpawnEffectValues) },
-
-        // prayers
-        { typeof(PenitentLightBeamEffect), typeof(PenitentLightBeamEffectValues) },
-        { typeof(PenitentMultishotEffect), typeof(PenitentMultishotEffectValues) },
-        { typeof(PrayerShieldEffect), typeof(PrayerShieldEffectValues) },
-        { typeof(PenitentDivineLightEffect), typeof(PenitentDivineLightEffectValues) },
-        { typeof(HeavyAttackPrayerEffect), typeof(HeavyAttackPrayerEffectValues) },
-        { typeof(PrayerGhostGuardian), typeof(PrayerGhostGuardianValues) },
-        { typeof(PenitentGuardianEffect), typeof(PenitentGuardianEffectValues) },
-        { typeof(PenitentAreaAttack), typeof(PenitentAreaAttackValues) },
-        { typeof(PenitentCrawlerOrbsEffect), typeof(PenitentCrawlerOrbsEffectValues) },
-        { typeof(ToxicCloudEffect), typeof(ToxicCloudEffectValues) },
-        { typeof(ZambraTearsHarvestEffect), typeof(ZambraTearsHarvestEffectValues) },
-        { typeof(PrayerMiriam), typeof(PrayerMiriamValues) },
-        { typeof(PenitentTeleportToPriedieu), typeof(PenitentTeleportToPriedieuValues) },
-        { typeof(PR203ElmFireLoopEffect), typeof(PR203ElmFireLoopEffectValues) },
-
-        // sword hearts
-        { typeof(IncreaseSpeedSwordHeartEffect), typeof(IncreaseSpeedSwordHeartEffectValues) },
-        { typeof(PowerSlashesSwordHeartEffect), typeof(PowerSlashesSwordHeartEffectValues) },
-
-        // relics and quest items
-        { typeof(ChaliceEffect), typeof(ChaliceEffectValues) },
-    };
-
     /// <summary>
     /// Stores vanilla fervour cost, if this inventory object is a prayer.
     /// Captured before this patch writes any value, so reverting can restore the pre-patch value.
@@ -151,19 +103,6 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     /// Captured before this patch writes any value, so reverting can restore the pre-patch value.
     /// </summary>
     private float? _vanillaPrayerDuration;
-
-    internal static Dictionary<Type, Type> JsonTypeToScriptType
-    {
-        get
-        {
-            Dictionary<Type, Type> reversedDict = [];
-            foreach (KeyValuePair<Type, Type> kvp in scriptTypeToJsonType)
-            {
-                reversedDict[kvp.Value] = kvp.Key;
-            }
-            return reversedDict;
-        }
-    }
 
     internal Dictionary<MonoBehaviour, ObjectEffectValues> MonoBehaviorsToSerializedObjects
     {
@@ -214,6 +153,8 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
         foreach (MonoBehaviour mb in vanillaMonoBehaviors)
         {
             object scriptData = CreateJsonInstanceFromScriptType(mb.GetType());
+            if (scriptData == null)
+                continue;
             ModLogExtensions.WarnIfDebugBuild($"Starting to get value for `{mb}` of type {mb.GetType()}!");
             switch (scriptData)
             {
@@ -342,7 +283,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
                 ModLog.Info($"Checking if \n`{JsonConvert.SerializeObject(vanillaEffect, Formatting.Indented, jsonSerializerSettings)}`\n matches deletion condition \n`{JsonConvert.SerializeObject(deletion, Formatting.Indented, jsonSerializerSettings)}`\n for inventory object `{obj.id}`!");
 #endif
 
-                if (!ObjectEffectValuesMatchEvaluator(vanillaEffect, deletion))
+                if (!EffectTypeRegistry.Matches(vanillaEffect, deletion))
                     continue;
                 ModLogExtensions.InfoIfDebugBuild($"the evaluator matches current vanillaEffect!");
 
@@ -361,12 +302,12 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
         // Apply additions
         foreach (ObjectEffectValues addition in effectAdditions)
         {
-            if (!TryFindTypeOrBaseTypeFromList(addition.GetType(), JsonTypeToScriptType.Keys.ToList(), out Type finalJsonType))
+            if (!EffectTypeRegistry.TryResolveScriptType(addition.GetType(), out Type scriptType, out string diagnostic))
             {
-                ModLog.Error($"Failed to create MonoBehavior from JSON type `{addition.GetType()}`!");
+                ModLog.Error(diagnostic);
                 continue;
             }
-            MonoBehaviour mb = obj.gameObject.AddComponent(JsonTypeToScriptType[finalJsonType]) as MonoBehaviour;
+            MonoBehaviour mb = obj.gameObject.AddComponent(scriptType) as MonoBehaviour;
             if (mb == null)
             {
                 ModLog.Error($"Failed to create MonoBehavior from JSON type `{addition.GetType()}`!");
@@ -447,16 +388,16 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
             }
 
             // Recreate the MonoBehavior from the serialized data
-            if (!TryFindTypeOrBaseTypeFromList(vanillaEffect.GetType(), JsonTypeToScriptType.Keys.ToList(), out Type finalJsonType))
+            if (!EffectTypeRegistry.TryResolveScriptType(vanillaEffect.GetType(), out Type scriptType, out string diagnostic))
             {
-                ModLog.Error($"Failed to create MonoBehavior from JSON type `{vanillaEffect.GetType()}` for inventory object `{obj.id}`!");
+                ModLog.Error(diagnostic);
                 continue;
             }
 
-            MonoBehaviour mb = obj.gameObject.AddComponent(JsonTypeToScriptType[finalJsonType]) as MonoBehaviour;
+            MonoBehaviour mb = obj.gameObject.AddComponent(scriptType) as MonoBehaviour;
             if (mb == null)
             {
-                ModLog.Error($"Failed to create MonoBehavior from JSON type `{JsonTypeToScriptType[finalJsonType]}` for inventory object `{obj.id}`!");
+                ModLog.Error($"Failed to create MonoBehavior of script type `{scriptType}` for inventory object `{obj.id}`!");
                 continue;
             }
 
@@ -513,22 +454,12 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
 
     internal static object CreateJsonInstanceFromScriptType(Type scriptType)
     {
-        return CreateJsonInstanceFromScriptType<object>(scriptType);
-    }
-
-    internal static TResult CreateJsonInstanceFromScriptType<TResult>(Type scriptType)
-    {
-        if (TryFindTypeOrBaseTypeFromList(scriptType, scriptTypeToJsonType.Keys.ToList(), out Type targetType))
-        {
-            Type jsonType = scriptTypeToJsonType[targetType];
-            ModLogExtensions.WarnIfDebugBuild($"JSON type: {jsonType}");
-            return (TResult)jsonType.GetConstructor(Type.EmptyTypes)?.Invoke(null);
-        }
+        object instance = EffectTypeRegistry.CreateJsonValuesInstance(scriptType, out string diagnostic);
+        if (instance == null)
+            ModLog.Error(diagnostic);
         else
-        {
-            ModLog.Error($"No JSON type found for script type: {scriptType}");
-            return default;
-        }
+            ModLogExtensions.WarnIfDebugBuild($"JSON type: {instance.GetType()}");
+        return instance;
     }
 
     internal static object CreateScriptInstanceFromJsonType(Type jsonType)
@@ -538,79 +469,11 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
 
     internal static TResult CreateScriptInstanceFromJsonType<TResult>(Type jsonType)
     {
-        if (TryFindTypeOrBaseTypeFromList(jsonType, JsonTypeToScriptType.Keys.ToList(), out Type targetType))
-        {
-            Type scriptType = JsonTypeToScriptType[targetType];
-            ModLogExtensions.WarnIfDebugBuild($"script type: {scriptType}");
-            return (TResult)scriptType.GetConstructor(Type.EmptyTypes)?.Invoke(null);
-        }
+        TResult instance = EffectTypeRegistry.CreateScriptInstance<TResult>(jsonType, out string diagnostic);
+        if (diagnostic != null)
+            ModLog.Error(diagnostic);
         else
-        {
-            ModLog.Error($"No JSON type found for json type: {jsonType}");
-            return default;
-        }
-    }
-
-    internal static bool TryFindTypeOrBaseTypeFromList(Type targetType, List<Type> typeList, out Type outputType)
-    {
-        // Check for an exact match
-        if (typeList.Contains(targetType))
-        {
-            outputType = targetType;
-            return true;
-        }
-
-        // If no exact match is found, heck for the most derived base type
-        Type baseType = targetType.BaseType;
-        while (baseType != null)
-        {
-            if (typeList.Contains(baseType))
-            {
-                outputType = baseType;
-                return true;
-            }
-            baseType = baseType.BaseType;
-        }
-
-        outputType = null;
-        return false;
-    }
-
-    /// <summary>
-    /// First check type, if the <paramref name="target"/> and <paramref name="conditions"/> are not of the same type, return false.
-    /// Then check if the non-null fields of <paramref name="conditions"/> object matches the corresponding fields of <paramref name="target"/>.
-    /// If all the checked fields match, returns true.
-    /// </summary>
-    internal static bool ObjectEffectValuesMatchEvaluator(ObjectEffectValues target, ObjectEffectValues conditions)
-    {
-        // Check type match
-        if (target.GetType().Name != conditions.GetType().Name)
-            return false;
-
-        // Check non-null properties of the conditions object
-        List<FieldInfo> conditionsToBeChecked = conditions.GetType()
-            .GetFields(BindingFlags.Public | BindingFlags.Instance)
-            .Where(x => x.GetValue(conditions) != null)
-            .ToList();
-#if DEBUG
-        foreach (FieldInfo item in conditionsToBeChecked)
-        {
-            ModLog.Info($"condition field to be checked: {item.Name}");
-        }
-#endif
-        if (conditionsToBeChecked.Count == 0)
-        {
-            ModLog.Info($"No fields to be checked in the evaluator! Returning false");
-            return false;
-        }
-        foreach (FieldInfo conditionField in conditionsToBeChecked)
-        {
-            object targetFieldValue = target.GetType().GetField(conditionField.Name).GetValue(target);
-            object conditionFieldValue = conditionField.GetValue(conditions);
-            ModLogExtensions.InfoIfDebugBuild($"Checking field `{conditionField.Name}`! \n  `{targetFieldValue}` V.S. `{conditionFieldValue}` = {targetFieldValue.Equals(conditionFieldValue)}");
-            if (!targetFieldValue.Equals(conditionFieldValue))
-                return false;
-        }
-        return true;
+            ModLogExtensions.WarnIfDebugBuild($"script type: {instance?.GetType()}");
+        return instance;
     }
 }

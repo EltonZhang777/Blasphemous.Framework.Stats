@@ -1,18 +1,15 @@
 using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
-using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
-using Framework.Inventory;
-using Framework.Managers;
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using UnityEngine;
 
 namespace Blasphemous.Framework.Stats.StatsPatching;
 
 /// <summary>
 /// Owns the live set of registered stats patches, the per-pass registration snapshot, each patch's
-/// activation state, and each patch's applied state.
+/// activation state, and each item patch's <see cref="ItemPatchApplier"/>.
 /// </summary>
 /// <remarks>
 /// A session lives for the process lifetime. It is not a per-level object: an applied patch must stay
@@ -28,6 +25,12 @@ internal sealed class PatchSession
 
     private readonly List<BaseStatsPatch> _registrations = [];
     private readonly Dictionary<BaseStatsPatch, PatchRuntimeState> _runtimeStates = [];
+    private readonly Dictionary<InventoryItemData, ItemPatchApplier> _appliers = [];
+
+    /// <summary>
+    /// The game port the appliers and the item pass drive. Tests substitute a fake host.
+    /// </summary>
+    internal IItemPatchHost Host { get; set; } = UnityItemPatchHost.Instance;
 
     /// <summary>
     /// Number of registered patches.
@@ -74,6 +77,19 @@ internal sealed class PatchSession
     internal BaseStatsPatch[] CreateSnapshot() => _registrations.ToArray();
 
     /// <summary>
+    /// The applier that owns this item patch's applied state.
+    /// </summary>
+    internal ItemPatchApplier GetApplier(InventoryItemData data)
+    {
+        if (!_appliers.TryGetValue(data, out ItemPatchApplier applier))
+        {
+            applier = new ItemPatchApplier(data, Host);
+            _appliers[data] = applier;
+        }
+        return applier;
+    }
+
+    /// <summary>
     /// Whether the patch is currently active. Activation is session-owned runtime state, not part of
     /// the serializable patch.
     /// </summary>
@@ -107,8 +123,8 @@ internal sealed class PatchSession
 
     /// <summary>
     /// Runs one item patch pass over the current registration snapshot: active patches apply,
-    /// applied but inactive patches revert, then prayer <see cref="Prayer.EffectTime"/> is settled
-    /// once for every touched prayer.
+    /// applied but inactive patches revert, then prayer <c>EffectTime</c> is settled once for every
+    /// touched prayer.
     /// </summary>
     internal void RunItemPass()
     {
@@ -125,8 +141,9 @@ internal sealed class PatchSession
             {
                 foreach (InventoryItemData itemPatch in patch.statsPatches)
                 {
-                    itemPatch.SetValueToAllTargets();
+                    GetApplier(itemPatch).Apply();
                     itemIdsToRefresh.Add(itemPatch.itemId);
+
                     if (itemPatch.prayerDuration.HasValue)
                         explicitPrayerDurations[itemPatch.itemId] = itemPatch.prayerDuration.Value;
                 }
@@ -136,18 +153,18 @@ internal sealed class PatchSession
             {
                 foreach (InventoryItemData itemPatch in patch.statsPatches)
                 {
-                    if (!itemPatch.isApplied)
+                    if (!GetApplier(itemPatch).IsApplied)
                         continue;
 
-                    itemPatch.RevertValueToAllTargets();
+                    GetApplier(itemPatch).Revert();
                     itemIdsToRefresh.Add(itemPatch.itemId);
                 }
                 MarkApplied(patch, false);
             }
         }
 
-        // Refresh only after every patch applied or reverted its own values,
-        // so explicit prayerDuration writes are never overridden
+        // Settle only after every patch applied or reverted its own values,
+        // so an explicit prayerDuration is never overridden by the recomputed value
         RefreshPrayerEffectTimes(itemIdsToRefresh, explicitPrayerDurations);
         EffectDestructionTracker.Clear();
     }
@@ -163,61 +180,50 @@ internal sealed class PatchSession
     }
 
     /// <summary>
-    /// Recomputes <see cref="Prayer.EffectTime"/> from each prayer's current OnUse + LimitTime effects,
-    /// mirroring <see cref="Prayer.Awake"/>. A prayer targeted by an active patch that sets
+    /// Recomputes the cast duration of each touched prayer from its current OnUse + LimitTime effects,
+    /// mirroring <c>Prayer.Awake</c>. A prayer targeted by an active patch that sets
     /// <see cref="InventoryItemData.prayerDuration"/> keeps that explicit value; it is re-asserted here
     /// because reverting another patch can restore the vanilla value after the explicit write happened.
     /// </summary>
-    private static void RefreshPrayerEffectTimes(HashSet<string> itemIds, Dictionary<string, float> explicitPrayerDurations)
+    private void RefreshPrayerEffectTimes(HashSet<string> itemIds, Dictionary<string, float> explicitPrayerDurations)
     {
         foreach (string itemId in itemIds)
         {
-            BaseInventoryObject item = Core.InventoryManager.GetInventoryItemFromId(itemId);
-            if (!(item is Prayer prayer))
+            object target = Host.ResolveTarget(itemId);
+            if (target == null || !Host.IsPrayer(target))
                 continue;
 
-            float currentEffectTime = prayer.EffectTime;
-            float recomputedEffectTime = CalculatePrayerEffectTime(prayer);
+            float currentEffectTime = Host.ReadEffectTime(target);
 
             if (explicitPrayerDurations.TryGetValue(itemId, out float explicitEffectTime))
             {
-                if (!Mathf.Approximately(currentEffectTime, explicitEffectTime))
+                if (!IsApproximately(currentEffectTime, explicitEffectTime))
                 {
-                    InventoryItemData.SetPrayerEffectTime(prayer, explicitEffectTime);
-                    ModLogExtensions.InfoIfDebugBuild($"Restored explicit Prayer `{itemId}` EffectTime to {explicitEffectTime} (was {currentEffectTime}, recomputed max {recomputedEffectTime})");
+                    Host.WriteEffectTime(target, explicitEffectTime);
+                    ModLogExtensions.InfoIfDebugBuild($"Restored explicit Prayer `{itemId}` EffectTime to {explicitEffectTime} (was {currentEffectTime})");
                 }
                 else
                 {
-                    ModLogExtensions.InfoIfDebugBuild($"Skipping Prayer `{itemId}` EffectTime refresh (current {currentEffectTime}, recomputed max {recomputedEffectTime}): prayerDuration is set explicitly by an active patch");
+                    ModLogExtensions.InfoIfDebugBuild($"Skipping Prayer `{itemId}` EffectTime refresh (current {currentEffectTime}): prayerDuration is set explicitly by an active patch");
                 }
                 continue;
             }
 
-            if (Mathf.Approximately(currentEffectTime, recomputedEffectTime))
+            float recomputedEffectTime = Host.RecomputeEffectTime(target);
+            if (IsApproximately(currentEffectTime, recomputedEffectTime))
                 continue;
 
-            InventoryItemData.SetPrayerEffectTime(prayer, recomputedEffectTime);
+            Host.WriteEffectTime(target, recomputedEffectTime);
             ModLogExtensions.InfoIfDebugBuild($"Refreshed Prayer `{itemId}` EffectTime: {currentEffectTime} -> {recomputedEffectTime}");
         }
     }
 
     /// <summary>
-    /// Mirrors <see cref="Prayer.Awake"/>: the maximum EffectTime across the prayer's OnUse + LimitTime effects.
-    /// Effects destroyed earlier in this pass are ignored because Unity removes them only at the end of the frame.
+    /// Same tolerance as <c>UnityEngine.Mathf.Approximately</c>, without pulling Unity into the tested core.
     /// </summary>
-    private static float CalculatePrayerEffectTime(Prayer prayer)
+    private static bool IsApproximately(float left, float right)
     {
-        float effectTime = 0f;
-        foreach (ObjectEffect effect in prayer.GetComponents<ObjectEffect>())
-        {
-            // Destroyed Unity objects compare equal to null; ignore them before touching GetInstanceID
-            if (effect == null || EffectDestructionTracker.IsPendingDestruction(effect))
-                continue;
-
-            if (effect.effectType == ObjectEffect.EffectType.OnUse && effect.LimitTime && effect.EffectTime > effectTime)
-                effectTime = effect.EffectTime;
-        }
-        return effectTime;
+        return Math.Abs(left - right) < 1e-5f;
     }
 
     /// <summary>

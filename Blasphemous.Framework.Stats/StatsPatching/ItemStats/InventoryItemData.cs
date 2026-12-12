@@ -11,7 +11,6 @@ using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Blasphemous.NewbieEltonLibs.Serialization;
 using Framework.Inventory;
 using Framework.Managers;
-using HarmonyLib;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
@@ -25,6 +24,11 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 /// <summary>
 /// Stats of an of Inventory Item
 /// </summary>
+/// <remarks>
+/// This is the serialized patch data. Applying and reverting it is the job of
+/// <see cref="ItemPatchApplier"/>, which keeps runtime state out of this type: the only writer of
+/// these values is the export path (<see cref="GetValueFrom(BaseInventoryObject)"/>).
+/// </remarks>
 public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsPatchable
 {
     [JsonProperty(Required = Required.Always)]
@@ -62,47 +66,15 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
 
     protected BaseInventoryObject target;
 
-    internal bool isApplied = false;
-
     /// <summary>
-    /// The inventory object this patch's values were applied to.
-    /// The game recreates inventory objects when a save is loaded, which discards the applied values;
-    /// comparing against this reference lets the patch detect that and apply itself again.
-    /// </summary>
-    private BaseInventoryObject appliedTarget;
-
-    /// <summary>
-    /// All the vanilla MonoBehaviors attached to the inventory object's GameObject
+    /// The vanilla MonoBehaviors attached to the inventory object, as serialized by the export path.
     /// </summary>
     internal List<MonoBehaviour> vanillaMonoBehaviors = [];
 
     /// <summary>
-    /// Vanilla <see cref="ObjectEffect"/>s of the item, serialized as <see cref="ObjectEffectValues"/> for inspection.
-    /// Dictionary value indicates whether this effect is deleted by the deletion process.
-    /// </summary>
-    internal Dictionary<ObjectEffectValues, bool> vanillaEffectsToIsDeleted = [];
-
-    /// <summary>
-    /// All the mod-added MonoBehaviors attached to the inventory object's GameObject
-    /// </summary>
-    internal List<MonoBehaviour> modMonoBehaviors = [];
-
-    /// <summary>
-    /// Dictionary to map <see cref="ObjectEffectValues"/> to their corresponding MonoBehaviors.
+    /// Maps the <see cref="ObjectEffectValues"/> serialized by the export path to their vanilla MonoBehaviors.
     /// </summary>
     internal Dictionary<ObjectEffectValues, MonoBehaviour> serializedObjectsToVanillaMonoBehaviors = [];
-
-    /// <summary>
-    /// Stores vanilla fervour cost, if this inventory object is a prayer.
-    /// Captured before this patch writes any value, so reverting can restore the pre-patch value.
-    /// </summary>
-    private int? _vanillaFervourCost;
-
-    /// <summary>
-    /// Stores vanilla cast duration (cooldown), if this inventory object is a prayer.
-    /// Captured before this patch writes any value, so reverting can restore the pre-patch value.
-    /// </summary>
-    private float? _vanillaPrayerDuration;
 
     internal Dictionary<MonoBehaviour, ObjectEffectValues> MonoBehaviorsToSerializedObjects
     {
@@ -138,7 +110,6 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
             return;
 
         vanillaEffects.Clear();
-        vanillaEffectsToIsDeleted.Clear();
         serializedObjectsToVanillaMonoBehaviors.Clear();
 
         // Get MonoBehaviors attached to the inventory object
@@ -162,7 +133,6 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
                     ModLogExtensions.WarnIfDebugBuild($"Getting ObjectEffectValues of derived type `{data.GetType()}`!");
                     data.GetValueFrom((object)mb);
                     vanillaEffects.Add(data);
-                    vanillaEffectsToIsDeleted.Add(data, false);
                     serializedObjectsToVanillaMonoBehaviors.Add(data, mb);
                     break;
                 case BaseInventoryObjectValues data:
@@ -174,7 +144,6 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
                     if (mb is Prayer prayer)
                     {
                         fervourCost = prayer.fervourNeeded;
-                        CaptureVanillaPrayerValues(prayer);
                     }
 
                     break;
@@ -183,35 +152,6 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
                     break;
             }
         }
-    }
-
-    /// <summary>
-    /// Records the vanilla fervour cost and cast duration of a prayer.
-    /// Only the first capture is kept, so a later <see cref="GetValueFrom"/> call made after this patch has been
-    /// applied cannot overwrite the pre-patch values with patched ones.
-    /// </summary>
-    private void CaptureVanillaPrayerValues(Prayer prayer)
-    {
-        _vanillaFervourCost ??= prayer.fervourNeeded;
-        _vanillaPrayerDuration ??= prayer.EffectTime;
-    }
-
-    /// <summary>
-    /// Writes a prayer's cast duration (cooldown) through its private setter.
-    /// </summary>
-    internal static void SetPrayerEffectTime(Prayer prayer, float effectTime)
-    {
-        TraverseUtils.SetValue(ref prayer, "EffectTime", effectTime, TraverseUtils.TraverseAccessType.Property);
-    }
-
-    /// <summary>
-    /// Destroys an effect component and records it so the current patch pass's prayer EffectTime
-    /// recomputation ignores it until Unity removes it at the end of the frame.
-    /// </summary>
-    private static void DestroyEffect(MonoBehaviour effect)
-    {
-        EffectDestructionTracker.MarkForDestruction(effect);
-        MonoBehaviour.Destroy(effect);
     }
 
     /// <inheritdoc/>
@@ -226,117 +166,22 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The applied target is resolved from <see cref="itemId"/> by the applier, so the argument is only
+    /// validated here. Use <see cref="SetValueToAllTargets"/> to apply the patch.
+    /// </remarks>
     public void SetValueTo(BaseInventoryObject obj)
     {
         if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
-        // Already applied to this object; nothing to do (the patch re-applies on every level load)
-        if (isApplied && ReferenceEquals(obj, appliedTarget))
-            return;
-
-        if (isApplied)
-        {
-            // The game recreated the inventory object, so the previously applied values no longer exist on it
-            ModLogExtensions.InfoIfDebugBuild($"Inventory object `{obj.id}` was recreated; re-applying patch data");
-            ResetAppliedState();
-        }
-
-        isApplied = true;
-        appliedTarget = obj;
-
-        // Write inheritenceSettings before it is overwritten by the following data backup step
-        inheritenceSettings?.SetValueTo(obj);
-
-        // Capture vanilla prayer values before any patched value is written, so reverting restores the vanilla values
-        if (obj is Prayer prayer)
-        {
-            CaptureVanillaPrayerValues(prayer);
-
-            // Apply fervour cost change
-            if (fervourCost.HasValue)
-            {
-                prayer.fervourNeeded = fervourCost.Value;
-            }
-
-            // Apply prayer cast duration (cooldown) change
-            if (prayerDuration.HasValue)
-            {
-                SetPrayerEffectTime(prayer, prayerDuration.Value);
-                ModLogExtensions.InfoIfDebugBuild($"Setting Prayer `{obj.id}` EffectTime to {prayerDuration.Value}");
-            }
-        }
-
-        // Get MonoBehaviors attached to the inventory object and serialize them for comparison
-        if (vanillaMonoBehaviors == null || vanillaMonoBehaviors?.Count == 0)
-        {
-            GetValueFrom(obj);
-        }
-
-        // Apply deletions before additions
-        foreach (ObjectEffectValues vanillaEffect in vanillaEffectsToIsDeleted.Keys.ToList())
-        {
-            foreach (ObjectEffectValues deletion in effectDeletions)
-            {
-#if DEBUG
-                JsonSerializerSettings jsonSerializerSettings = JsonSerializerSettingsFactory.CreateInventoryComparisonSettings();
-                ModLog.Info($"Checking if \n`{JsonConvert.SerializeObject(vanillaEffect, Formatting.Indented, jsonSerializerSettings)}`\n matches deletion condition \n`{JsonConvert.SerializeObject(deletion, Formatting.Indented, jsonSerializerSettings)}`\n for inventory object `{obj.id}`!");
-#endif
-
-                if (!EffectTypeRegistry.Matches(vanillaEffect, deletion))
-                    continue;
-                ModLogExtensions.InfoIfDebugBuild($"the evaluator matches current vanillaEffect!");
-
-                // This effect matches the delete condition, destroy its MonoBehavior
-                if (!serializedObjectsToVanillaMonoBehaviors.TryGetValue(vanillaEffect, out MonoBehaviour mb))
-                    continue;
-
-                Traverse.Create(mb).Method("OnUnEquipInventoryObject").GetValue(null);  // disable the effect if it is activated
-                DestroyEffect(mb);
-                vanillaEffectsToIsDeleted[vanillaEffect] = true;  // update deleted status to dictionary
-                ModLogExtensions.WarnIfDebugBuild($"Disabling MonoBehavior of type `{mb.GetType()}` to inventory object `{obj.id}`!");
-                break;
-            }
-        }
-
-        // Apply additions
-        foreach (ObjectEffectValues addition in effectAdditions)
-        {
-            if (!EffectTypeRegistry.TryResolveScriptType(addition.GetType(), out Type scriptType, out string diagnostic))
-            {
-                ModLog.Error(diagnostic);
-                continue;
-            }
-            MonoBehaviour mb = obj.gameObject.AddComponent(scriptType) as MonoBehaviour;
-            if (mb == null)
-            {
-                ModLog.Error($"Failed to create MonoBehavior from JSON type `{addition.GetType()}`!");
-                continue;
-            }
-            ModLogExtensions.WarnIfDebugBuild($"Adding MonoBehavior of type `{mb.GetType()}` to inventory object `{obj.id}`!");
-
-            // An addition that replaces a deleted vanilla effect inherits the values that the JSON
-            // model does not carry (layer masks, VFX prefabs, ...) before its JSON overrides are applied.
-            ObjectEffectValues replacedVanilla = vanillaEffectsToIsDeleted
-                .Where(pair => pair.Value)
-                .Select(pair => pair.Key)
-                .FirstOrDefault(effect => effect.GetType() == addition.GetType());
-            addition.InheritVanillaValues(replacedVanilla);
-
-            addition.SetValueTo(mb);
-            modMonoBehaviors.Add(mb);
-        }
+        SetValueToAllTargets();
     }
 
     /// <inheritdoc/>
     public void SetValueToAllTargets()
     {
-        if (!TryGetTargets())
-        {
-            ModLog.Warn($"No targets found when patching `{itemId}`!");
-            return;
-        }
-        SetValueTo(target);
+        PatchSession.Current.GetApplier(this).Apply();
     }
 
     /// <summary>
@@ -344,83 +189,10 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     /// </summary>
     public void RevertValueTo(BaseInventoryObject obj)
     {
-        if (obj == null || !ReferenceEquals(obj, appliedTarget))
-        {
-            // The patched object no longer exists, so its patched values are already gone.
-            // Only clear the applied state so the patch can be applied to a new object later.
-            ModLogExtensions.InfoIfDebugBuild($"Skipping revert of `{itemId}`: the patched inventory object no longer exists");
-            ResetAppliedState();
+        if (!ValidationUtils.Validate(obj, x => x != null))
             return;
-        }
 
-        // Revert inheritenceSettings
-        new BaseInventoryObjectValues() { carryOnStart = false, preserveInNewGamePlus = true }.SetValueTo(obj);
-
-        // Revert fervour cost and prayer cast duration
-        if (obj is Prayer prayer)
-        {
-            if (_vanillaFervourCost.HasValue)
-            {
-                prayer.fervourNeeded = _vanillaFervourCost.Value;
-                ModLogExtensions.InfoIfDebugBuild($"Reverting Prayer `{obj.id}` fervourNeeded to {_vanillaFervourCost.Value}");
-            }
-
-            if (_vanillaPrayerDuration.HasValue)
-            {
-                SetPrayerEffectTime(prayer, _vanillaPrayerDuration.Value);
-                ModLogExtensions.InfoIfDebugBuild($"Reverting Prayer `{obj.id}` EffectTime to {_vanillaPrayerDuration.Value}");
-            }
-        }
-
-        // Revert additions
-        foreach (MonoBehaviour mb in modMonoBehaviors)
-        {
-            DestroyEffect(mb);
-        }
-
-        // Revert deletions
-        foreach (ObjectEffectValues vanillaEffect in vanillaEffectsToIsDeleted.Keys.Where(x => vanillaEffectsToIsDeleted[x] == true))
-        {
-            if (vanillaEffect == null)
-            {
-                ModLog.Error($"Serialized vanilla MonoBehavior is null for inventory object `{obj.id}`!");
-                continue;
-            }
-
-            // Recreate the MonoBehavior from the serialized data
-            if (!EffectTypeRegistry.TryResolveScriptType(vanillaEffect.GetType(), out Type scriptType, out string diagnostic))
-            {
-                ModLog.Error(diagnostic);
-                continue;
-            }
-
-            MonoBehaviour mb = obj.gameObject.AddComponent(scriptType) as MonoBehaviour;
-            if (mb == null)
-            {
-                ModLog.Error($"Failed to create MonoBehavior of script type `{scriptType}` for inventory object `{obj.id}`!");
-                continue;
-            }
-
-            vanillaEffect.SetValueTo(mb);
-            ModLogExtensions.WarnIfDebugBuild($"Successfully reverted vanilla ObjectEffect `{mb}` of type `{mb.GetType()}`!");
-        }
-
-        ResetAppliedState();
-    }
-
-    /// <summary>
-    /// Clears the runtime application state so the patch can be applied to a (possibly recreated) inventory object.
-    /// It does not touch the previously patched object; that object is either gone or already reverted.
-    /// </summary>
-    private void ResetAppliedState()
-    {
-        isApplied = false;
-        appliedTarget = null;
-        vanillaMonoBehaviors = null;
-        vanillaEffects.Clear();
-        vanillaEffectsToIsDeleted.Clear();
-        serializedObjectsToVanillaMonoBehaviors.Clear();
-        modMonoBehaviors.Clear();
+        RevertValueToAllTargets();
     }
 
     /// <summary>
@@ -428,21 +200,7 @@ public class InventoryItemData : IAccessible_Class<BaseInventoryObject>, IStatsP
     /// </summary>
     public void RevertValueToAllTargets()
     {
-        if (!TryGetTargets())
-        {
-            if (appliedTarget == null)
-            {
-                // The patch was applied to an object that no longer exists; there is nothing left to revert
-                ModLogExtensions.InfoIfDebugBuild($"Patched inventory object `{itemId}` no longer exists; clearing applied state");
-                ResetAppliedState();
-            }
-            else
-            {
-                ModLog.Warn($"No targets found when reverting `{itemId}`!");
-            }
-            return;
-        }
-        RevertValueTo(target);
+        PatchSession.Current.GetApplier(this).Revert();
     }
 
     /// <inheritdoc/>

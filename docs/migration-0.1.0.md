@@ -41,3 +41,15 @@ authoring error, not something the framework guesses around.
 - `name`, `activeType`, `activeFlag`, the three patch kinds, the effect field names, and the
   order in which the framework applies effect additions and deletions.
 - `isActive` was never serialized, so removing it from the patch base does not affect a file.
+
+## Reverting restores the serialized fields, not the whole inspector
+
+A vanilla effect that a patch deletes is recreated from the `ObjectEffectValues` snapshot the
+export path produced, and a field the snapshot does not carry is not restored. Unity object
+references, animation curves, layer masks and other inspector-only state on the original component
+can therefore differ after a revert, even though every field reachable through the serialized
+values is back. The area-attack prayer keeps its dedicated per-type capture; a general capture of
+every hidden field is out of scope because it cannot be done safely for Unity references.
+
+The in-game checklist in `docs/item-patch-in-game-checklist.md` lists the observable checks,
+including which parts of the effect list to compare by hand.

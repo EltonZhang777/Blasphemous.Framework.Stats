@@ -182,9 +182,6 @@ internal sealed class PatchSession
             RefreshActivation(patch);
         }
 
-        // The spec is a per-pass aggregate of the active effect additions, keyed by prayer target
-        PrayerSpec = ResolvePrayerSpec(snapshot);
-
         foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
         {
             if (IsActive(patch))
@@ -234,6 +231,11 @@ internal sealed class PatchSession
         // Settle only after every patch applied or reverted its own values,
         // so an explicit prayerDuration is never overridden by the recomputed value
         RefreshPrayerEffectTimes(itemIdsToRefresh, explicitPrayerDurations);
+
+        // The spec is a per-pass aggregate of the effect additions that actually reached their item,
+        // so a rejected conflict and a reverted patch never contribute values, keyed by prayer target
+        PrayerSpec = ResolvePrayerSpec(snapshot);
+
         EffectDestructionTracker.Clear();
     }
 
@@ -246,7 +248,12 @@ internal sealed class PatchSession
                 continue;
 
             foreach (InventoryItemData itemPatch in patch.statsPatches)
+            {
+                if (!GetApplier(itemPatch).IsApplied)
+                    continue;
+
                 additions.AddRange(itemPatch.effectAdditions);
+            }
         }
 
         return PrayerHitSpec.Resolve(additions);

@@ -140,6 +140,24 @@ internal sealed class PatchSession
     }
 
     /// <summary>
+    /// Activates a patch. While a game scene is loaded the item pass runs immediately, so the applied
+    /// effects and the prayer spec match the reported state instead of waiting for a level load.
+    /// </summary>
+    /// <returns><c>true</c> when the item pass ran immediately.</returns>
+    internal bool Activate(BaseStatsPatch patch)
+    {
+        SetActive(patch, true);
+
+        if (!IsGameSceneLoaded())
+        {
+            ModLogExtensions.InfoIfDebugBuild($"Deferred activation of `{patch.name}` until the next level load");
+            return false;
+        }
+
+        RunItemPass();
+        return true;
+    }
+    /// <summary>
     /// Deactivates a patch. While a game scene is loaded the item pass runs immediately, so no interval
     /// leaves hits disabled while the item effects are still applied; outside a scene the new activation
     /// state is only recorded and the next level load applies it.

@@ -4,7 +4,7 @@ using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
 using Gameplay.GameControllers.Penitent.Abilities;
 
-namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
+namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads;
 
 /// <summary>
 /// Effect for RB203: The Young Mason's Wheel

@@ -5,7 +5,7 @@ using Framework.Inventory;
 using Framework.Managers;
 using HarmonyLib;
 
-namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
+namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads;
 
 // WIP
 /// <summary>

@@ -3,7 +3,7 @@ using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Tools.Items;
 
-namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
+namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads;
 
 /// <summary>
 /// Effect for RB102: Reliquary of the Suffering Heart

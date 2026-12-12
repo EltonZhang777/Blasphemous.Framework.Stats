@@ -5,7 +5,7 @@ using Blasphemous.NewbieEltonLibs.Serialization;
 using Tools.Items;
 using UnityEngine;
 
-namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
+namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Beads;
 
 /// <summary>
 /// Effect for RB42: Bust Carved in Ivory

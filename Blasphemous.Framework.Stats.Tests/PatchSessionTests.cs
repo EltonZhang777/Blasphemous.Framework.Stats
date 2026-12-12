@@ -190,6 +190,21 @@ namespace Blasphemous.Framework.Stats.Tests
                 statsPatches = [data],
             };
         }
+        [Fact]
+        public void TheActiveOverloadsFilterOnTheRequestedState()
+        {
+            var active = new FakePatch { name = "register-active-filter" };
+            var inactive = new FakePatch { name = "register-inactive-filter" };
+            PatchSession.Current.Register(active);
+            PatchSession.Current.Register(inactive);
+            PatchSession.Current.SetActive(active, true);
+            PatchSession.Current.SetActive(inactive, false);
+
+            Assert.True(StatsPatchRegister.Exists<FakePatch>("register-active-filter", true));
+            Assert.False(StatsPatchRegister.Exists<FakePatch>("register-active-filter", false));
+            Assert.True(StatsPatchRegister.Exists<FakePatch>("register-inactive-filter", false));
+            Assert.False(StatsPatchRegister.Exists<FakePatch>("register-inactive-filter", true));
+        }
         private sealed class FakePatch : BaseStatsPatch
         {
             internal bool? ActivationResult;

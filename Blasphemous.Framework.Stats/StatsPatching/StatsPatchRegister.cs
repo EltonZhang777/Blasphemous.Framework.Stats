@@ -43,7 +43,7 @@ public static class StatsPatchRegister
         return patch != null && Session.IsActive(patch) == active;
     }
     internal static bool Exists<T>(string name) where T : BaseStatsPatch => Session.Registrations.OfType<T>().Any(x => x.name == name);
-    internal static bool Exists<T>(string name, bool active) where T : BaseStatsPatch => Session.Registrations.OfType<T>().Any(x => x.name == name && Session.IsActive(x));
+    internal static bool Exists<T>(string name, bool active) where T : BaseStatsPatch => Session.Registrations.OfType<T>().Any(x => x.name == name && Session.IsActive(x) == active);
 
     /// <summary>
     /// Registers a new stats patch

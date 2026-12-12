@@ -121,8 +121,16 @@ internal sealed class PrayerHitSpec
         if (additions == null)
             return spec;
 
+        // A later addition for the same target replaces the earlier one instead of merging with it
+        Dictionary<Type, ObjectEffectValues> winners = [];
         foreach (ObjectEffectValues addition in additions)
-            spec.Apply(addition);
+        {
+            if (addition != null)
+                winners[addition.GetType()] = addition;
+        }
+
+        foreach (ObjectEffectValues winner in winners.Values)
+            spec.Apply(winner);
 
         return spec;
     }

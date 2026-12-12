@@ -31,6 +31,9 @@ public class PenitentCrawlerOrbsEffectValues : ObjectEffectValues<PenitentCrawle
     {
         base.Write((ObjectEffect)obj);
 
+        if (hitData == null)
+            return;
+
         TraverseUtils.SetValueIfNotNull(ref obj, "DamageAmount", (int?)hitData.basePrayerDamage, TraverseUtils.TraverseAccessType.Field);
     }
 }

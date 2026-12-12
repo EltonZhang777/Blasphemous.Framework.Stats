@@ -65,6 +65,9 @@ public class PenitentAreaAttackValues : ObjectEffectValues<PenitentAreaAttack>
 
         // make the target create hit before getting the hit
         Traverse.Create(obj).Method("CreateHit").GetValue(null);
+        if (hitData == null)
+            return;
+
         hitData.hitValues.GetValueFrom(TraverseUtils.GetValue<Hit>(obj, "attackHit", TraverseUtils.TraverseAccessType.Field));
     }
 

@@ -87,11 +87,13 @@ namespace Blasphemous.Framework.Stats.Tests
             PrayerHitSpec spec = PrayerHitSpec.Resolve(new List<ObjectEffectValues>
             {
                 new PenitentDivineLightEffectValues { totalPrayerDuration = 2f, hitData = CreateHitData(5f) },
-                new PenitentDivineLightEffectValues { totalPrayerDuration = 9f, hitData = CreateHitData(8f) },
+                new PenitentDivineLightEffectValues { totalPrayerDuration = 9f },
             });
 
+            // The later addition replaces the earlier one, so its unset hit data does not keep the old value
             Assert.Equal(9f, spec.PR09TotalPrayerDuration);
-            Assert.Equal(8f, spec.PR09.basePrayerDamage);
+            Assert.Null(spec.PR09.basePrayerDamage);
+            Assert.Null(spec.PR09TotalLightningBoltsCount);
         }
 
         [Fact]
@@ -129,6 +131,7 @@ namespace Blasphemous.Framework.Stats.Tests
             [
                 new PenitentCrawlerOrbsEffectValues { hitData = new HitPatchData { basePrayerDamage = 150f } },
                 new PenitentMultishotEffectValues { hitData = new HitPatchData { basePrayerDamage = 80f } },
+                new PenitentAreaAttackValues(),
             ]);
 
             Assert.True(spec.PR14.IsActive());
@@ -137,6 +140,8 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Equal(0f, spec.PR14.baseDamage);
             Assert.Equal(0f, spec.PR14.attackDamageMultiplier);
             Assert.Equal(0f, spec.PR07.attackDamageMultiplier);
+            Assert.True(spec.PR12.IsActive());
+            Assert.Null(spec.PR12.basePrayerDamage);
             Assert.Equal(0.35f, spec.PR07.prayerBonusEfficiency);
             Assert.False(spec.PR03.IsActive());
             Assert.Equal(1f, spec.PR03.prayerBonusEfficiency);

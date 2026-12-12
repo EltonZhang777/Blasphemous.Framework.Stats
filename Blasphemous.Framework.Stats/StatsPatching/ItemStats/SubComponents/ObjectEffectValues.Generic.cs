@@ -1,3 +1,4 @@
+using Blasphemous.Framework.Stats.Components;
 using Framework.Inventory;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
@@ -7,7 +8,8 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 /// typed entry and falls back to the non-generic effect adapter on a miss.
 /// </summary>
 /// <typeparam name="TTarget">The effect type whose values are accessed.</typeparam>
-public abstract class ObjectEffectValues<TTarget> : ObjectEffectValues where TTarget : ObjectEffect
+public abstract class ObjectEffectValues<TTarget> : ObjectEffectValues, IValueAccessor<TTarget>
+    where TTarget : ObjectEffect
 {
     /// <summary>
     /// Reads the values of <paramref name="obj"/> into this accessor's fields.

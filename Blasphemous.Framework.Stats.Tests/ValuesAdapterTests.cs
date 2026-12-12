@@ -1,7 +1,9 @@
 using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.NewbieEltonLibs.Serialization;
+using Framework.Inventory;
 using Newtonsoft.Json;
+using System.Runtime.Serialization;
 using Xunit;
 
 namespace Blasphemous.Framework.Stats.Tests
@@ -110,6 +112,21 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Equal(1, adapter.WriteCount);
         }
 
+        [Fact]
+        public void DerivedTierInterfaceCallsTheDerivedHooks()
+        {
+            CountingStatAdapter adapter = new();
+            IValueAccessor<ObjectEffect_Stat> accessor = adapter;
+            ObjectEffect_Stat target = (ObjectEffect_Stat)FormatterServices
+                .GetUninitializedObject(typeof(ObjectEffect_Stat));
+
+            accessor.GetValueFrom(target);
+            accessor.SetValueTo(target);
+
+            Assert.Equal(1, adapter.DerivedReadCount);
+            Assert.Equal(1, adapter.DerivedWriteCount);
+        }
+
         private class TestBaseTarget
         {
             public string Value { get; set; } = string.Empty;
@@ -138,6 +155,23 @@ namespace Blasphemous.Framework.Stats.Tests
             }
 
             public string Value { get; set; } = string.Empty;
+        }
+
+        private sealed class CountingStatAdapter : ObjectEffect_StatValues
+        {
+            public int DerivedReadCount { get; private set; }
+
+            public int DerivedWriteCount { get; private set; }
+
+            protected override void Read(ObjectEffect_Stat obj)
+            {
+                DerivedReadCount++;
+            }
+
+            protected override void Write(ObjectEffect_Stat obj)
+            {
+                DerivedWriteCount++;
+            }
         }
 
         private sealed class TestStatAdapter : TestRootAdapter

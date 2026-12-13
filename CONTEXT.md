@@ -23,6 +23,8 @@
 3. 每次场景加载后，`StatsFramework.OnLevelLoaded` 调用 `PatchController.PatchAllStats()`。
 4. 激活 patch 调用 `SetValueToAllTargets()`；物品 patch 失活时调用 `RevertValueToAllTargets()`，并用 `InventoryItemData.isApplied` 避免重复应用。
 
+`StatsPatchRegister` 及其背后的 `PatchSession` 是进程级状态：新建游戏或重新加载场景都不会清空或重新注册它，因此刻意不提供 `Clear()`——其他 mod 只在 `OnRegisterServices` 中注册一次，中途清空会丢掉它们的 patch。
+
 ## Mechanics Patch
 
 **Mechanics Patch** 是绕过 JSON patch 体系、直接改写原版全局机制的 Harmony 补丁；当前有数值上限解除与敌人受击减伤两项，由 `Config` 中的开关控制，默认启用。它与 Stats Patch 的分工是：Stats Patch 修改具体实体的数据，Mechanics Patch 改变所有实体共享的运行时规则。

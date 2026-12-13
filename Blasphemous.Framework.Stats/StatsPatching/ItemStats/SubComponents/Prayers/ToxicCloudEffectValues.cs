@@ -2,7 +2,7 @@ using Framework.Inventory;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 
-// WIP
+// PLACEHOLDER: forwards to the base effect values for now; reserved for PR15-specific fields.
 /// <summary>
 /// Effect for PR15: Romance to the Crimson Mist
 /// </summary>

@@ -6,7 +6,7 @@ The set is entered from one navigation link in the existing [root README](../../
 
 ## The 13 pages and their ownership
 
-Each canonical fact has one owning page. Other pages link to that owner instead of restating it. Pages that do not exist yet are deliberately shown as plain text ownership entries, not links; only the four foundation pages below are hyperlinks at this stage.
+Each canonical fact has one owning page. Other pages link to that owner instead of restating it. Pages that do not exist yet are deliberately shown as plain text ownership entries, not links; only the five pages that exist in this branch are hyperlinks at this stage.
 
 | # | Page | Ownership |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Each canonical fact has one owning page. Other pages link to that owner instead 
 | 3 | [coverage-and-gaps.md](coverage-and-gaps.md) | Normalized central inventory, mod mapping and reach index, stable row and gap identifiers, gap register, and coverage statuses. It summarizes and links; it does not retell domain explanations. |
 | 4 | [mod-patch-lifecycle.md](mod-patch-lifecycle.md) | The single owner of shared current-mod mechanics: Stats Patch families and data flow, registration and activation, scene-driven passes, process-level `PatchSession`, item ownership and apply/revert, effect mapping and JSON polymorphism, prayer hit handling, Harmony patch families, and Mechanics Patch switches with their conditions and limits. |
 | 5 | penitent-and-progression.md | The Penitent's gameplay-driving attributes and resources, movement and platform control, progression, upgrades, costs, rewards, and player-side economy. |
-| 6 | combat-and-timing.md | Shared damage and mitigation rules, resistances, statuses, attack windows, hit and attack timing, hitstop, invulnerability, stun, cooldowns, and other cross-actor timing rules. |
+| 6 | [combat-and-timing.md](combat-and-timing.md) | Shared damage and mitigation rules, resistances, statuses, attack windows, hit and attack timing, hitstop, invulnerability, stun, cooldowns, and other cross-actor timing rules. |
 | 7 | enemies-and-bosses.md | Enemy and Boss balance data, importers, attacks, projectiles, phases, scripted numeric behavior, and actor-specific rules. Mode selection of chart assets is owned by world-encounters-and-modes.md and linked from here. |
 | 8 | world-encounters-and-modes.md | Level generation and loading, encounters and spawning, environment hazards, global difficulty, New Game Plus, Boss Rush, DLC, and mode modifiers, including which balance chart a mode selects. |
 | 9 | equipment-and-inventory.md | The inventory asset model and loading, IDs and item types, equip/use/unequip machinery, `ObjectEffect` and stat-effect mechanics, other inventory families, and shared inventory-side machinery. |
@@ -24,11 +24,11 @@ Each canonical fact has one owning page. Other pages link to that owner instead 
 | 12 | beads.md | Rosary Bead assets, activation modes, stat effects, stacks, bespoke effects, and current-mod reach for the family. |
 | 13 | relics.md | Relic assets and effects, including non-generic mechanisms and current-mod reach. |
 
-The nine planned domain pages numbered 5–13 will be linked here only when their files exist. Their entries above state the intended owner so that page authors have an unambiguous target and readers do not meet dead links.
+Domain pages numbered 5–13 are linked only when their files exist. At this stage combat-and-timing.md (6) is linked; the eight other domain pages remain plain-text owner entries, so page authors have an unambiguous target and readers do not meet dead links.
 
 ## Reading routes
 
-- **Original data to gameplay outcome.** Start with the relevant domain page for the data source, runtime owner, load/initialize path, consumers, formula, and representative values. For an actor attribute, use penitent-and-progression.md or enemies-and-bosses.md; for an attack or damage outcome, use combat-and-timing.md and then the actor's page; for an equipped item, use equipment-and-inventory.md and then its family page.
+- **Original data to gameplay outcome.** Start with the relevant domain page for the data source, runtime owner, load/initialize path, consumers, formula, and representative values. For an actor attribute, use penitent-and-progression.md or enemies-and-bosses.md; for an attack or damage outcome, use [combat-and-timing.md](combat-and-timing.md) and then the actor's page; for an equipped item, use equipment-and-inventory.md and then its family page.
 - **Runtime owner and timing question.** Read [mod-patch-lifecycle.md](mod-patch-lifecycle.md) first for when the framework runs, which objects it can find, and what it can or cannot restore. Then read the domain page for how those values enter the mechanism.
 - **Mod author: can Stats Framework change this value?** Look up the surface in [coverage-and-gaps.md](coverage-and-gaps.md) for its reach state, conditions, and gap identifiers. Follow the owning page for the value's source and consumer chain, and the shared lifecycle page for built-in mechanisms. A public type or an available `$type` mapping is not by itself proof of built-in reach.
 - **New developer.** Read this page, then [evidence-and-scope.md](evidence-and-scope.md), then the domain page for the area. Use [coverage-and-gaps.md](coverage-and-gaps.md) as the audit index rather than reading all pages.

@@ -6,7 +6,7 @@ The set is entered from one navigation link in the existing [root README](../../
 
 ## The 13 pages and their ownership
 
-Each canonical fact has one owning page. Other pages link to that owner instead of restating it. Pages that do not exist yet are deliberately shown as plain text ownership entries, not links. Only delivered pages are hyperlinks: this entry, its three foundation companions, penitent-and-progression.md, combat-and-timing.md, enemies-and-bosses.md, world-encounters-and-modes.md, and equipment-and-inventory.md.
+Each canonical fact has one owning page. Other pages link to that owner instead of restating it. Pages that do not exist yet are deliberately shown as plain text ownership entries, not links. Only delivered pages are hyperlinks: this entry, its three foundation companions, penitent-and-progression.md, combat-and-timing.md, enemies-and-bosses.md, world-encounters-and-modes.md, equipment-and-inventory.md, and relics.md.
 
 | # | Page | Ownership |
 | --- | --- | --- |
@@ -22,9 +22,9 @@ Each canonical fact has one owning page. Other pages link to that owner instead 
 | 10 | prayers.md | Prayer assets, costs, cast duration, effect components, damage routes, and current-mod reach specific to Prayer values. Shared item lifecycle is owned by mod-patch-lifecycle.md. |
 | 11 | sword-hearts.md | Sword Heart assets, stat and bespoke effects, conditional behavior, movement overrides, and current-mod reach for the family. |
 | 12 | beads.md | Rosary Bead assets, activation modes, stat effects, stacks, bespoke effects, and current-mod reach for the family. |
-| 13 | relics.md | Relic assets and effects, including non-generic mechanisms and current-mod reach. |
+| 13 | [relics.md](relics.md) | Relic assets and effects, including non-generic mechanisms and current-mod reach. |
 
-Domain pages numbered 5–13 are linked only when their files exist. At this stage [penitent-and-progression.md](penitent-and-progression.md) (5), [combat-and-timing.md](combat-and-timing.md) (6), [enemies-and-bosses.md](enemies-and-bosses.md) (7), [world-encounters-and-modes.md](world-encounters-and-modes.md) (8), and [equipment-and-inventory.md](equipment-and-inventory.md) (9) are linked; the four other domain pages remain plain-text owner entries, so page authors have an unambiguous target and readers do not meet dead links.
+Domain pages numbered 5–13 are linked only when their files exist. At this stage [penitent-and-progression.md](penitent-and-progression.md) (5), [combat-and-timing.md](combat-and-timing.md) (6), [enemies-and-bosses.md](enemies-and-bosses.md) (7), [world-encounters-and-modes.md](world-encounters-and-modes.md) (8), [equipment-and-inventory.md](equipment-and-inventory.md) (9), and [relics.md](relics.md) (13) are linked; the three other domain pages remain plain-text owner entries, so page authors have an unambiguous target and readers do not meet dead links.
 
 ## Reading routes
 
@@ -35,7 +35,7 @@ Domain pages numbered 5–13 are linked only when their files exist. At this sta
 - **Mod author: can Stats Framework change this value?** Look up the surface in [coverage-and-gaps.md](coverage-and-gaps.md) for its reach state, conditions, and gap identifiers. Follow the owning page for the value's source and consumer chain, and the shared lifecycle page for built-in mechanisms. A public type or an available `$type` mapping is not by itself proof of built-in reach.
 - **New developer.** Read this page, then [evidence-and-scope.md](evidence-and-scope.md), then the domain page for the area. Use [coverage-and-gaps.md](coverage-and-gaps.md) as the audit index rather than reading all pages.
 - **Evidence reviewer or maintainer.** Start with [evidence-and-scope.md](evidence-and-scope.md) for what the labels mean, reopen game-relative citations, and check the row, status, and gap in [coverage-and-gaps.md](coverage-and-gaps.md). Known limitations, unconfirmed items, conflicting evidence, and documentation debt live in its gap register.
-- **Equipment-family reader.** For a Prayer, Sword Heart, Bead, or Relic question, begin with [equipment-and-inventory.md](equipment-and-inventory.md) for the common asset, equip, and effect machinery, then the family page. Cross-family statements stay on the common page.
+- **Equipment-family reader.** For a Prayer, Sword Heart, Bead, or Relic question, begin with [equipment-and-inventory.md](equipment-and-inventory.md) for the common asset, equip, and effect machinery, then the family page. The delivered family page in this branch is [relics.md](relics.md) (13); the Prayer, Sword Heart, and Bead pages are planned owners. Cross-family statements stay on the common page.
 
 ## Document-set authority
 

@@ -6,7 +6,7 @@ The set is entered from one navigation link in the existing [root README](../../
 
 ## The 13 pages and their ownership
 
-Each canonical fact has one owning page. Other pages link to that owner instead of restating it. All thirteen pages are delivered hyperlinks: this entry, its three foundation companions, penitent-and-progression.md, combat-and-timing.md, enemies-and-bosses.md, world-encounters-and-modes.md, equipment-and-inventory.md, prayers.md, sword-hearts.md, beads.md, and relics.md.
+Each canonical fact has one owning page. Other pages link to that owner instead of restating it. All thirteen pages are delivered and linked: this entry, its three foundation companions ([evidence-and-scope.md](evidence-and-scope.md), [coverage-and-gaps.md](coverage-and-gaps.md), [mod-patch-lifecycle.md](mod-patch-lifecycle.md)), and the nine domain pages ([penitent-and-progression.md](penitent-and-progression.md), [combat-and-timing.md](combat-and-timing.md), [enemies-and-bosses.md](enemies-and-bosses.md), [world-encounters-and-modes.md](world-encounters-and-modes.md), [equipment-and-inventory.md](equipment-and-inventory.md), [prayers.md](prayers.md), [sword-hearts.md](sword-hearts.md), [beads.md](beads.md), and [relics.md](relics.md)).
 
 | # | Page | Ownership |
 | --- | --- | --- |
@@ -16,10 +16,10 @@ Each canonical fact has one owning page. Other pages link to that owner instead 
 | 4 | [mod-patch-lifecycle.md](mod-patch-lifecycle.md) | The single owner of shared current-mod mechanics: Stats Patch families and data flow, registration and activation, scene-driven passes, process-level `PatchSession`, item ownership and apply/revert, effect mapping and JSON polymorphism, prayer hit handling, Harmony patch families, and Mechanics Patch switches with their conditions and limits. |
 | 5 | [penitent-and-progression.md](penitent-and-progression.md) | The Penitent's gameplay-driving attributes and resources, movement and platform control, progression, upgrades, costs, rewards, and player-side economy. |
 | 6 | [combat-and-timing.md](combat-and-timing.md) | Shared damage and mitigation rules, resistances, statuses, attack windows, hit and attack timing, hitstop, invulnerability, stun, cooldowns, and other cross-actor timing rules. |
-| 7 | [enemies-and-bosses.md](enemies-and-bosses.md) | Enemy and Boss balance data, importers, attacks, projectiles, phases, scripted numeric behavior, and actor-specific rules. Mode selection of chart assets is owned by world-encounters-and-modes.md and linked from here. |
+| 7 | [enemies-and-bosses.md](enemies-and-bosses.md) | Enemy and Boss balance data, importers, attacks, projectiles, phases, scripted numeric behavior, and actor-specific rules. Mode selection of chart assets is owned by [world-encounters-and-modes.md](world-encounters-and-modes.md) and linked from here. |
 | 8 | [world-encounters-and-modes.md](world-encounters-and-modes.md) | Level generation and loading, encounters and spawning, environment hazards, global difficulty, New Game Plus, Boss Rush, DLC, and mode modifiers, including which balance chart a mode selects. |
 | 9 | [equipment-and-inventory.md](equipment-and-inventory.md) | The inventory asset model and loading, IDs and item types, equip/use/unequip machinery, `ObjectEffect` and stat-effect mechanics, other inventory families, and shared inventory-side machinery. |
-| 10 | [prayers.md](prayers.md) | Prayer assets, costs, cast duration, effect components, damage routes, and current-mod reach specific to Prayer values. Shared item lifecycle is owned by mod-patch-lifecycle.md. |
+| 10 | [prayers.md](prayers.md) | Prayer assets, costs, cast duration, effect components, damage routes, and current-mod reach specific to Prayer values. Shared item lifecycle is owned by [mod-patch-lifecycle.md](mod-patch-lifecycle.md). |
 | 11 | [sword-hearts.md](sword-hearts.md) | Sword Heart assets, stat and bespoke effects, conditional behavior, movement overrides, and current-mod reach for the family. |
 | 12 | [beads.md](beads.md) | Rosary Bead assets, activation modes, stat effects, stacks, bespoke effects, and current-mod reach for the family. |
 | 13 | [relics.md](relics.md) | Relic assets and effects, including non-generic mechanisms and current-mod reach. |

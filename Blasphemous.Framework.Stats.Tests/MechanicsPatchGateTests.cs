@@ -5,9 +5,9 @@ using Xunit;
 namespace Blasphemous.Framework.Stats.Tests
 {
     /// <summary>
-    /// Checks the mechanics patch switches at the Harmony prefix entry point for the max-value patch and at the
-    /// switch helpers both prefixes call. The static configuration is restored after every case so the cases do
-    /// not leak into each other.
+    /// Checks the mechanics patch switches at the Harmony prefix entry points for the max-value and fall-death
+    /// patches and at the switch helpers all three prefixes call. The static configuration is restored after
+    /// every case so the cases do not leak into each other.
     /// </summary>
     /// <remarks>
     /// The max-value prefix is fully exercisable here because it only touches its <c>__result</c> reference.
@@ -15,6 +15,7 @@ namespace Blasphemous.Framework.Stats.Tests
     /// <c>if (!____enemyEntity)</c>, and <c>UnityEngine.Object</c>'s implicit bool conversion needs a Unity native
     /// object that this test host cannot create (<c>Enemy</c> is abstract and the host has no Unity runtime).
     /// The switch-on path of that patch therefore stays covered by the manual in-game check, not by this test.
+    /// The fall-death prefix has no parameters and only reads the switch, so both of its outcomes are exercisable here.
     /// </remarks>
     public sealed class MechanicsPatchGateTests
     {
@@ -141,6 +142,98 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.NotNull(config);
             Assert.True(config.uncapMaxValue);
             Assert.True(config.applyEnemyDamageReduction);
+        }
+
+        [Fact]
+        public void FallDeathSwitchResolvesToTrueWhenConfigurationIsMissing()
+        {
+            Config? previousConfig = StatsFramework.Config;
+            try
+            {
+                StatsFramework.Config = null!;
+
+                Assert.True(StatsFramework.DisableFallDeathProtectionEnabled);
+            }
+            finally
+            {
+                StatsFramework.Config = previousConfig!;
+            }
+        }
+
+        [Fact]
+        public void FallDeathPrefixSkipsOriginalWhenConfigurationIsMissing()
+        {
+            Config? previousConfig = StatsFramework.Config;
+            try
+            {
+                StatsFramework.Config = null!;
+
+                bool runOriginal = FreeFallSensor_KillPlayer_DisableFallDeathProtection_Patch.Prefix();
+
+                Assert.False(runOriginal);
+            }
+            finally
+            {
+                StatsFramework.Config = previousConfig!;
+            }
+        }
+
+        [Fact]
+        public void FallDeathPrefixSkipsOriginalWhenSwitchIsOn()
+        {
+            Config? previousConfig = StatsFramework.Config;
+            try
+            {
+                StatsFramework.Config = new Config { disableFallDeathProtection = true };
+
+                Assert.True(StatsFramework.DisableFallDeathProtectionEnabled);
+                bool runOriginal = FreeFallSensor_KillPlayer_DisableFallDeathProtection_Patch.Prefix();
+
+                Assert.False(runOriginal);
+            }
+            finally
+            {
+                StatsFramework.Config = previousConfig!;
+            }
+        }
+
+        [Fact]
+        public void FallDeathPrefixRunsOriginalWhenSwitchIsOff()
+        {
+            Config? previousConfig = StatsFramework.Config;
+            try
+            {
+                StatsFramework.Config = new Config { disableFallDeathProtection = false };
+
+                Assert.False(StatsFramework.DisableFallDeathProtectionEnabled);
+                bool runOriginal = FreeFallSensor_KillPlayer_DisableFallDeathProtection_Patch.Prefix();
+
+                Assert.True(runOriginal);
+            }
+            finally
+            {
+                StatsFramework.Config = previousConfig!;
+            }
+        }
+
+        [Fact]
+        public void FallDeathSwitchDefaultsToTrueWhenDeserializingEmptyConfiguration()
+        {
+            Config config = JsonConvert.DeserializeObject<Config>("{}")!;
+
+            Assert.NotNull(config);
+            Assert.True(config.disableFallDeathProtection);
+        }
+
+        [Fact]
+        public void FallDeathSwitchDefaultsToTrueWhenDeserializingLegacyConfiguration()
+        {
+            Config config = JsonConvert.DeserializeObject<Config>("{\"uncapMaxValue\":false,\"applyEnemyDamageReduction\":false}")!;
+
+            Assert.NotNull(config);
+            Assert.False(config.uncapMaxValue);
+            Assert.False(config.applyEnemyDamageReduction);
+            Assert.True(config.disableFallDeathProtection);
         }
     }
 }

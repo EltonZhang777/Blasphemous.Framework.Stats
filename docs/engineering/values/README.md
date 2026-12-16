@@ -6,7 +6,7 @@ The set is entered from one navigation link in the existing [root README](../../
 
 ## The 13 pages and their ownership
 
-Each canonical fact has one owning page. Other pages link to that owner instead of restating it. Pages that do not exist yet are deliberately shown as plain text ownership entries, not links. Twelve delivered pages are hyperlinks: this entry, its three foundation companions, penitent-and-progression.md, combat-and-timing.md, enemies-and-bosses.md, world-encounters-and-modes.md, equipment-and-inventory.md, prayers.md, sword-hearts.md, and relics.md.
+Each canonical fact has one owning page. Other pages link to that owner instead of restating it. All thirteen pages are delivered hyperlinks: this entry, its three foundation companions, penitent-and-progression.md, combat-and-timing.md, enemies-and-bosses.md, world-encounters-and-modes.md, equipment-and-inventory.md, prayers.md, sword-hearts.md, beads.md, and relics.md.
 
 | # | Page | Ownership |
 | --- | --- | --- |
@@ -21,10 +21,10 @@ Each canonical fact has one owning page. Other pages link to that owner instead 
 | 9 | [equipment-and-inventory.md](equipment-and-inventory.md) | The inventory asset model and loading, IDs and item types, equip/use/unequip machinery, `ObjectEffect` and stat-effect mechanics, other inventory families, and shared inventory-side machinery. |
 | 10 | [prayers.md](prayers.md) | Prayer assets, costs, cast duration, effect components, damage routes, and current-mod reach specific to Prayer values. Shared item lifecycle is owned by mod-patch-lifecycle.md. |
 | 11 | [sword-hearts.md](sword-hearts.md) | Sword Heart assets, stat and bespoke effects, conditional behavior, movement overrides, and current-mod reach for the family. |
-| 12 | beads.md | Rosary Bead assets, activation modes, stat effects, stacks, bespoke effects, and current-mod reach for the family. |
+| 12 | [beads.md](beads.md) | Rosary Bead assets, activation modes, stat effects, stacks, bespoke effects, and current-mod reach for the family. |
 | 13 | [relics.md](relics.md) | Relic assets and effects, including non-generic mechanisms and current-mod reach. |
 
-Domain pages numbered 5–13 are linked only when their files exist. At this stage [penitent-and-progression.md](penitent-and-progression.md) (5), [combat-and-timing.md](combat-and-timing.md) (6), [enemies-and-bosses.md](enemies-and-bosses.md) (7), [world-encounters-and-modes.md](world-encounters-and-modes.md) (8), [equipment-and-inventory.md](equipment-and-inventory.md) (9), [prayers.md](prayers.md) (10), [sword-hearts.md](sword-hearts.md) (11), and [relics.md](relics.md) (13) are linked; the one other domain page (12, beads) remains a plain-text owner entry, so page authors have an unambiguous target and readers do not meet dead links.
+Domain pages numbered 5–13 are delivered and linked: [penitent-and-progression.md](penitent-and-progression.md) (5), [combat-and-timing.md](combat-and-timing.md) (6), [enemies-and-bosses.md](enemies-and-bosses.md) (7), [world-encounters-and-modes.md](world-encounters-and-modes.md) (8), [equipment-and-inventory.md](equipment-and-inventory.md) (9), [prayers.md](prayers.md) (10), [sword-hearts.md](sword-hearts.md) (11), [beads.md](beads.md) (12), and [relics.md](relics.md) (13).
 
 ## Reading routes
 
@@ -37,7 +37,7 @@ Domain pages numbered 5–13 are linked only when their files exist. At this sta
 - **Evidence reviewer or maintainer.** Start with [evidence-and-scope.md](evidence-and-scope.md) for what the labels mean, reopen game-relative citations, and check the row, status, and gap in [coverage-and-gaps.md](coverage-and-gaps.md). Known limitations, unconfirmed items, conflicting evidence, and documentation debt live in its gap register.
 - **Prayer values and reach.** Start with [prayers.md](prayers.md) for the 17-prefab census, Fervour costs and cast duration, effect components, damage and status routes, and the Prayer-specific item-patch reach. Use [equipment-and-inventory.md](equipment-and-inventory.md) for the shared inventory and effect machinery, [combat-and-timing.md](combat-and-timing.md) for shared damage arithmetic, and [mod-patch-lifecycle.md](mod-patch-lifecycle.md) for apply/revert and Prayer hit aggregation.
 - **Sword Heart question.** Start with [sword-hearts.md](sword-hearts.md) for the 11 prefabs, their serialized stat and bespoke effects, conditions, movement override, ID-gated behaviour, and per-surface reach; use [equipment-and-inventory.md](equipment-and-inventory.md) for shared effect machinery and [penitent-and-progression.md](penitent-and-progression.md) for the attribute and movement owners.
-- **Equipment-family reader.** For a Prayer, Sword Heart, Bead, or Relic question, begin with [equipment-and-inventory.md](equipment-and-inventory.md) for the common asset, equip, and effect machinery, then the family page: [prayers.md](prayers.md) for Prayer, [sword-hearts.md](sword-hearts.md) for Sword Heart, and [relics.md](relics.md) for Relic; the Bead page remains a plain-text owner entry. Cross-family statements stay on the common page.
+- **Equipment-family reader.** For a Prayer, Sword Heart, Bead, or Relic question, begin with [equipment-and-inventory.md](equipment-and-inventory.md) for the common asset, equip, and effect machinery, then the family page: [prayers.md](prayers.md) for Prayer, [sword-hearts.md](sword-hearts.md) for Sword Heart, [beads.md](beads.md) for Bead, and [relics.md](relics.md) for Relic. Cross-family statements stay on the common page.
 
 ## Document-set authority
 

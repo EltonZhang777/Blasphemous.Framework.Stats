@@ -27,7 +27,7 @@
 
 ## Mechanics Patch
 
-**Mechanics Patch** 是绕过 JSON patch 体系、直接改写原版全局机制的 Harmony 补丁；当前有数值上限解除与敌人受击减伤两项，由 `Config` 中的开关控制，默认启用。它与 Stats Patch 的分工是：Stats Patch 修改具体实体的数据，Mechanics Patch 改变所有实体共享的运行时规则。
+**Mechanics Patch** is a Harmony patch that bypasses the JSON Stats Patch system and directly changes a vanilla global mechanism. The framework currently ships three, each controlled by a switch in `Config` and enabled by default: `uncapMaxValue` (lift the attribute maximum cap), `applyEnemyDamageReduction` (make enemies respect damage reduction), and `disableFallDeathProtection` (suppress the vanilla prolonged-fall forced death). Each switch is read once at startup and takes effect on the next launch. For `disableFallDeathProtection`, `true` means the framework's change is on: a static Harmony prefix skips only the lethal `FreeFallSensor.KillPlayer()` method body, while the sensor's own accumulation, threshold, and self-disable behaviour stay vanilla; `false` runs the vanilla protection unchanged. It is not a Stats Patch: a Stats Patch modifies data on specific entities, while a Mechanics Patch changes runtime rules shared by all entities.
 
 使用 **Mechanics Patch**，不要用“全局补丁”或“机制修复”泛指。
 

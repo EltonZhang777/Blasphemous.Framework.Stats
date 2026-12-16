@@ -20,4 +20,11 @@ internal class Config
     /// </summary>
     [JsonProperty]
     public bool applyEnemyDamageReduction = true;
+
+    /// <summary>
+    /// Suppress the vanilla forced death for falling for too long.
+    /// When off, the vanilla <c>FreeFallSensor.KillPlayer</c> path runs unchanged.
+    /// </summary>
+    [JsonProperty]
+    public bool disableFallDeathProtection = true;
 }

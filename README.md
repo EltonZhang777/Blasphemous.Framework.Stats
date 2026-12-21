@@ -2,7 +2,7 @@
 
 Stats Framework is a framework mod for **Blasphemous 1** that lets other mods read and write vanilla game data. Mods register JSON-defined stat patches for the Penitent One, enemies, and inventory items (Prayers, Rosary Beads, Sword Hearts, and Relics), including item effects and hit values; the framework applies the active patches when a game level loads. It does not add items, enemies, or other content by itself. Blasphemous 2 is not supported.
 
-Numeric architecture and the framework's rewrite reach are documented in the [values engineering documentation](docs/engineering/values/README.md). The pre-existing Tests guidance below and in `AGENTS.md` is stale where it describes a metadata-only suite: the tracked tests also cover lifecycle, session, prayer-hit, adapter, values, and registry behavior. Automated tests still do not replace in-game verification. See [GAP-MOD-02](docs/engineering/values/coverage-and-gaps.md#initial-gap-register) for this documented conflict.
+Numeric architecture and the framework's rewrite reach are documented in the [values engineering documentation](docs/engineering/values/README.md).
 
 ## Getting the code
 

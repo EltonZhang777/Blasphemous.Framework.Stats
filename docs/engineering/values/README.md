@@ -24,8 +24,6 @@ Each canonical fact has one owning page. Other pages link to that owner instead 
 | 12 | [beads.md](beads.md) | Rosary Bead assets, activation modes, stat effects, stacks, bespoke effects, and current-mod reach for the family. |
 | 13 | [relics.md](relics.md) | Relic assets and effects, including non-generic mechanisms and current-mod reach. |
 
-Domain pages numbered 5–13 are delivered and linked: [penitent-and-progression.md](penitent-and-progression.md) (5), [combat-and-timing.md](combat-and-timing.md) (6), [enemies-and-bosses.md](enemies-and-bosses.md) (7), [world-encounters-and-modes.md](world-encounters-and-modes.md) (8), [equipment-and-inventory.md](equipment-and-inventory.md) (9), [prayers.md](prayers.md) (10), [sword-hearts.md](sword-hearts.md) (11), [beads.md](beads.md) (12), and [relics.md](relics.md) (13).
-
 ## Reading routes
 
 - **Original data to gameplay outcome.** Start with the relevant domain page for the data source, runtime owner, load/initialize path, consumers, formula, and representative values. For an actor attribute, use [penitent-and-progression.md](penitent-and-progression.md) or [enemies-and-bosses.md](enemies-and-bosses.md); for an attack or damage outcome, use [combat-and-timing.md](combat-and-timing.md) and then the actor's page; for an equipped item, use [equipment-and-inventory.md](equipment-and-inventory.md) and then its family page; for a Prayer, use [prayers.md](prayers.md) after the common page.

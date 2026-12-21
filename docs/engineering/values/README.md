@@ -6,7 +6,7 @@ The set is entered from one navigation link in the existing [root README](../../
 
 ## The 13 pages and their ownership
 
-Each canonical fact has one owning page. Other pages link to that owner instead of restating it. All thirteen pages are delivered and linked: this entry, its three foundation companions ([evidence-and-scope.md](evidence-and-scope.md), [coverage-and-gaps.md](coverage-and-gaps.md), [mod-patch-lifecycle.md](mod-patch-lifecycle.md)), and the nine domain pages ([penitent-and-progression.md](penitent-and-progression.md), [combat-and-timing.md](combat-and-timing.md), [enemies-and-bosses.md](enemies-and-bosses.md), [world-encounters-and-modes.md](world-encounters-and-modes.md), [equipment-and-inventory.md](equipment-and-inventory.md), [prayers.md](prayers.md), [sword-hearts.md](sword-hearts.md), [beads.md](beads.md), and [relics.md](relics.md)).
+Each canonical fact has one owning page. Other pages link to that owner instead of restating it.
 
 | # | Page | Ownership |
 | --- | --- | --- |

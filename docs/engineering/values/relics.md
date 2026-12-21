@@ -138,15 +138,14 @@ Reach states are defined once in [coverage-and-gaps.md](coverage-and-gaps.md#rea
 
 **Fact (C# mod).** A Relic target is reached through an `InventoryItemStatsPatch` entry whose `itemId` is a live Relic ID (`RE01`, `RE02`, `RE03`, `RE04`, `RE05`, `RE07`, `RE10`) with the correct `RE` prefix. `InventoryItemData.TryGetTargets` and `UnityItemPatchHost.ResolveTarget` call the bundled `InventoryManagerExtensions.GetInventoryItemFromId(itemId)`, which dispatches to `InventoryManager.GetRelic` and the live dictionary; it never reads or writes prefab files, and the target must already exist after the instantiated inventory index. The lookup helper is a dependency boundary (`GAP-EQP-07`); no `RE`-prefixed object means the apply logs and returns false. Ownership, activation, per-item first-owner conflict resolution, and the snapshot pass are shared and not restated here ([Ownership and conflicts](mod-patch-lifecycle.md#ownership-and-conflicts), [Activation](mod-patch-lifecycle.md#activation)).
 
-| `InventoryItemData` member | On a Relic target | Eligible? |
-| --- | --- | --- |
-| `itemId` | resolves the live Relic; `RE` prefix maps to the Relic family | yes, required |
-| `inheritenceSettings` (`BaseInventoryObjectValues`) | writes `carryonstart` and `preserveInNewGamePlus` when non-null; captures and restores only the supplied non-null fields | yes — **Current built-in support** for these two fields |
-| `fervourCost`, `prayerDuration` | applier's prayer-only capture/write is skipped (`_host.IsPrayer(target)` is false) | no effect on a Relic |
-| `effectAdditions`, `effectDeletions` | operate on mapped `ObjectEffectValues` types; see the effect table below | partial, type-specific |
-| `vanillaEffects` | export-only observation filled by `GetValueFrom`; never used as an instruction by `ItemPatchApplier` | export only |
+The family-neutral `InventoryItemData` member semantics are owned by [mod-patch-lifecycle.md §Shared inventory DTO contract](mod-patch-lifecycle.md#shared-inventory-dto-contract); the Prayer-only fields are owned by [prayers.md §Prayer DTO fields and targeting](prayers.md#prayer-dto-fields-and-targeting). Applied to this family, `itemId` is required and resolves only the live Relic above. The Relic-specific eligibility is:
 
-The two inheritance fields are the only item-patch DTO values that a Relic target receives unconditionally of its effect components. All seven Relics are covered, with `carryonstart: 0` and `preserveInNewGamePlus: 1` serialized at baseline; a Relic patch can write either field via the ordinary active-owner, live-target, game-scene-pass conditions and the applier restores the prior value on revert. No other `BaseInventoryObject` or family field is modeled. `GetValueFrom` on a Relic exports `inheritenceSettings` and only mapped effect snapshots; `RelicEffect` components are skipped with the unmapped-type diagnostic, and `IncorruptHandBell` appears as the base `ObjectEffectValues` snapshot (see below). The bounded two-field surface is **Current built-in support**; the other Relic-side surfaces (prefabs, slots, consumer fields) have **No current path found**, and `fervourCost`/`prayerDuration` have no effect on a Relic.
+- `inheritenceSettings` is the only item-patch DTO field family that writes a Relic value. All seven Relics serialize `carryonstart: 0` and `preserveInNewGamePlus: 1` at baseline; an active-owner, live-target, game-scene-pass patch can write either supplied field and restores the prior value on revert. No other `BaseInventoryObject` or family field is modeled.
+- `fervourCost` and `prayerDuration` have no effect on a Relic because its target is not a `Prayer`.
+- `effectAdditions` and `effectDeletions` reach only mapped `ObjectEffectValues` types, partially and type-specifically; their Relic-specific eligibility is in [Effect type mapping on Relic components](#effect-type-mapping-on-relic-components).
+- `vanillaEffects` is export-only. `GetValueFrom` on a Relic exports `inheritenceSettings` and only mapped effect snapshots; `RelicEffect` components are skipped with the unmapped-type diagnostic, and `IncorruptHandBell` appears as the base `ObjectEffectValues` snapshot (see below).
+
+The bounded two-field surface is **Current built-in support**; the other Relic-side surfaces (prefabs, slots, consumer fields) have **No current path found**.
 
 ### Effect type mapping on Relic components
 

@@ -114,7 +114,7 @@ The 48 exact `ObjectEffect_Stat` `OnEquip` components split into 33 unconditiona
 | RB06 | `Strength` (8) | 2.5, 1 | raw `Base` 2.5: 10 → 12.5 | [Outgoing damage](combat-and-timing.md#outgoing-damage-penitent-sword-as-the-worked-example) |
 | RB19 | `Life` (5) | 30, 1 | `CurrentMax` 88 → 118 (cap 280) | [Resources, recovery, and persistence](penitent-and-progression.md#resources-recovery-and-persistence) |
 | RB01 | `NormalDmgReduction` (32) | 0.1, 1 | raw `Base` 0.1 → normal damage ×0.9 | [Defense and element reductions](combat-and-timing.md#defense-and-element-reductions) |
-| RB36 | `FireDmgReduction`, `ToxicDmgReduction`, `MagicDmgReduction`, `LightningDmgReduction` (21–24) | 0.1, 1 on each of four components | adds 0.1 to each of the four raw reduction bases; with RB11's 0.35: 0.35+0.1=0.45 → ×0.55 | same |
+| RB36 | `FireDmgReduction`, `ToxicDmgReduction`, `MagicDmgReduction`, `LightningDmgReduction` (21–24) | 0.1, 1 on each of four components | adds 0.1 to each of the four raw reduction bases; for a base of 0.35, 0.35 + 0.1 = 0.45 → damage ×0.55 | same |
 | RB22 | `DashCooldown` (3) | −0.6, 1 | raw `Base` −0.6: 1 → 0.4 | [Cooldowns and ability timers](combat-and-timing.md#cooldowns-and-ability-timers) |
 | RB102 | `FlaskHealth` (16) | 0, 0.33 | zero-upgrade 40 × 0.33 = 13.2 before the permanent upgrade bonus (the raw multiplier applies before `PermanetBonus` in the attribute formula) | [Resources, recovery, and persistence](penitent-and-progression.md#resources-recovery-and-persistence) |
 | RB30 | `PrayerStrengthMultiplier` (27) | 1, 1 | raw `Base` 1: 1 → 2 | [Other attribute consumers](penitent-and-progression.md#other-attribute-consumers); per-Prayer formulas are owned by [prayers.md](prayers.md) |

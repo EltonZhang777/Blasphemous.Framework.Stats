@@ -61,7 +61,7 @@ The set is not a transcription project. Do not copy the entire balance dataset, 
 
 ## Mod-side baseline, covered symbols, and soft review
 
-**Repository commit.** Current-mod claims were verified against repository commit `ab8df67c41d0d04044e04afc2e31b109868b8965` in the assigned worktree for ticket #75. Documentation-only working-tree edits made after that commit are not part of the cited baseline; the baseline identifies the mod source the claims were checked against.
+**Repository commit.** Current-mod claims were verified against repository commit `ab8df67c41d0d04044e04afc2e31b109868b8965`. Documentation-only edits made after that commit are not part of the cited baseline; the baseline identifies the mod source the claims were checked against.
 
 **Covered mod symbols.** The foundation checked these symbols directly; each page records the subset its claims rely on:
 

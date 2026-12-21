@@ -42,7 +42,7 @@ State owned by the session:
 
 ## Scene-driven passes
 
-`StatsFramework.OnLevelLoaded(oldLevel, newLevel)` first checks `SceneHelper.GameSceneLoaded`. Only when a game scene is loaded does it run `PatchController.PatchAllStats()`. On the first such scene in the process (`_firstLevelLoadedFlag`) it also calls `PenitentLightBeamEffect_OnApplyEffect_Hit_Patch.GetTintMaterial()`, which caches the casting tint material from `PR03`; do not move that initialization earlier.
+`StatsFramework.OnLevelLoaded(oldLevel, newLevel)` first checks `SceneHelper.GameSceneLoaded`. Only when a game scene is loaded does it run `PatchController.PatchAllStats()`. On the first such scene in the process (`_firstLevelLoadedFlag`) it also calls `PenitentLightBeamEffect_OnApplyEffect_Hit_Patch.GetTintMaterial()`, which caches the casting tint material from `PR03` on that first game-scene load.
 
 [Patches/PatchController.cs](../../../Blasphemous.Framework.Stats/Patches/PatchController.cs) owns only ordering; it has no patch state. `PatchAllStats()` calls, in order, `PatchPenitentStats()`, `PatchEnemyStats()`, `PatchItemStats()`.
 

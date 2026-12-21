@@ -43,7 +43,7 @@ The set is not a transcription project. Do not copy the entire balance dataset, 
 
 **Attribution and recorded date.** The original baseline is the user's manual verification that the decompiled `Assembly-CSharp` source and exported Unity project read for this effort come from **Blasphemous 1 v4.0.67**. The recorded date of this manual-verification attribution and scope confirmation is **2026-12-16 (Asia/Shanghai)**, when the user in this batch approved root #74 and confirmed that attribution and its scope. This is the recorded date of the user's manual-verification attribution; it is not a claim that the physical manual inspection was performed on that day, and it is not a machine verification. No earlier independent verification timestamp is recorded or asserted, and no earlier date, tag, hash, or checksum is invented. This is human attestation, not a machine-extracted version tag, build hash, or executable checksum; the inspected game trees carry no verified commit/tag identity, recorded as unknown.
 
-**Scope of the attribution.** The attributed source scope is the decompiled `Assembly-CSharp` source and the exported Unity project read for this effort; behavior evidence may also use the necessary `Assembly-CSharp-firstpass` types in the inspected full tree where gameplay depends on them. Exported Unity data remains presence/schema/topology evidence only. The original version is v4.0.67 and is fixed as stated below.
+**Scope of the attribution.** The attributed source scope is the decompiled `Assembly-CSharp` source and the exported Unity project read for this effort; behavior evidence may also use the necessary `Assembly-CSharp-firstpass` types in the inspected full tree where gameplay depends on them. Exported Unity data proves asset presence, schema, references, component topology, and concrete serialized values; it does not prove runtime behavior. The original version is v4.0.67 and is fixed as stated below.
 
 **Source scope and evidence modes.**
 
@@ -81,7 +81,7 @@ Tests, project files, and package metadata were inspected only to locate behavio
 
 These labels are cross-cutting evidence terms; adjacent pages use them with these meanings.
 
-- **First-hand fact** — a material claim supported by inspected decompiled C# (behavior) or inspected exported Unity data (presence/schema/topology only), with the source path and stable symbol/field named. A verified claim names its source and evidence type.
+- **First-hand fact** — a material claim supported directly by inspected evidence: decompiled C# for original-game behavior; current repository source at the recorded commit for current-mod mechanics, reach, and limits; or inspected exported Unity data for asset presence, schema, references, component topology, or concrete serialized values. The source path and stable symbol/field are named. Exported values prove what an asset serializes, not what a runtime path does with them, and generated `.cs` files in the Unity export are not behavioral authority. A verified claim names its source and evidence type.
 - **Inference or assumption** — a conclusion derived from stated first-hand support rather than read directly in one place. The support is named. An inference is never presented as an observed runtime fact.
 - **Unconfirmed lead** — a plausible relationship or value not yet established. The page states what was inspected, what first-hand evidence could settle it, and keeps it open. A seed suggestion from a ticket is an unconfirmed lead until reopened in source.
 - **Inspection limit** — a bounded source was missing, a loader was not exercised, a column had no inspected reader, a dependency's internals were not inspected, or analysis stopped at a stated boundary. An inspection limit is recorded as a gap, not promoted to a fact that the path exists or that it is impossible.
@@ -112,9 +112,3 @@ The foundation's first pass enumerated the decompiled class tree and the exporte
 - Coverage is systematic best effort, not a mathematical proof of totality. Sampling results never imply completeness beyond the sampled and inspected surfaces.
 
 **Coverage method.** Every recorded row is bounded, uses a stable row ID, names its owning page and section, gives its evidence state and reopenable citations, gives current-mod reach plus conditions, names any gap IDs, and records an exclusion rationale where relevant. Slices add rows for their domain; the central inventory links rather than duplicates explanations. A row's coverage status is assessed only against inspected evidence for its bounded surface. An uninvestigated category stays unknown/not yet covered regardless of what other rows show.
-
-## Baseline and review for this page
-
-Repository evidence baseline: `ab8df67c41d0d04044e04afc2e31b109868b8965`. Original-game baseline: the user's manual verification attests v4.0.67, recorded with attribution/confirmation date 2026-12-16 (Asia/Shanghai) and scope as stated above; no earlier independent manual-inspection timestamp, machine tag, or hash is asserted. Covered mod symbols for this page: the baseline and soft-review rules apply document-set-wide; no additional mod behavior is claimed here.
-
-Soft review: mod changes do not automatically invalidate the baseline reference, but affected claims become **not yet revalidated** until a reviewer reopens the changed source; retain the earlier commit context.

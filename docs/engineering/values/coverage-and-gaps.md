@@ -86,11 +86,11 @@ The table counts the leading reach state of each of the 109 `VAL-*` rows in this
 | Enemies and Bosses | [Current-mod reach: Enemy Stats Patch](enemies-and-bosses.md#current-mod-reach-enemy-stats-patch) | 1 | 6 | 0 | 10 | 17 |
 | World, encounters, and modes | [Mod reach summary](world-encounters-and-modes.md#mod-reach-summary) | 0 | 1 | 0 | 15 | 16 |
 | Equipment and inventory | [Per-family reach summary](equipment-and-inventory.md#per-family-reach-summary) | 3 | 4 | 0 | 4 | 11 |
-| Prayers | [Reach summary](prayers.md#reach-summary) | 2 | 2 | 0 | 1 | 5 |
-| Sword Hearts | [Per-surface reach](sword-hearts.md#per-surface-reach) | 2 | 3 | 0 | 3 | 8 |
+| Prayers | [Reach summary](prayers.md#reach-summary) | 1 | 3 | 0 | 1 | 5 |
+| Sword Hearts | [Per-surface reach](sword-hearts.md#per-surface-reach) | 1 | 4 | 0 | 3 | 8 |
 | Beads | [Per-surface reach](beads.md#per-surface-reach) | 4 | 4 | 0 | 1 | 9 |
 | Relics | [Reach summary](relics.md#reach-summary) | 1 | 3 | 0 | 6 | 10 |
-| **Total** | | **20** | **34** | **0** | **55** | **109** |
+| **Total** | | **18** | **36** | **0** | **55** | **109** |
 
 Of these rows, 96 are **Complete with gaps** and 13 are **Verified**; none is Blocked or Out of scope. The named residuals are in the gap register below and the evidence or runtime limits in each owning section.
 

@@ -163,7 +163,7 @@ Current hit handling is split across five source-specific Harmony routes plus th
 
 No other prayer uses `PrayerHitSpec`; other mapped Prayer effects use only the shared item-effect read/write path. The static `PrayerHitSpec.Empty` has all five entries inactive, so routes return to vanilla until an applied active item patch supplies an addition. The spec is rebuilt only at the end of an item pass; it is not a per-hit accumulator and does not sum values from multiple patches.
 
-**Relation to the seed summary.** #74's planning note says later *non-null parameter contributions* override earlier ones. Reopened current source is more specific: the last addition object wins per concrete values type before `hitData` is applied, then only non-null fields inside that winner's `hitData` overwrite seeded defaults. Present it this way rather than claiming cross-patch field merging.
+**Relation to the seed summary.** #74's planning note says later *non-null parameter contributions* override earlier ones. Reopened current source is more specific: the last addition object wins per concrete values type before `hitData` is applied, then only non-null fields inside that winner's `hitData` overwrite seeded defaults. The rule is per-type selection and within-winner non-null field application, not cross-patch field merging.
 
 ## Current Harmony patch families
 

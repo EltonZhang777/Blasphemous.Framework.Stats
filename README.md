@@ -159,7 +159,7 @@ dotnet test Blasphemous.Framework.Stats.sln -c Release
 ## Contributing
 
 - Report bugs and request features in [GitHub Issues](https://github.com/EltonZhang777/Blasphemous.Framework.Stats/issues).
-- Read [`AGENTS.md`](AGENTS.md) before changing code. It documents the architecture, coding rules, commit conventions, and verification requirements. [`CONTEXT.md`](CONTEXT.md) gives the short project overview.
+- Read [`AGENTS.md`](AGENTS.md) before changing code. It records coding rules, commit conventions, verification requirements, and pointers to repository documentation. [`CONTEXT.md`](CONTEXT.md) gives the short project overview.
 - Use focused commits with English [Conventional Commits](https://www.conventionalcommits.org/) messages.
 - Open a pull request that describes the change and the manual verification you performed.
 

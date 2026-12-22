@@ -37,6 +37,12 @@ public class StatsFramework : BlasMod
     /// </summary>
     internal static bool ApplyEnemyDamageReductionEnabled => Config?.applyEnemyDamageReduction ?? true;
 
+    /// <summary>
+    /// Whether the mechanics patch that suppresses the vanilla prolonged-fall forced death runs.
+    /// Resolves to <c>true</c> when the configuration has not been loaded yet, so the prefix is safe before load.
+    /// </summary>
+    internal static bool DisableFallDeathProtectionEnabled => Config?.disableFallDeathProtection ?? true;
+
     internal delegate void StandardEvent();
     internal event StandardEvent OnLateUpdateEvent;
 
@@ -52,12 +58,12 @@ public class StatsFramework : BlasMod
         //LocalizationHandler.RegisterDefaultLanguage("en");
         Config = ConfigHandler.Load<Config>();
 
-        // Save once after loading so a missing or empty file is materialized with both switches at their defaults.
+        // Save once after loading so a missing or empty file is materialized with all three switches at their defaults.
         // There is deliberately no save on exit: the configuration is read once at startup, and saving at exit
         // would overwrite a hand-edited file with the values this session loaded.
         ConfigHandler.Save(Config);
 
-        ModLog.Info($"Mechanics patches: {nameof(Config.uncapMaxValue)}={UncapMaxValueEnabled}, {nameof(Config.applyEnemyDamageReduction)}={ApplyEnemyDamageReductionEnabled}");
+        ModLog.Info($"Mechanics patches: {nameof(Config.uncapMaxValue)}={UncapMaxValueEnabled}, {nameof(Config.applyEnemyDamageReduction)}={ApplyEnemyDamageReductionEnabled}, {nameof(Config.disableFallDeathProtection)}={DisableFallDeathProtectionEnabled}");
 
         if (!Directory.Exists(StatsFolder))
         {

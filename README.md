@@ -115,16 +115,21 @@ The commands require `Blasphemous.CheatConsole`.
 
 ### Mechanics patches
 
-Two Harmony patches change vanilla combat mechanics globally. Both are on by default, and both are read once at startup, so **changing a switch takes effect on the next launch**, not on the next level load.
+Three Harmony patches change vanilla mechanics globally. All three are on by default, and all are read once at startup, so **changing a switch takes effect only after a restart, on the next launch**; the configuration is not hot-reloaded, and an edit does not take effect on the next level load.
 
 | Key | Default | Effect when on | Effect when off |
 | --- | --- | --- | --- |
 | `uncapMaxValue` | `true` | Every attribute's effective maximum is `float.MaxValue`, so configured values above the vanilla caps take effect. | The vanilla `MaxValue` getter runs unchanged, so the vanilla cap applies. |
 | `applyEnemyDamageReduction` | `true` | Enemy damage reduction is applied to incoming damage; vanilla ignores a non-zero reduction value. | The vanilla `EnemyDamageArea.TakeDamageAmount` path runs unchanged, so enemy damage reduction stays ignored. |
+| `disableFallDeathProtection` | `true` | The vanilla prolonged-fall forced death is suppressed: a Harmony prefix skips only the lethal `FreeFallSensor.KillPlayer()` method body. | The vanilla `FreeFallSensor.KillPlayer()` path runs unchanged, restoring the forced death and its protection. |
 
-The configuration file is `Modding/config/Stats Framework.cfg`. The framework writes it on first launch with both keys, and it does not overwrite the file when the game exits, so a hand edit survives.
+The configuration file is `Modding/config/Stats Framework.cfg`. On first launch the framework writes all three keys to the file, and it does not overwrite the file when the game exits, so a hand edit survives.
 
-The default is on because vanilla caps many attributes at unreasonably low values such as 999 or 9999, and vanilla enemies ignore a non-zero damage reduction; leaving the patches off would hide the framework's own effect behind a limit a mod author has to discover first. A default-on global change needs a documented off switch, which is what these two keys are. [ADR-0003](docs/adr/0003-mechanics-patches-default-on.md) records the decision and keeps the two reasons separate: the cap is a data limit that hides values, while the damage-reduction patch replaces a vanilla path that silently ignores a configured field.
+For the two combat patches, the default is on because vanilla caps many attributes at unreasonably low values such as 999 or 9999, and vanilla enemies ignore a non-zero damage reduction; leaving the patches off would hide the framework's own effect behind a limit a mod author has to discover first. A default-on global change needs a documented off switch, which is what these two keys are. [ADR-0003](docs/adr/0003-mechanics-patches-default-on.md) records the decision and keeps the two reasons separate: the cap is a data limit that hides values, while the damage-reduction patch replaces a vanilla path that silently ignores a configured field.
+
+`disableFallDeathProtection` has its own recorded rationale, separate from the combat-patch reasons above. Its default-on setting reflects a recorded value judgment: an infinite fall is judged to be escapable by exiting to the main menu, which is judged to achieve the same exit-and-save-progress outcome, so the fall-death protection is not considered absolutely necessary. This is a value judgment, not a verified claim about save behavior; save behavior was not investigated. [ADR-0006](docs/adr/0006-fall-death-protection-switch.md) records this decision and its accepted consequence, while ADR-0003 keeps only the dated scope pointer to it.
+
+Suppression skips only the lethal method body. The sensor still resets and accumulates falling time and disables itself at its threshold exactly as vanilla does; current life is not zeroed, `KillInstanteneously()` is not called, the `PlatformCharacterController` stays enabled, and vertical camera following is not turned off. Other death paths such as spike and abyss trap deaths, ordinary landing damage, the serialized fall thresholds (5 seconds and -20), and the other Mechanics Patches are unchanged. While suppression is active, a fall can continue indefinitely; this switch adds no recovery or rescue mechanism for an infinite fall. The startup log reports the effective value of each switch as configuration evidence only, and neither the log nor the automated unit tests proves that the in-game death outcome changes.
 
 ## Build, test, and deploy
 

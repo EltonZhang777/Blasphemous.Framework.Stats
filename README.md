@@ -2,6 +2,8 @@
 
 Stats Framework is a framework mod for **Blasphemous 1** that lets other mods read and write vanilla game data. Mods register JSON-defined stat patches for the Penitent One, enemies, and inventory items (Prayers, Rosary Beads, Sword Hearts, and Relics), including item effects and hit values; the framework applies the active patches when a game level loads. It does not add items, enemies, or other content by itself. Blasphemous 2 is not supported.
 
+Numeric architecture and the framework's rewrite reach are documented in the [values engineering documentation](docs/engineering/values/README.md).
+
 ## Getting the code
 
 Clone the repository and enter it:
@@ -162,7 +164,7 @@ dotnet test Blasphemous.Framework.Stats.sln -c Release
 ## Contributing
 
 - Report bugs and request features in [GitHub Issues](https://github.com/EltonZhang777/Blasphemous.Framework.Stats/issues).
-- Read [`AGENTS.md`](AGENTS.md) before changing code. It documents the architecture, coding rules, commit conventions, and verification requirements. [`CONTEXT.md`](CONTEXT.md) gives the short project overview.
+- Read [`AGENTS.md`](AGENTS.md) before changing code. It records coding rules, commit conventions, verification requirements, and pointers to repository documentation. [`CONTEXT.md`](CONTEXT.md) gives the short project overview.
 - Use focused commits with English [Conventional Commits](https://www.conventionalcommits.org/) messages.
 - Open a pull request that describes the change and the manual verification you performed.
 

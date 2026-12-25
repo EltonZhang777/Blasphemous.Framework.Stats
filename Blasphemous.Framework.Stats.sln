@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Blasphemous.Framework.Stats
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Blasphemous.Framework.Stats.Tests", "Blasphemous.Framework.Stats.Tests\Blasphemous.Framework.Stats.Tests.csproj", "{343B39F0-7938-4C4B-AE2F-64F3EBD30993}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Blasphemous.Framework.Stats.TestMod", "Blasphemous.Framework.Stats.TestMod\Blasphemous.Framework.Stats.TestMod.csproj", "{239B3707-370C-45A7-8FAE-18B4327CDEAB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -41,6 +43,18 @@ Global
 		{343B39F0-7938-4C4B-AE2F-64F3EBD30993}.Release|x64.Build.0 = Release|Any CPU
 		{343B39F0-7938-4C4B-AE2F-64F3EBD30993}.Release|x86.ActiveCfg = Release|Any CPU
 		{343B39F0-7938-4C4B-AE2F-64F3EBD30993}.Release|x86.Build.0 = Release|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Debug|x64.Build.0 = Debug|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Debug|x86.Build.0 = Debug|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Release|x64.ActiveCfg = Release|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Release|x64.Build.0 = Release|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Release|x86.ActiveCfg = Release|Any CPU
+		{239B3707-370C-45A7-8FAE-18B4327CDEAB}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

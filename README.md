@@ -4,6 +4,12 @@ Stats Framework is a framework mod for **Blasphemous 1** that lets other mods re
 
 Numeric architecture and the framework's rewrite reach are documented in the [values engineering documentation](docs/engineering/values/README.md).
 
+## In-game verification test mod
+
+The solution also builds `Blasphemous.Framework.Stats.TestMod`, a separate in-game startup probe for Blasphemous 1. It follows the merged CustomBackgrounds test-mod precedent: an independently identified `net35` mod that creates an empty `BlasMod` and logs `[Blasphemous.Framework.Stats.TestMod] STARTUP_READY` after BepInEx starts it. It adds no Stats Patches, commands, configuration, gameplay behavior, or framework API calls.
+
+A Release build writes `Blasphemous.Framework.Stats.TestMod/publish/Blasphemous.Framework.Stats.TestMod.zip`. The archive contains exactly three DLLs: the probe, the framework DLL from that same build, and the bundled `Blasphemous.NewbieEltonLibs.dll`. It contains neither the DEBUG patch JSON files nor the separately installed host dependencies. The probe is not part of `publish/StatsFramework.zip`; its archive is intended for controlled runtime verification, not normal installation. See [ADR 0007](docs/adr/0007-in-game-verification-test-mod.md) for the decision and safeguards, and the [2026-12-25 startup smoke record](docs/verification/2026-12-25-test-mod-startup-smoke.md) for the one observed run and its limits.
+
 ## Getting the code
 
 Clone the repository and enter it:

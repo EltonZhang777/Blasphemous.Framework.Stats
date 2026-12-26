@@ -32,6 +32,22 @@ internal interface IItemPatchHost
     IEnumerable<object> GetComponents(object target);
 
     /// <summary>
+    /// Whether the component is an external effect host tracked by Stats. Membership is keyed by
+    /// instance identity; the component's script type is never used to classify it.
+    /// </summary>
+    bool IsTrackedEffect(object component);
+
+    /// <summary>
+    /// The runtime script type of a component handle, used to resolve its JSON representation.
+    /// </summary>
+    Type GetComponentType(object component);
+
+    /// <summary>
+    /// Reports a fail-safe diagnostic when the JSON machinery encounters a tracked host.
+    /// </summary>
+    void ReportDiagnostic(string message);
+
+    /// <summary>
     /// Adds a component of the given script type to the target, or returns <c>null</c> when the game
     /// refuses it.
     /// </summary>
@@ -49,7 +65,7 @@ internal interface IItemPatchHost
 
     /// <summary>
     /// Serializes a vanilla component into a fresh <see cref="ObjectEffectValues"/> snapshot, or returns
-    /// <c>null</c> when the component has no JSON type.
+    /// <c>null</c> when the component has no JSON type or is a tracked external host.
     /// </summary>
     ObjectEffectValues ReadEffectValues(object component);
 

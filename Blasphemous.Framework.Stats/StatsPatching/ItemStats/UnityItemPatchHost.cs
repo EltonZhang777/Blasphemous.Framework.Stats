@@ -35,6 +35,22 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
     }
 
     /// <inheritdoc/>
+    public bool IsTrackedEffect(object component)
+    {
+        return component is ObjectEffect effect && TrackedEffectHostRegistry<ObjectEffect>.IsTracked(effect);
+    }
+
+    /// <inheritdoc/>
+    public Type GetComponentType(object component) => component?.GetType();
+
+    /// <inheritdoc/>
+    public void ReportDiagnostic(string message)
+    {
+        if (!string.IsNullOrEmpty(message))
+            ModLog.Error(message);
+    }
+
+    /// <inheritdoc/>
     public object AddComponent(object target, Type scriptType)
     {
         return ((BaseInventoryObject)target).gameObject.AddComponent(scriptType);
@@ -43,6 +59,9 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
     /// <inheritdoc/>
     public void DestroyComponent(object component)
     {
+        if (RefuseTracked(component, "destroy"))
+            return;
+
         MonoBehaviour behaviour = (MonoBehaviour)component;
         if (behaviour == null)
             return;
@@ -54,28 +73,48 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
     /// <inheritdoc/>
     public void DisableComponent(object component)
     {
+        if (RefuseTracked(component, "disable"))
+            return;
+
         Traverse.Create((MonoBehaviour)component).Method("OnUnEquipInventoryObject").GetValue(null);
     }
 
     /// <inheritdoc/>
     public ObjectEffectValues ReadEffectValues(object component)
     {
-        object instance = EffectTypeRegistry.CreateJsonValuesInstance(component.GetType(), out string diagnostic);
-        if (instance is ObjectEffectValues values)
+        if (RefuseTracked(component, "read a snapshot of"))
+            return null;
+
+        ObjectEffectValues values = EffectTypeRegistry.CreateReadValuesInstance(
+            component.GetType(), out string diagnostic);
+        if (values != null)
         {
             values.GetValueFrom(component);
             return values;
         }
 
-        if (!string.IsNullOrEmpty(diagnostic))
-            ModLog.Error(diagnostic);
+        ReportDiagnostic(diagnostic);
         return null;
     }
 
     /// <inheritdoc/>
     public void ApplyEffectValues(object component, ObjectEffectValues values)
     {
+        if (RefuseTracked(component, "apply JSON values to"))
+            return;
+
         values.SetValueTo(component);
+    }
+
+    private bool RefuseTracked(object component, string action)
+    {
+        if (!IsTrackedEffect(component))
+            return false;
+
+        ReportDiagnostic(
+            $"Refusing to {action} tracked external effect host `{GetComponentType(component)?.FullName}` " +
+            "from the JSON item-patch machinery; the external host is left intact.");
+        return true;
     }
 
     /// <inheritdoc/>
@@ -133,7 +172,9 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
         foreach (ObjectEffect effect in ((Prayer)target).GetComponents<ObjectEffect>())
         {
             // Destroyed Unity objects compare equal to null; ignore them before touching GetInstanceID
-            if (effect == null || EffectDestructionTracker.IsPendingDestruction(effect))
+            if (effect == null
+                || EffectDestructionTracker.IsPendingDestruction(effect)
+                || TrackedEffectHostRegistry<ObjectEffect>.IsPendingDestruction(effect))
                 continue;
 
             if (effect.effectType == ObjectEffect.EffectType.OnUse && effect.LimitTime && effect.EffectTime > effectTime)

@@ -1,5 +1,6 @@
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Framework.Inventory;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,8 +15,10 @@ namespace Blasphemous.Framework.Stats.Tests
     {
         private readonly Dictionary<string, FakeItemTarget> _targets = [];
         private readonly List<string> _calls = [];
+        private readonly List<string> _diagnostics = [];
 
         internal IReadOnlyList<string> Calls => _calls;
+        internal IReadOnlyList<string> Diagnostics => _diagnostics;
 
         internal FakeItemTarget AddTarget(string itemId, bool isPrayer = false)
         {
@@ -40,6 +43,52 @@ namespace Blasphemous.Framework.Stats.Tests
             return ((FakeItemTarget)target).Components.Where(component => !component.Destroyed).Cast<object>().ToList();
         }
 
+        /// <summary>
+        /// Provisions a component as an external host tracked by the fake bridge. The host answers
+        /// provenance by this instance only; no script type is recorded as tracked.
+        /// </summary>
+        internal FakeItemComponent ProvisionTrackedEffect(
+            FakeItemTarget target,
+            Type scriptType,
+            ObjectEffectValues values,
+            float effectTime = 0f,
+            bool limitTime = true,
+            ObjectEffect.EffectType effectType = ObjectEffect.EffectType.OnUse,
+            bool pendingDestruction = false)
+        {
+            var component = new FakeItemComponent(scriptType)
+            {
+                Values = values,
+                EffectTime = effectTime,
+                LimitTime = limitTime,
+                EffectType = effectType,
+            };
+            target.Components.Add(component);
+            TrackedEffectHostRegistry<FakeItemComponent>.Track(component);
+            if (pendingDestruction)
+                TrackedEffectHostRegistry<FakeItemComponent>.NotifyPendingDestruction(component);
+            return component;
+        }
+
+        public bool IsTrackedEffect(object component)
+        {
+            if (!(component is FakeItemComponent fake))
+                return false;
+
+            if (fake.Destroyed)
+                TrackedEffectHostRegistry<FakeItemComponent>.Untrack(fake);
+
+            return TrackedEffectHostRegistry<FakeItemComponent>.IsTracked(fake);
+        }
+
+        public Type GetComponentType(object component) => ((FakeItemComponent)component).ScriptType;
+
+        public void ReportDiagnostic(string message)
+        {
+            if (!string.IsNullOrEmpty(message))
+                _diagnostics.Add(message);
+        }
+
         public object AddComponent(object target, Type scriptType)
         {
             var component = new FakeItemComponent(scriptType);
@@ -50,22 +99,61 @@ namespace Blasphemous.Framework.Stats.Tests
 
         public void DestroyComponent(object component)
         {
-            ((FakeItemComponent)component).Destroyed = true;
-            _calls.Add($"destroy:{((FakeItemComponent)component).ScriptType.Name}");
+            var fake = (FakeItemComponent)component;
+            if (RefuseTracked(fake, "destroy"))
+                return;
+
+            fake.Destroyed = true;
+            _calls.Add($"destroy:{fake.ScriptType.Name}");
         }
 
         public void DisableComponent(object component)
         {
-            ((FakeItemComponent)component).Disabled = true;
-            _calls.Add($"disable:{((FakeItemComponent)component).ScriptType.Name}");
+            var fake = (FakeItemComponent)component;
+            if (RefuseTracked(fake, "disable"))
+                return;
+
+            fake.Disabled = true;
+            _calls.Add($"disable:{fake.ScriptType.Name}");
         }
 
-        public ObjectEffectValues ReadEffectValues(object component) => ((FakeItemComponent)component).Values;
+        public ObjectEffectValues ReadEffectValues(object component)
+        {
+            var fake = (FakeItemComponent)component;
+            if (RefuseTracked(fake, "read a snapshot of"))
+                return null!;
+
+            ObjectEffectValues values = EffectTypeRegistry.CreateReadValuesInstance(
+                fake.ScriptType, out string diagnostic);
+            if (values == null)
+            {
+                ReportDiagnostic(diagnostic);
+                return null!;
+            }
+
+            fake.ReadCount++;
+            return fake.Values;
+        }
 
         public void ApplyEffectValues(object component, ObjectEffectValues values)
         {
-            ((FakeItemComponent)component).AppliedValues = values;
-            _calls.Add($"apply-values:{((FakeItemComponent)component).ScriptType.Name}");
+            var fake = (FakeItemComponent)component;
+            if (RefuseTracked(fake, "apply JSON values to"))
+                return;
+
+            fake.AppliedValues = values;
+            _calls.Add($"apply-values:{fake.ScriptType.Name}");
+        }
+
+        private bool RefuseTracked(FakeItemComponent component, string action)
+        {
+            if (!IsTrackedEffect(component))
+                return false;
+
+            ReportDiagnostic(
+                $"Refusing to {action} tracked external effect host `{component.ScriptType.FullName}` " +
+                "from the JSON item-patch machinery; the external host is left intact.");
+            return true;
         }
 
         public bool ReadCarryOnStart(object target) => ((FakeItemTarget)target).CarryOnStart;
@@ -100,7 +188,24 @@ namespace Blasphemous.Framework.Stats.Tests
             _calls.Add("write-effecttime");
         }
 
-        public float RecomputeEffectTime(object target) => ((FakeItemTarget)target).RecomputedEffectTime;
+        public float RecomputeEffectTime(object target)
+        {
+            FakeItemTarget fake = (FakeItemTarget)target;
+            // RecomputedEffectTime is the fake's baseline; active eligible components can raise the maximum
+            float effectTime = fake.RecomputedEffectTime;
+            foreach (FakeItemComponent component in fake.Components)
+            {
+                if (component.Destroyed
+                    || TrackedEffectHostRegistry<FakeItemComponent>.IsPendingDestruction(component))
+                    continue;
+
+                if (component.EffectType == ObjectEffect.EffectType.OnUse
+                    && component.LimitTime
+                    && component.EffectTime > effectTime)
+                    effectTime = component.EffectTime;
+            }
+            return effectTime;
+        }
     }
 
     internal sealed class FakeItemTarget
@@ -132,7 +237,26 @@ namespace Blasphemous.Framework.Stats.Tests
 
         internal Type ScriptType { get; }
         internal bool Disabled { get; set; }
-        internal bool Destroyed { get; set; }
+        private bool _destroyed;
+
+        internal bool Destroyed
+        {
+            get => _destroyed;
+            set
+            {
+                _destroyed = value;
+                if (value)
+                    TrackedEffectHostRegistry<FakeItemComponent>.Untrack(this);
+            }
+        }
+        internal ObjectEffect.EffectType EffectType { get; set; } = ObjectEffect.EffectType.OnUse;
+        internal bool LimitTime { get; set; } = true;
+        internal float EffectTime { get; set; }
+
+        /// <summary>
+        /// How many times the JSON machinery has read a snapshot from this component.
+        /// </summary>
+        internal int ReadCount { get; set; }
 
         /// <summary>
         /// The snapshot the host serializes for this vanilla component.

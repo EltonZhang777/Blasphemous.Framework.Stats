@@ -199,6 +199,10 @@ internal sealed class ItemPatchApplier
 
         foreach (object component in _host.GetComponents(target))
         {
+            // Provenance is checked before the snapshot or any deletion condition is evaluated
+            if (RefuseTracked(component, "snapshot or delete"))
+                continue;
+
             ObjectEffectValues snapshot = _host.ReadEffectValues(component);
             if (snapshot == null)
                 continue;
@@ -224,6 +228,8 @@ internal sealed class ItemPatchApplier
             object component = AddComponentOf(target, addition.GetType(), addition.GetType().ToString());
             if (component == null)
                 continue;
+            if (RefuseTracked(component, "apply a JSON addition to"))
+                continue;
 
             // An addition that replaces a deleted vanilla effect inherits the values the JSON model does
             // not carry (layer masks, VFX prefabs, ...) before its own JSON overrides are applied
@@ -242,6 +248,8 @@ internal sealed class ItemPatchApplier
         {
             object component = AddComponentOf(target, deleted.Values.GetType(), $"for inventory object `{_data.itemId}`");
             if (component == null)
+                continue;
+            if (RefuseTracked(component, "recreate a deleted vanilla effect on"))
                 continue;
 
             _host.ApplyEffectValues(component, deleted.Values);
@@ -269,7 +277,27 @@ internal sealed class ItemPatchApplier
     private void RemoveAddedEffects()
     {
         foreach (object component in _addedComponents)
+        {
+            if (RefuseTracked(component, "destroy JSON-added effect"))
+                continue;
+
             _host.DestroyComponent(component);
+        }
+    }
+
+    /// <summary>
+    /// Fail-safe provenance guard: a tracked external host is diagnosed and never handed to a
+    /// destructive or mutating JSON operation.
+    /// </summary>
+    private bool RefuseTracked(object component, string action)
+    {
+        if (!_host.IsTrackedEffect(component))
+            return false;
+
+        _host.ReportDiagnostic(
+            $"Refusing to {action} tracked external effect host `{_host.GetComponentType(component)?.FullName}` " +
+            $"for inventory object `{_data.itemId}`; the external host is left intact.");
+        return true;
     }
 
     /// <summary>

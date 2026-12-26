@@ -92,47 +92,77 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
         if (!ValidationUtils.Validate(obj, x => x != null))
             return;
 
+        GetValueFrom((object)obj, UnityItemPatchHost.Instance);
+    }
+
+    /// <summary>
+    /// Exports the JSON-managed state of a target through the item-patch host. Tracked external hosts
+    /// are excluded before any type resolution or snapshot read, so their fields never enter
+    /// <see cref="vanillaEffects"/> and no default JSON representation is invented for them.
+    /// </summary>
+    internal void GetValueFrom(object target, IItemPatchHost host)
+    {
+        if (target == null)
+            return;
+        if (host == null)
+            throw new ArgumentNullException(nameof(host));
+
         vanillaEffects.Clear();
+        vanillaMonoBehaviors.Clear();
         serializedObjectsToVanillaMonoBehaviors.Clear();
 
-        // Get MonoBehaviors attached to the inventory object
-        vanillaMonoBehaviors = obj.gameObject.GetComponents<MonoBehaviour>()?.ToList();
-        if (vanillaMonoBehaviors == null || vanillaMonoBehaviors?.Count == 0)
+        List<object> components = host.GetComponents(target)?.ToList();
+        if (components == null || components.Count == 0)
         {
             ModLog.Error($"No MonoBehaviour scripts found on object with ID: {itemId}!");
             return;
         }
 
-        // serialize each MonoBehavior
-        foreach (MonoBehaviour mb in vanillaMonoBehaviors)
+        foreach (object component in components)
         {
-            object scriptData = CreateJsonInstanceFromScriptType(mb.GetType());
-            if (scriptData == null)
-                continue;
-            ModLogExtensions.WarnIfDebugBuild($"Starting to get value for `{mb}` of type {mb.GetType()}!");
-            switch (scriptData)
+            Type scriptType = host.GetComponentType(component);
+            if (host.IsTrackedEffect(component))
             {
-                case ObjectEffectValues data:
-                    ModLogExtensions.WarnIfDebugBuild($"Getting ObjectEffectValues of derived type `{data.GetType()}`!");
-                    data.GetValueFrom((object)mb);
-                    vanillaEffects.Add(data);
-                    serializedObjectsToVanillaMonoBehaviors.Add(data, mb);
-                    break;
-                case BaseInventoryObjectValues data:
-                    ModLogExtensions.WarnIfDebugBuild($"Getting BaseInventoryObjectValues!");
-                    data.GetValueFrom((BaseInventoryObject)mb);
-                    inheritenceSettings = data;
+                host.ReportDiagnostic(
+                    $"Skipping tracked external effect host `{scriptType?.FullName}` while exporting `{itemId}`; " +
+                    "it is not a JSON-managed vanilla component and has no JSON representation.");
+                continue;
+            }
 
-                    // if this is a prayer, get fervour cost
-                    if (mb is Prayer prayer)
-                    {
-                        fervourCost = prayer.fervourNeeded;
-                    }
+            if (!EffectTypeRegistry.TryResolveJsonType(scriptType, out Type jsonType, out string diagnostic))
+            {
+                ModLog.Error(diagnostic);
+                continue;
+            }
 
-                    break;
-                default:
-                    ModLogExtensions.ErrorIfDebugBuild($"Skipping value reading of unpatchable type `{mb.GetType()}`!");
-                    break;
+            if (typeof(ObjectEffectValues).IsAssignableFrom(jsonType))
+            {
+                // Only untracked components reach this read; the host still owns the snapshot factory
+                ObjectEffectValues snapshot = host.ReadEffectValues(component);
+                if (snapshot == null)
+                    continue;
+
+                vanillaEffects.Add(snapshot);
+                if (component is MonoBehaviour mb)
+                {
+                    vanillaMonoBehaviors.Add(mb);
+                    serializedObjectsToVanillaMonoBehaviors[snapshot] = mb;
+                }
+            }
+            else if (typeof(BaseInventoryObjectValues).IsAssignableFrom(jsonType))
+            {
+                inheritenceSettings = new BaseInventoryObjectValues
+                {
+                    carryOnStart = host.ReadCarryOnStart(target),
+                    preserveInNewGamePlus = host.ReadPreserveInNewGamePlus(target),
+                };
+
+                if (host.IsPrayer(target))
+                    fervourCost = host.ReadFervourCost(target);
+            }
+            else
+            {
+                ModLogExtensions.ErrorIfDebugBuild($"Skipping value reading of unpatchable type `{scriptType}`!");
             }
         }
     }
@@ -193,13 +223,4 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
         return target != null;
     }
 
-    internal static object CreateJsonInstanceFromScriptType(Type scriptType)
-    {
-        object instance = EffectTypeRegistry.CreateJsonValuesInstance(scriptType, out string diagnostic);
-        if (instance == null)
-            ModLog.Error(diagnostic);
-        else
-            ModLogExtensions.WarnIfDebugBuild($"JSON type: {instance.GetType()}");
-        return instance;
-    }
 }

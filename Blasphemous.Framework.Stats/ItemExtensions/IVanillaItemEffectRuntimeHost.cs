@@ -38,5 +38,15 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             VanillaItemEffectRegistration registration,
             object effect,
             out string diagnostic);
+
+        /// <summary>
+        /// Reads only the protected ModItemEffectOnAcquire.ActivateOnce metadata getter from an
+        /// already-created author instance. Production uses the approved read-only reflective
+        /// getter; the test runtime reads its author fixture probe. Never mutates the instance.
+        /// </summary>
+        bool TryReadVanillaItemAcquireMetadata(
+            object effect,
+            out bool activateOnce,
+            out string diagnostic);
     }
 }

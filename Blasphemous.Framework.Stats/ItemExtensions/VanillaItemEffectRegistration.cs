@@ -23,6 +23,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             VanillaItemFamily family,
             Type declaredType,
             VanillaItemEffectTrigger trigger,
+            VanillaItemEffectMetadata baseline,
             Func<object> createEffect,
             object firstInstance)
         {
@@ -31,6 +32,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             Family = family;
             DeclaredType = declaredType;
             Trigger = trigger;
+            Baseline = baseline;
             _createEffect = createEffect;
             _firstInstance = firstInstance;
             _hasPendingFirstInstance = true;
@@ -45,6 +47,8 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         internal Type DeclaredType { get; private set; }
 
         internal VanillaItemEffectTrigger Trigger { get; private set; }
+
+        internal VanillaItemEffectMetadata Baseline { get; private set; }
 
         internal bool HasPendingFirstInstance
         {

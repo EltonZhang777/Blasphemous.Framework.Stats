@@ -19,6 +19,7 @@ namespace Blasphemous.Framework.Stats.Tests
     /// orchestration only. They do not instantiate Unity components, apply Harmony patches or
     /// run Items' host implementation.
     /// </summary>
+    [Collection("VanillaItemEffectRegistry")]
     public sealed class VanillaItemEffectTests : IDisposable
     {
         private readonly FakeVanillaItemEffectRuntime _runtime = new();
@@ -429,11 +430,10 @@ namespace Blasphemous.Framework.Stats.Tests
         }
 
         [Fact]
-        public void OnAbilityOnPrayerUseAndOnAcquireAreRecognizedButNotEnabledAndNeverCallTheFactory()
+        public void OnAbilityAndOnPrayerUseAreRecognizedButNotEnabledAndNeverCallTheFactory()
         {
             AssertUnsupportedTrigger<OtherAbilityEffect>("OnAbility");
             AssertUnsupportedTrigger<OtherPrayerEffect>("OnPrayerUse");
-            AssertUnsupportedTrigger<OtherAcquireEffect>("OnAcquire");
         }
 
         private void AssertDeclaredShapeRejected<TEffect>(string expectedReasonFragment)
@@ -476,7 +476,7 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Contains("itemId='RB01'", diagnostic);
             Assert.Contains("declaredType='" + typeof(TEffect).AssemblyQualifiedName + "'", diagnostic);
             Assert.Contains("trigger='" + triggerName + "'", diagnostic);
-            Assert.Contains("only OnEquip is enabled", diagnostic);
+            Assert.Contains("not enabled; enabled triggers are OnEquip and OnAcquire", diagnostic);
             Assert.Empty(_runtime.Hosts);
             Assert.Empty(_runtime.Events);
             _diagnostics.Clear();
@@ -1448,7 +1448,7 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.False(VanillaItemEffectRegistry.TryValidateEffectInstance(
                 _runtime, typeof(ModItemEffect), new OtherAbilityEffect(), out string triggerReason));
             Assert.Contains("OnAbility", triggerReason);
-            Assert.Contains("only OnEquip is enabled", triggerReason);
+            Assert.Contains("not enabled; enabled triggers are OnEquip and OnAcquire", triggerReason);
 
             Assert.True(VanillaItemEffectRegistry.TryValidateEffectInstance(
                 _runtime, typeof(RecordingEquipEffect), new DerivedRecordingEquipEffect(), out string acceptedReason),

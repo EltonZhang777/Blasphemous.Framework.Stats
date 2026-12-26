@@ -11,8 +11,9 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
     /// <summary>
     /// The only production surface with compile-time knowledge of the public Items authoring types.
     /// The boundary activates this adapter only after its reflection-only contract checks succeed.
-    /// Registration and author factories belong to the Stats registry; this adapter only resolves
-    /// exact live vanilla components and provisions their Items host.
+    /// Registration and author factories belong to the Stats registry; this adapter resolves
+    /// exact live vanilla components, provisions their Items host, and reads the one approved
+    /// protected acquisition metadata getter without mutating author state.
     /// </summary>
     internal sealed class ItemsExtensionAdapter : IVanillaItemEffectRuntimeHost
     {
@@ -26,6 +27,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
         private readonly Type _hostType;
         private readonly MethodInfo _setEffect;
+        private readonly MethodInfo _activateOnceGetter;
 
         internal ItemsExtensionAdapter()
         {
@@ -41,6 +43,10 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                     null,
                     new[] { typeof(ModItemEffect) },
                     null);
+            PropertyInfo activateOnce = typeof(ModItemEffectOnAcquire).GetProperty(
+                "ActivateOnce",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            _activateOnceGetter = activateOnce == null ? null : activateOnce.GetGetMethod(true);
         }
 
         public Type EffectBaseType
@@ -51,6 +57,50 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         public Type[] TriggerBaseTypes
         {
             get { return (Type[])Triggers.Clone(); }
+        }
+
+        /// <inheritdoc/>
+        public bool TryReadVanillaItemAcquireMetadata(
+            object effect,
+            out bool activateOnce,
+            out string diagnostic)
+        {
+            activateOnce = false;
+            try
+            {
+                ModItemEffectOnAcquire acquireEffect = effect as ModItemEffectOnAcquire;
+                if (acquireEffect == null)
+                {
+                    diagnostic = "The metadata reader requires a ModItemEffectOnAcquire instance.";
+                    return false;
+                }
+
+                if (_activateOnceGetter == null)
+                {
+                    diagnostic = "The verified protected ModItemEffectOnAcquire.ActivateOnce getter could not be located.";
+                    return false;
+                }
+
+                object value = _activateOnceGetter.Invoke(acquireEffect, null);
+                if (!(value is bool))
+                {
+                    diagnostic = "The protected ModItemEffectOnAcquire.ActivateOnce getter did not return a boolean.";
+                    return false;
+                }
+
+                activateOnce = (bool)value;
+                diagnostic = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Exception failure = ex is TargetInvocationException && ex.InnerException != null
+                    ? ex.InnerException
+                    : ex;
+                diagnostic = "reading protected ModItemEffectOnAcquire.ActivateOnce failed ("
+                    + failure.GetType().Name + ": " + failure.Message + ").";
+                return false;
+            }
         }
 
         /// <inheritdoc/>
@@ -127,9 +177,11 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                     return null;
                 }
 
-                if (registration == null || registration.Trigger != VanillaItemEffectTrigger.OnEquip)
+                if (registration == null
+                    || (registration.Trigger != VanillaItemEffectTrigger.OnEquip
+                        && registration.Trigger != VanillaItemEffectTrigger.OnAcquire))
                 {
-                    diagnostic = "Only an accepted OnEquip registration can be handed to an Items host.";
+                    diagnostic = "Only an accepted OnEquip or OnAcquire registration can be handed to an Items host.";
                     return null;
                 }
 

@@ -21,6 +21,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         private readonly object _sync = new object();
         private readonly Dictionary<RegistrationKey, VanillaItemEffectRegistration> _registrations = new();
         private readonly HashSet<RegistrationKey> _pendingKeys = new();
+        private readonly Dictionary<string, VanillaItemEffectRegistration> _onceOnlyAcquireClaimants = new(StringComparer.Ordinal);
         private readonly Func<RuntimeBinding> _bindRuntime;
         private readonly Action<string> _reportDiagnostic;
         private readonly Func<int> _readMainThreadId;
@@ -179,7 +180,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             {
                 if (_registrations.ContainsKey(key) || _pendingKeys.Contains(key))
                 {
-                    ReportRejection(owner, itemId, declaredType, TriggerName(VanillaItemEffectTrigger.OnEquip),
+                    ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType),
                         "duplicate registration for the same owner, exact item ID and declared .NET type (including assembly identity); the factory was not called.");
                     return;
                 }
@@ -223,10 +224,10 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
                 VanillaItemEffectTrigger trigger = (VanillaItemEffectTrigger)triggerIndex;
                 string triggerName = TriggerName(trigger);
-                if (trigger != VanillaItemEffectTrigger.OnEquip)
+                if (trigger != VanillaItemEffectTrigger.OnEquip && trigger != VanillaItemEffectTrigger.OnAcquire)
                 {
                     ReportRejection(owner, itemId, declaredType, triggerName,
-                        "trigger '" + triggerName + "' is recognized from the Items authoring contract but not enabled in this ticket; only OnEquip is enabled, so the factory was not called.");
+                        "trigger '" + triggerName + "' is recognized from the Items authoring contract but not enabled; enabled triggers are OnEquip and OnAcquire, so the factory was not called.");
                     return;
                 }
 
@@ -237,43 +238,67 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 }
                 catch (Exception ex)
                 {
-                    ReportRejection(owner, itemId, declaredType, OnEquipName,
+                    ReportRejection(owner, itemId, declaredType, triggerName,
                         "author factory threw " + DescribeException(ex) + ".");
                     return;
                 }
 
+                VanillaItemEffectMetadata baseline;
                 string invalidInstanceReason;
-                if (!TryValidateEffectInstance(runtime, declaredType, effect, out invalidInstanceReason))
+                if (!TryValidateEffectInstance(runtime, declaredType, effect, out baseline, out invalidInstanceReason))
                 {
-                    ReportRejection(owner, itemId, declaredType, OnEquipName,
+                    ReportRejection(owner, itemId, declaredType, triggerName,
                         "factory result was discarded: " + invalidInstanceReason);
                     return;
                 }
 
                 Func<object> createEffect = () => factory();
                 var registration = new VanillaItemEffectRegistration(
-                    owner, itemId, family, declaredType, trigger, createEffect, effect);
+                    owner, itemId, family, declaredType, trigger, baseline, createEffect, effect);
                 bool closedBeforeCommit = false;
+                VanillaItemEffectRegistration conflictingClaimant = null;
                 lock (_sync)
                 {
                     // BeginInventoryCreation may have closed the window while the factory ran.
-                    // Commit and the close decision are serialized by the same lock.
+                    // Commit, the close decision and the process-lifetime once-only claim are
+                    // serialized by the same lock. Nothing is reserved before every validation
+                    // above has succeeded for this first instance.
                     if (_closed)
                     {
                         closedBeforeCommit = true;
+                    }
+                    else if (baseline.IsOnceOnlyAcquire
+                        && _onceOnlyAcquireClaimants.TryGetValue(itemId, out conflictingClaimant))
+                    {
+                        // The accepted claimant is immutable and is never released by a later
+                        // failed attempt, a rejected registration, or a failed host handoff.
                     }
                     else
                     {
                         _pendingKeys.Remove(key);
                         _registrations.Add(key, registration);
+                        if (baseline.IsOnceOnlyAcquire)
+                        {
+                            _onceOnlyAcquireClaimants.Add(itemId, registration);
+                        }
+
                         committed = true;
                     }
                 }
 
                 if (closedBeforeCommit)
                 {
-                    ReportRejection(owner, itemId, declaredType, OnEquipName,
+                    ReportRejection(owner, itemId, declaredType, triggerName,
                         "the registration window closed while the factory was running; the attempt was discarded and its instance was not registered or queued for mounting.");
+                }
+                else if (conflictingClaimant != null)
+                {
+                    ReportRejection(owner, itemId, declaredType, triggerName,
+                        "once-only acquire conflict: itemId=" + Quoted(itemId)
+                        + " is already reserved for the process lifetime by existing claimant owner=" + Quoted(conflictingClaimant.Owner)
+                        + ", declaredType=" + Quoted(TypeText(conflictingClaimant.DeclaredType))
+                        + " (trigger=" + Quoted(TriggerName(conflictingClaimant.Trigger))
+                        + ", ActivateOnce=true); this later registration was rejected and its factory instance was discarded. Other triggers and ActivateOnce=false remain additive.");
                 }
             }
             catch (Exception ex)
@@ -473,11 +498,21 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                     return;
                 }
 
+                VanillaItemEffectMetadata freshMetadata;
                 string invalidInstanceReason;
-                if (!TryValidateEffectInstance(runtime, registration.DeclaredType, effect, out invalidInstanceReason))
+                if (!TryValidateEffectInstance(runtime, registration.DeclaredType, effect, out freshMetadata, out invalidInstanceReason))
                 {
                     ReportRegistrationFailure(registration,
                         "factory result for a new inventory instance was discarded: " + invalidInstanceReason);
+                    return;
+                }
+
+                if (!freshMetadata.Matches(registration.Baseline))
+                {
+                    ReportRegistrationFailure(registration,
+                        "factory result for a new inventory instance did not reproduce the accepted metadata baseline (accepted "
+                        + registration.Baseline.Describe() + "; received " + freshMetadata.Describe()
+                        + "); the instance was discarded and only this mount was rejected.");
                     return;
                 }
 
@@ -584,6 +619,18 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             object effect,
             out string reason)
         {
+            VanillaItemEffectMetadata metadata;
+            return TryValidateEffectInstance(runtime, declaredType, effect, out metadata, out reason);
+        }
+
+        internal static bool TryValidateEffectInstance(
+            IVanillaItemEffectRuntimeHost runtime,
+            Type declaredType,
+            object effect,
+            out VanillaItemEffectMetadata metadata,
+            out string reason)
+        {
+            metadata = null;
             if (effect == null)
             {
                 reason = "factory returned null; a non-null effect instance is required.";
@@ -621,18 +668,61 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             }
 
             VanillaItemEffectTrigger trigger = (VanillaItemEffectTrigger)triggerIndex;
-            if (trigger != VanillaItemEffectTrigger.OnEquip)
+            if (trigger != VanillaItemEffectTrigger.OnEquip && trigger != VanillaItemEffectTrigger.OnAcquire)
             {
                 reason = "factory result runtime trigger '" + TriggerName(trigger)
-                    + "' is not enabled; only OnEquip is enabled, so the instance was discarded.";
+                    + "' is not enabled; enabled triggers are OnEquip and OnAcquire, so the instance was discarded.";
                 return false;
             }
 
-            // OnEquip has no author-supplied instance metadata getters in the pinned Items
-            // contract. Its baseline validity is the verified public trigger base and the
-            // runtime-type checks above; there is no extra authored metadata to accept here.
+            bool? activateOnce = null;
+            if (trigger == VanillaItemEffectTrigger.OnAcquire)
+            {
+                bool value;
+                string metadataDiagnostic;
+                bool read;
+                try
+                {
+                    read = runtime.TryReadVanillaItemAcquireMetadata(effect, out value, out metadataDiagnostic);
+                }
+                catch (Exception ex)
+                {
+                    value = false;
+                    read = false;
+                    metadataDiagnostic = "the metadata reader threw " + DescribeException(ex) + ".";
+                }
+
+                if (!read)
+                {
+                    reason = "metadata validation failed: protected ModItemEffectOnAcquire.ActivateOnce could not be read ("
+                        + (metadataDiagnostic ?? "the runtime supplied no diagnostic") + "); the instance was discarded.";
+                    return false;
+                }
+
+                activateOnce = value;
+            }
+
+            // The baseline keeps the verified trigger lineage, the accepted family validity
+            // mask, and each applicable instance-dependent value. OnEquip has no metadata
+            // getter in the pinned Items contract.
+            metadata = new VanillaItemEffectMetadata(trigger, ValidityMaskFor(trigger), activateOnce);
             reason = null;
             return true;
+        }
+
+        private static VanillaItemValidityMask ValidityMaskFor(VanillaItemEffectTrigger trigger)
+        {
+            switch (trigger)
+            {
+                case VanillaItemEffectTrigger.OnEquip:
+                case VanillaItemEffectTrigger.OnAbility:
+                case VanillaItemEffectTrigger.OnAcquire:
+                    return VanillaItemValidityMask.AllEquippable;
+                case VanillaItemEffectTrigger.OnPrayerUse:
+                    return VanillaItemValidityMask.Prayer;
+                default:
+                    return VanillaItemValidityMask.None;
+            }
         }
 
         private static bool TryClassifyTrigger(

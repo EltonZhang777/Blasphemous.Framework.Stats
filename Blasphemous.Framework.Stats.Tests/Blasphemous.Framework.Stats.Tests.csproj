@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Blasphemous.Framework.Stats\Blasphemous.Framework.Stats.csproj" />
     <ProjectReference Include="..\Blasphemous.Framework.Stats.TestMod\Blasphemous.Framework.Stats.TestMod.csproj" />
+    <ProjectReference Include="..\Blasphemous.Framework.Stats.TestModB\Blasphemous.Framework.Stats.TestModB.csproj" />
   </ItemGroup>
 
 </Project>

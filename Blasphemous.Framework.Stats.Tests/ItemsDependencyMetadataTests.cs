@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using Blasphemous.Framework.Stats.ItemExtensions;
 using Xunit;
 
 namespace Blasphemous.Framework.Stats.Tests
@@ -77,7 +78,7 @@ namespace Blasphemous.Framework.Stats.Tests
         }
 
         [Fact]
-        public void TheExtensionFoundationExposesNoPublicRegistrationOrMountApi()
+        public void TheExtensionNamespaceExportsOnlyTheVanillaRegistrationExtension()
         {
             Assembly production = typeof(StatsFramework).Assembly;
             Type[] surfaces = production.GetTypes()
@@ -85,13 +86,16 @@ namespace Blasphemous.Framework.Stats.Tests
                 .ToArray();
 
             Assert.NotEmpty(surfaces);
-            Assert.All(surfaces, type =>
+            Assert.Equal(
+                new[] { typeof(VanillaItemEffectExtensions) },
+                production.GetExportedTypes()
+                    .Where(type => type.Namespace == "Blasphemous.Framework.Stats.ItemExtensions")
+                    .ToArray());
+            Assert.All(surfaces.Where(type => type != typeof(VanillaItemEffectExtensions)), type =>
             {
                 Assert.False(type.IsPublic, type.FullName);
                 Assert.False(type.IsNestedPublic, type.FullName);
             });
-            Assert.DoesNotContain(production.GetExportedTypes(), type =>
-                type.Namespace == "Blasphemous.Framework.Stats.ItemExtensions");
         }
 
         private static string FindRepositoryRoot()

@@ -1,0 +1,893 @@
+using Blasphemous.ModdingAPI;
+using System;
+using System.Collections.Generic;
+using System.Threading;
+
+namespace Blasphemous.Framework.Stats.ItemExtensions
+{
+    /// <summary>
+    /// Stats-owned startup registry and mount orchestrator for external vanilla item effects.
+    /// It owns validation, duplicate/factory gating and retained instances. The runtime boundary
+    /// owns only live item lookup and host provisioning; this type never invokes author lifecycle.
+    /// </summary>
+    internal sealed class VanillaItemEffectRegistry
+    {
+        private const string OnEquipName = "OnEquip";
+        private const string UnresolvedTrigger = "<unresolved>";
+
+        private static readonly object CurrentSync = new object();
+        private static VanillaItemEffectRegistry _current = CreateProduction();
+
+        private readonly object _sync = new object();
+        private readonly Dictionary<RegistrationKey, VanillaItemEffectRegistration> _registrations = new();
+        private readonly HashSet<RegistrationKey> _pendingKeys = new();
+        private readonly Func<RuntimeBinding> _bindRuntime;
+        private readonly Action<string> _reportDiagnostic;
+        private readonly Func<int> _readMainThreadId;
+        private bool _closed;
+        private bool _creationActive;
+
+        private VanillaItemEffectRegistry(
+            Func<RuntimeBinding> bindRuntime,
+            Action<string> reportDiagnostic,
+            Func<int> readMainThreadId)
+        {
+            _bindRuntime = bindRuntime;
+            _reportDiagnostic = reportDiagnostic;
+            _readMainThreadId = readMainThreadId;
+        }
+
+        internal static VanillaItemEffectRegistry Current
+        {
+            get
+            {
+                lock (CurrentSync)
+                {
+                    return _current;
+                }
+            }
+        }
+
+        private static VanillaItemEffectRegistry CreateProduction()
+        {
+            return new VanillaItemEffectRegistry(
+                BindProductionRuntime,
+                ReportToModLog,
+                () => VanillaItemEffectMainThread.CurrentThreadId);
+        }
+
+        /// <summary>Replaces static state with a plain-data runtime for one isolated test class instance.</summary>
+        internal static void InstallForTests(
+            IVanillaItemEffectRuntimeHost runtime,
+            Action<string> reportDiagnostic,
+            string unavailableReason = null)
+        {
+            lock (CurrentSync)
+            {
+                int testMainThreadId = Thread.CurrentThread.ManagedThreadId;
+                _current = new VanillaItemEffectRegistry(
+                    () => runtime == null
+                        ? RuntimeBinding.Unavailable(unavailableReason ?? "The Items runtime boundary is not available.")
+                        : RuntimeBinding.Available(runtime),
+                    reportDiagnostic,
+                    () => testMainThreadId);
+            }
+        }
+
+        internal static void ResetForTests()
+        {
+            lock (CurrentSync)
+            {
+                _current = CreateProduction();
+            }
+        }
+
+        internal void Register<TEffect>(ModServiceProvider provider, string itemId, Func<TEffect> factory)
+        {
+            Type declaredType = typeof(TEffect);
+            string owner = null;
+
+            if (provider == null)
+            {
+                ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType), "provider must not be null.");
+                return;
+            }
+
+            BlasMod registeringMod;
+            try
+            {
+                registeringMod = provider.RegisteringMod;
+            }
+            catch (Exception ex)
+            {
+                ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType),
+                    "provider.RegisteringMod could not be read (" + DescribeException(ex) + ").");
+                return;
+            }
+
+            if (registeringMod == null)
+            {
+                ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType),
+                    "provider.RegisteringMod is null; the registering owner mod is required.");
+                return;
+            }
+
+            try
+            {
+                owner = registeringMod.Id;
+            }
+            catch (Exception ex)
+            {
+                ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType),
+                    "provider.RegisteringMod.Id could not be read (" + DescribeException(ex) + ").");
+                return;
+            }
+
+            RegisterForOwner(owner, itemId, factory);
+        }
+
+        /// <summary>
+        /// Registers for an explicit owner identity. The public entry point supplies the real
+        /// <see cref="ModServiceProvider.RegisteringMod"/> ID. This internal entry exists because
+        /// ModdingAPI only constructs its provider inside the game's mod loader, so headless tests
+        /// exercise this same registry without synthesizing provider or mod instances.
+        /// </summary>
+        internal void RegisterForOwner<TEffect>(string owner, string itemId, Func<TEffect> factory)
+        {
+            Type declaredType = typeof(TEffect);
+
+            if (IsMissingIdentity(owner))
+            {
+                ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType),
+                    "owner provider.RegisteringMod.Id must be a non-empty, non-whitespace mod ID.");
+                return;
+            }
+
+            if (!IsOnMainThread())
+            {
+                ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType),
+                    "registration must run on the captured Unity main thread; the factory was not called or queued on this thread.");
+                return;
+            }
+
+            if (factory == null)
+            {
+                ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType),
+                    "factory must not be null.");
+                return;
+            }
+
+            VanillaItemFamily family;
+            if (!TryParseVanillaItemId(itemId, out family))
+            {
+                ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType),
+                    "itemId must be an exact canonical vanilla item ID, without trimming or case conversion; "
+                    + "it must use an uppercase RB, PR, HE or RE family prefix followed by two or three ASCII digits.");
+                return;
+            }
+
+            string shapeFailure;
+            if (!TryValidateDeclaredShape(declaredType, out shapeFailure))
+            {
+                ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType), shapeFailure);
+                return;
+            }
+
+            var key = new RegistrationKey(owner, itemId, declaredType);
+            bool registrationWindowClosed = false;
+            lock (_sync)
+            {
+                if (_registrations.ContainsKey(key) || _pendingKeys.Contains(key))
+                {
+                    ReportRejection(owner, itemId, declaredType, TriggerName(VanillaItemEffectTrigger.OnEquip),
+                        "duplicate registration for the same owner, exact item ID and declared .NET type (including assembly identity); the factory was not called.");
+                    return;
+                }
+
+                if (_closed)
+                {
+                    registrationWindowClosed = true;
+                }
+                else
+                {
+                    _pendingKeys.Add(key);
+                }
+            }
+
+            if (registrationWindowClosed)
+            {
+                ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType),
+                    "the registration window is closed; registration is startup-only and must complete before the first inventory creation pass.");
+                return;
+            }
+
+            bool committed = false;
+            try
+            {
+                IVanillaItemEffectRuntimeHost runtime;
+                string unavailableReason;
+                if (!TryGetRuntime(out runtime, out unavailableReason))
+                {
+                    ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType),
+                        "the optional Items runtime is unavailable: " + unavailableReason);
+                    return;
+                }
+
+                int triggerIndex;
+                string classificationFailure;
+                if (!TryClassifyTrigger(runtime, declaredType, out triggerIndex, out classificationFailure))
+                {
+                    ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType), classificationFailure);
+                    return;
+                }
+
+                VanillaItemEffectTrigger trigger = (VanillaItemEffectTrigger)triggerIndex;
+                string triggerName = TriggerName(trigger);
+                if (trigger != VanillaItemEffectTrigger.OnEquip)
+                {
+                    ReportRejection(owner, itemId, declaredType, triggerName,
+                        "trigger '" + triggerName + "' is recognized from the Items authoring contract but not enabled in this ticket; only OnEquip is enabled, so the factory was not called.");
+                    return;
+                }
+
+                object effect;
+                try
+                {
+                    effect = factory();
+                }
+                catch (Exception ex)
+                {
+                    ReportRejection(owner, itemId, declaredType, OnEquipName,
+                        "author factory threw " + DescribeException(ex) + ".");
+                    return;
+                }
+
+                string invalidInstanceReason;
+                if (!TryValidateEffectInstance(runtime, declaredType, effect, out invalidInstanceReason))
+                {
+                    ReportRejection(owner, itemId, declaredType, OnEquipName,
+                        "factory result was discarded: " + invalidInstanceReason);
+                    return;
+                }
+
+                Func<object> createEffect = () => factory();
+                var registration = new VanillaItemEffectRegistration(
+                    owner, itemId, family, declaredType, trigger, createEffect, effect);
+                bool closedBeforeCommit = false;
+                lock (_sync)
+                {
+                    // BeginInventoryCreation may have closed the window while the factory ran.
+                    // Commit and the close decision are serialized by the same lock.
+                    if (_closed)
+                    {
+                        closedBeforeCommit = true;
+                    }
+                    else
+                    {
+                        _pendingKeys.Remove(key);
+                        _registrations.Add(key, registration);
+                        committed = true;
+                    }
+                }
+
+                if (closedBeforeCommit)
+                {
+                    ReportRejection(owner, itemId, declaredType, OnEquipName,
+                        "the registration window closed while the factory was running; the attempt was discarded and its instance was not registered or queued for mounting.");
+                }
+            }
+            catch (Exception ex)
+            {
+                ReportRejection(owner, itemId, declaredType, DiagnosticTriggerFor(declaredType),
+                    "registration failed safely (" + DescribeException(ex) + ").");
+            }
+            finally
+            {
+                if (!committed)
+                {
+                    lock (_sync)
+                    {
+                        _pendingKeys.Remove(key);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Names the declared trigger for a late-call diagnostic only. This neither constructs an
+        /// author instance nor accepts a late registration; the caller still rejects it.
+        /// </summary>
+        private string DiagnosticTriggerFor(Type declaredType)
+        {
+            try
+            {
+                IVanillaItemEffectRuntimeHost runtime;
+                string unavailableReason;
+                if (!TryGetRuntime(out runtime, out unavailableReason))
+                {
+                    return UnresolvedTrigger;
+                }
+
+                int triggerIndex;
+                string classificationFailure;
+                if (!TryClassifyTrigger(runtime, declaredType, out triggerIndex, out classificationFailure))
+                {
+                    return UnresolvedTrigger;
+                }
+
+                return TriggerName((VanillaItemEffectTrigger)triggerIndex);
+            }
+            catch
+            {
+                return UnresolvedTrigger;
+            }
+        }
+
+        /// <summary>Closes startup registration as the first inventory creation pass begins.</summary>
+        internal void BeginInventoryCreation()
+        {
+            lock (_sync)
+            {
+                _closed = true;
+                _creationActive = true;
+            }
+        }
+
+        /// <summary>Mounts accepted registrations after live objects and vanilla components exist.</summary>
+        internal void EndInventoryCreation()
+        {
+            try
+            {
+                MountDuringCreationPass(null);
+            }
+            finally
+            {
+                lock (_sync)
+                {
+                    _creationActive = false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Clears the pass guard when the original creation pass exits exceptionally. Registrations
+        /// stay process-lifetime, but a later natural Add outside a new creation pass is never used
+        /// as a lazy attachment opportunity.
+        /// </summary>
+        internal void AbortInventoryCreation()
+        {
+            lock (_sync)
+            {
+                _creationActive = false;
+            }
+        }
+
+        /// <summary>
+        /// Creation-pass attachment opportunity before BaseInventoryObject.Add sends any natural
+        /// inventory message. Outside that pass this is deliberately a no-op: never a lazy attach.
+        /// </summary>
+        internal void MountBeforeNaturalAdd(object vanillaItem)
+        {
+            if (vanillaItem == null)
+            {
+                return;
+            }
+
+            MountDuringCreationPass(vanillaItem);
+        }
+
+        private void MountDuringCreationPass(object exactTarget)
+        {
+            List<VanillaItemEffectRegistration> snapshot;
+            lock (_sync)
+            {
+                if (!_creationActive)
+                {
+                    return;
+                }
+
+                snapshot = new List<VanillaItemEffectRegistration>(_registrations.Values);
+            }
+
+            IVanillaItemEffectRuntimeHost runtime;
+            string unavailableReason;
+            if (!TryGetRuntime(out runtime, out unavailableReason))
+            {
+                foreach (VanillaItemEffectRegistration registration in snapshot)
+                {
+                    ReportRegistrationFailure(registration, "runtime unavailable: " + unavailableReason);
+                }
+
+                return;
+            }
+
+            foreach (VanillaItemEffectRegistration registration in snapshot)
+            {
+                try
+                {
+                    MountRegistration(registration, runtime, exactTarget);
+                }
+                catch (Exception ex)
+                {
+                    ReportRegistrationFailure(registration, "mount orchestration failed safely (" + DescribeException(ex) + ").");
+                }
+            }
+        }
+
+        private void MountRegistration(
+            VanillaItemEffectRegistration registration,
+            IVanillaItemEffectRuntimeHost runtime,
+            object exactTarget)
+        {
+            object target;
+            string lookupDiagnostic;
+            try
+            {
+                target = runtime.ResolveVanillaItem(registration.ItemId, registration.Family, out lookupDiagnostic);
+            }
+            catch (Exception ex)
+            {
+                ReportRegistrationFailure(registration, "inventory lookup threw " + DescribeException(ex) + ".");
+                return;
+            }
+
+            if (target == null)
+            {
+                ReportRegistrationFailure(registration,
+                    lookupDiagnostic ?? "the runtime returned no live vanilla item and no diagnostic.");
+                return;
+            }
+
+            if (exactTarget != null && !ReferenceEquals(target, exactTarget))
+            {
+                return;
+            }
+
+            if (registration.WasAttemptedOn(target))
+            {
+                return;
+            }
+
+            // Once a target is attempted the retained instance is consumed even if validation,
+            // factory, SetEffect or author initialization fails. The same target is never retried.
+            registration.RecordAttempt(target);
+            object effect = registration.TakeFirstInstance();
+            string triggerName = TriggerName(registration.Trigger);
+            if (effect == null)
+            {
+                if (!IsOnMainThread())
+                {
+                    ReportRegistrationFailure(registration,
+                        "the author factory for a new inventory instance was not called because mounting is not on the captured Unity main thread.");
+                    return;
+                }
+
+                try
+                {
+                    effect = registration.CreateAdditionalInstance();
+                }
+                catch (Exception ex)
+                {
+                    ReportRegistrationFailure(registration,
+                        "author factory threw for a new inventory instance (" + DescribeException(ex) + ").");
+                    return;
+                }
+
+                string invalidInstanceReason;
+                if (!TryValidateEffectInstance(runtime, registration.DeclaredType, effect, out invalidInstanceReason))
+                {
+                    ReportRegistrationFailure(registration,
+                        "factory result for a new inventory instance was discarded: " + invalidInstanceReason);
+                    return;
+                }
+
+                if (!registration.TryRecordDeliveredInstance(effect))
+                {
+                    ReportRegistrationFailure(registration,
+                        "factory returned an effect instance that was already delivered for this registration; each later inventory instance requires a fresh instance, and disposed instances are never reused.");
+                    return;
+                }
+            }
+
+            string mountDiagnostic;
+            object host;
+            try
+            {
+                host = runtime.MountVanillaItemEffect(target, registration, effect, out mountDiagnostic);
+            }
+            catch (Exception ex)
+            {
+                ReportRegistrationFailure(registration,
+                    "host mount threw " + DescribeException(ex) + ".");
+                return;
+            }
+
+            if (host == null)
+            {
+                ReportRegistrationFailure(registration,
+                    mountDiagnostic ?? "the runtime returned no mounted host and no diagnostic.");
+                return;
+            }
+        }
+
+        private bool IsOnMainThread()
+        {
+            try
+            {
+                return Thread.CurrentThread.ManagedThreadId == _readMainThreadId();
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private bool TryGetRuntime(out IVanillaItemEffectRuntimeHost runtime, out string unavailableReason)
+        {
+            RuntimeBinding binding = null;
+            try
+            {
+                binding = _bindRuntime();
+            }
+            catch (Exception ex)
+            {
+                unavailableReason = "binding the runtime boundary failed (" + DescribeException(ex) + ").";
+                runtime = null;
+                return false;
+            }
+
+            if (binding == null)
+            {
+                runtime = null;
+                unavailableReason = "binding the runtime boundary returned no result.";
+                return false;
+            }
+
+            runtime = binding.Runtime;
+            unavailableReason = binding.UnavailableReason;
+            return runtime != null;
+        }
+
+        internal static bool TryValidateDeclaredShape(Type declaredType, out string reason)
+        {
+            if (declaredType == null)
+            {
+                reason = "declared type is null; a concrete class is required.";
+                return false;
+            }
+
+            if (!declaredType.IsClass)
+            {
+                reason = "declared type must be a concrete class, not a value type, interface or other non-class type.";
+                return false;
+            }
+
+            if (declaredType.IsAbstract)
+            {
+                reason = "declared type must be a concrete class; it is abstract.";
+                return false;
+            }
+
+            if (declaredType.ContainsGenericParameters)
+            {
+                reason = "declared type must be a concrete closed class; it is an open generic type with unbound type parameters.";
+                return false;
+            }
+
+            reason = null;
+            return true;
+        }
+
+        internal static bool TryValidateEffectInstance(
+            IVanillaItemEffectRuntimeHost runtime,
+            Type declaredType,
+            object effect,
+            out string reason)
+        {
+            if (effect == null)
+            {
+                reason = "factory returned null; a non-null effect instance is required.";
+                return false;
+            }
+
+            if (runtime == null || runtime.EffectBaseType == null || declaredType == null)
+            {
+                reason = "the runtime contract or declared type is unavailable, so the factory result cannot be assigned.";
+                return false;
+            }
+
+            Type actualType = effect.GetType();
+            if (!runtime.EffectBaseType.IsInstanceOfType(effect) || !declaredType.IsInstanceOfType(effect))
+            {
+                reason = "factory result runtime type '" + TypeText(actualType)
+                    + "' is not assignable to declared type '" + TypeText(declaredType)
+                    + "' and the verified Items ModItemEffect base; the instance was discarded.";
+                return false;
+            }
+
+            string shapeReason;
+            if (!TryValidateDeclaredShape(actualType, out shapeReason))
+            {
+                reason = "factory result runtime type is invalid (" + shapeReason + ").";
+                return false;
+            }
+
+            int triggerIndex;
+            string triggerReason;
+            if (!TryClassifyTrigger(runtime, actualType, out triggerIndex, out triggerReason))
+            {
+                reason = "factory result runtime trigger is unsupported: " + triggerReason;
+                return false;
+            }
+
+            VanillaItemEffectTrigger trigger = (VanillaItemEffectTrigger)triggerIndex;
+            if (trigger != VanillaItemEffectTrigger.OnEquip)
+            {
+                reason = "factory result runtime trigger '" + TriggerName(trigger)
+                    + "' is not enabled; only OnEquip is enabled, so the instance was discarded.";
+                return false;
+            }
+
+            // OnEquip has no author-supplied instance metadata getters in the pinned Items
+            // contract. Its baseline validity is the verified public trigger base and the
+            // runtime-type checks above; there is no extra authored metadata to accept here.
+            reason = null;
+            return true;
+        }
+
+        private static bool TryClassifyTrigger(
+            IVanillaItemEffectRuntimeHost runtime,
+            Type candidate,
+            out int triggerIndex,
+            out string reason)
+        {
+            triggerIndex = -1;
+            if (runtime == null || runtime.EffectBaseType == null)
+            {
+                reason = "the runtime does not expose the Items ModItemEffect authoring base.";
+                return false;
+            }
+
+            Type effectBase = runtime.EffectBaseType;
+            Type[] supportedTriggers = runtime.TriggerBaseTypes;
+            if (supportedTriggers == null || supportedTriggers.Length != 4)
+            {
+                reason = "the runtime does not expose the four verified public trigger bases.";
+                return false;
+            }
+
+            int matches = 0;
+            Type current = candidate;
+            while (current != null && current != effectBase)
+            {
+                for (int index = 0; index < supportedTriggers.Length; index++)
+                {
+                    if (supportedTriggers[index] != null && current == supportedTriggers[index])
+                    {
+                        triggerIndex = index;
+                        matches++;
+                    }
+                }
+
+                current = current.BaseType;
+            }
+
+            if (current != effectBase)
+            {
+                reason = "declared type '" + TypeText(candidate) + "' does not derive from the verified public Items ModItemEffect base.";
+                triggerIndex = -1;
+                return false;
+            }
+
+            if (matches != 1)
+            {
+                reason = "declared type '" + TypeText(candidate)
+                    + "' must derive from exactly one supported public trigger base; found " + matches + ".";
+                triggerIndex = -1;
+                return false;
+            }
+
+            reason = null;
+            return true;
+        }
+
+        private static bool TryParseVanillaItemId(string itemId, out VanillaItemFamily family)
+        {
+            family = default(VanillaItemFamily);
+            if (string.IsNullOrEmpty(itemId) || (itemId.Length != 4 && itemId.Length != 5))
+            {
+                return false;
+            }
+
+            if (itemId[0] == 'R' && itemId[1] == 'B')
+            {
+                family = VanillaItemFamily.RosaryBead;
+            }
+            else if (itemId[0] == 'P' && itemId[1] == 'R')
+            {
+                family = VanillaItemFamily.Prayer;
+            }
+            else if (itemId[0] == 'H' && itemId[1] == 'E')
+            {
+                family = VanillaItemFamily.SwordHeart;
+            }
+            else if (itemId[0] == 'R' && itemId[1] == 'E')
+            {
+                family = VanillaItemFamily.Relic;
+            }
+            else
+            {
+                return false;
+            }
+
+            for (int index = 2; index < itemId.Length; index++)
+            {
+                char digit = itemId[index];
+                if (digit < '0' || digit > '9')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsMissingIdentity(string value)
+        {
+            return string.IsNullOrEmpty(value) || value.Trim().Length == 0;
+        }
+
+        private static string TriggerName(VanillaItemEffectTrigger trigger)
+        {
+            switch (trigger)
+            {
+                case VanillaItemEffectTrigger.OnEquip:
+                    return OnEquipName;
+                case VanillaItemEffectTrigger.OnAbility:
+                    return "OnAbility";
+                case VanillaItemEffectTrigger.OnPrayerUse:
+                    return "OnPrayerUse";
+                case VanillaItemEffectTrigger.OnAcquire:
+                    return "OnAcquire";
+                default:
+                    return UnresolvedTrigger;
+            }
+        }
+
+        private static string TypeText(Type type)
+        {
+            if (type == null)
+            {
+                return "<null>";
+            }
+
+            return type.AssemblyQualifiedName ?? type.FullName ?? type.Name;
+        }
+
+        private static string DescribeException(Exception ex)
+        {
+            return ex.GetType().Name + ": " + ex.Message;
+        }
+
+        private void ReportRegistrationFailure(VanillaItemEffectRegistration registration, string reason)
+        {
+            ReportRejection(registration.Owner, registration.ItemId, registration.DeclaredType,
+                TriggerName(registration.Trigger), reason);
+        }
+
+        private void ReportRejection(string owner, string itemId, Type declaredType, string trigger, string reason)
+        {
+            string message = "[Stats][VanillaItemEffect] Rejected: owner=" + Quoted(owner)
+                + ", itemId=" + Quoted(itemId)
+                + ", declaredType=" + Quoted(TypeText(declaredType))
+                + ", trigger=" + Quoted(trigger)
+                + ", reason=" + reason;
+            ReportSafely(message);
+        }
+
+        private static string Quoted(string value)
+        {
+            return value == null ? "<null>" : "'" + value + "'";
+        }
+
+        private void ReportSafely(string diagnostic)
+        {
+            if (_reportDiagnostic == null)
+            {
+                return;
+            }
+
+            try
+            {
+                _reportDiagnostic(diagnostic);
+            }
+            catch
+            {
+                // Diagnostics must never turn a rejected optional extension into a core failure.
+            }
+        }
+
+        private static RuntimeBinding BindProductionRuntime()
+        {
+            ItemExtensionBoundary boundary = ItemExtensionBoundary.Current;
+            ItemExtensionAvailability availability = boundary.Availability;
+            if (!availability.IsAvailable)
+            {
+                return RuntimeBinding.Unavailable(availability.Diagnostic ?? "the optional Items runtime is unavailable.");
+            }
+
+            IVanillaItemEffectRuntimeHost runtime = boundary.Adapter as IVanillaItemEffectRuntimeHost;
+            if (runtime == null)
+            {
+                return RuntimeBinding.Unavailable("the bound Items adapter does not provide the vanilla effect runtime boundary.");
+            }
+
+            return RuntimeBinding.Available(runtime);
+        }
+
+        private static void ReportToModLog(string diagnostic)
+        {
+            ModLog.Warn(diagnostic);
+        }
+
+        private sealed class RuntimeBinding
+        {
+            private RuntimeBinding(IVanillaItemEffectRuntimeHost runtime, string unavailableReason)
+            {
+                Runtime = runtime;
+                UnavailableReason = unavailableReason;
+            }
+
+            internal IVanillaItemEffectRuntimeHost Runtime { get; private set; }
+
+            internal string UnavailableReason { get; private set; }
+
+            internal static RuntimeBinding Available(IVanillaItemEffectRuntimeHost runtime)
+            {
+                return new RuntimeBinding(runtime, null);
+            }
+
+            internal static RuntimeBinding Unavailable(string reason)
+            {
+                return new RuntimeBinding(null, reason);
+            }
+        }
+
+        private struct RegistrationKey : IEquatable<RegistrationKey>
+        {
+            private readonly string _owner;
+            private readonly string _itemId;
+            private readonly Type _declaredType;
+
+            internal RegistrationKey(string owner, string itemId, Type declaredType)
+            {
+                _owner = owner;
+                _itemId = itemId;
+                _declaredType = declaredType;
+            }
+
+            public bool Equals(RegistrationKey other)
+            {
+                return string.Equals(_owner, other._owner, StringComparison.Ordinal)
+                    && string.Equals(_itemId, other._itemId, StringComparison.Ordinal)
+                    && _declaredType == other._declaredType;
+            }
+
+            public override bool Equals(object obj)
+            {
+                return obj is RegistrationKey && Equals((RegistrationKey)obj);
+            }
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = _owner == null ? 0 : _owner.GetHashCode();
+                    hash = (hash * 397) ^ (_itemId == null ? 0 : _itemId.GetHashCode());
+                    hash = (hash * 397) ^ (_declaredType == null ? 0 : _declaredType.GetHashCode());
+                    return hash;
+                }
+            }
+        }
+    }
+}

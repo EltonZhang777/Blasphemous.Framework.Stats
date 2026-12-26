@@ -2,6 +2,7 @@ global using BlasAttribute = Framework.FrameworkCore.Attributes.Logic.Attribute;
 global using UObject = UnityEngine.Object;
 using Blasphemous.CheatConsole;
 using Blasphemous.Framework.Stats.Commands;
+using Blasphemous.Framework.Stats.ItemExtensions;
 using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.Patches.ItemPatches;
 using Blasphemous.Framework.Stats.StatsPatching;
@@ -50,7 +51,10 @@ public class StatsFramework : BlasMod
 
     internal StatsFramework()
         : base(ModInfo.MOD_ID, ModInfo.MOD_NAME, ModInfo.MOD_AUTHOR, ModInfo.MOD_VERSION)
-    { }
+    {
+        // Main.Start constructs Stats on Unity's main thread, before any mod registers services.
+        VanillaItemEffectMainThread.CaptureCurrentThread();
+    }
 
     /// <inheritdoc/>
     protected override void OnInitialize()

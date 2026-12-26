@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Blasphemous.Framework.Stats.ItemExtensions
 {
@@ -14,9 +15,9 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         private readonly Func<object> _createEffect;
         private readonly List<object> _deliveredInstances = new List<object>();
         private readonly List<object> _claimedAdditionalInstances = new List<object>();
+        private readonly HashSet<object> _failedTargets = new HashSet<object>(ReferenceObjectComparer.Instance);
         private object _firstInstance;
         private bool _hasPendingFirstInstance;
-        private object _lastAttemptedTarget;
 
         internal VanillaItemEffectRegistration(
             string owner,
@@ -147,15 +148,20 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         {
             lock (_sync)
             {
-                return ReferenceEquals(_lastAttemptedTarget, target);
+                return _failedTargets.Contains(target);
             }
         }
 
-        internal void RecordAttempt(object target)
+        /// <summary>
+        /// A target whose mount attempt failed is not retried. A successful target is not recorded
+        /// here: once its host is pending or destroyed, Stats prunes that association and a later
+        /// host for the same live object receives a fresh factory instance under remount rules.
+        /// </summary>
+        internal void RecordFailedAttempt(object target)
         {
             lock (_sync)
             {
-                _lastAttemptedTarget = target;
+                _failedTargets.Add(target);
             }
         }
 
@@ -190,6 +196,21 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             if (instance != null)
             {
                 _deliveredInstances.Add(instance);
+            }
+        }
+
+        private sealed class ReferenceObjectComparer : IEqualityComparer<object>
+        {
+            internal static readonly ReferenceObjectComparer Instance = new ReferenceObjectComparer();
+
+            public new bool Equals(object x, object y)
+            {
+                return ReferenceEquals(x, y);
+            }
+
+            public int GetHashCode(object obj)
+            {
+                return RuntimeHelpers.GetHashCode(obj);
             }
         }
     }

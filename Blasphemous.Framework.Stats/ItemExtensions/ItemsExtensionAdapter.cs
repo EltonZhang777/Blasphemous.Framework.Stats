@@ -76,6 +76,44 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         }
 
         /// <inheritdoc/>
+        public VanillaItemEffectHostState InspectVanillaItemEffectHost(object host, out string diagnostic)
+        {
+            if (host == null)
+            {
+                diagnostic = "the runtime returned no host reference to inspect.";
+                return VanillaItemEffectHostState.Unknown;
+            }
+
+            ObjectEffect effectHost = host as ObjectEffect;
+            if (ReferenceEquals(effectHost, null))
+            {
+                diagnostic = "the host reference is not an Items ObjectEffect provisioned through this runtime.";
+                return VanillaItemEffectHostState.Unknown;
+            }
+
+            if (effectHost == null)
+            {
+                diagnostic = null;
+                return VanillaItemEffectHostState.Destroyed;
+            }
+
+            if (TrackedEffectHostRegistry<ObjectEffect>.IsPendingDestruction(effectHost))
+            {
+                diagnostic = null;
+                return VanillaItemEffectHostState.PendingDestruction;
+            }
+
+            if (TrackedEffectHostRegistry<ObjectEffect>.IsTracked(effectHost))
+            {
+                diagnostic = null;
+                return VanillaItemEffectHostState.Active;
+            }
+
+            diagnostic = "the host is no longer tracked as an Items effect provisioned through this runtime.";
+            return VanillaItemEffectHostState.Unknown;
+        }
+
+        /// <inheritdoc/>
         public bool TryReadVanillaItemAcquireMetadata(
             object effect,
             out bool activateOnce,

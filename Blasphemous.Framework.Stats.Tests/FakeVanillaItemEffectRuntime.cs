@@ -26,6 +26,7 @@ namespace Blasphemous.Framework.Stats.Tests
         internal string? ResolveDiagnostic { get; set; }
         internal string? MountDiagnostic;
         internal bool MountThrows;
+        internal FakeVanillaItemEffectHost? ReturnExistingHostOnNextMount { get; set; }
         internal int GameFlagWrites { get; private set; }
 
         public Type EffectBaseType => typeof(ModItemEffect);
@@ -37,6 +38,43 @@ namespace Blasphemous.Framework.Stats.Tests
             typeof(ModItemEffectOnPrayerUse),
             typeof(ModItemEffectOnAcquire),
         ];
+
+        public VanillaItemEffectHostState InspectVanillaItemEffectHost(object host, out string diagnostic)
+        {
+            if (host == null)
+            {
+                diagnostic = "the fake runtime returned no host reference to inspect.";
+                return VanillaItemEffectHostState.Unknown;
+            }
+
+            var fakeHost = host as FakeVanillaItemEffectHost;
+            if (fakeHost == null || !Hosts.Exists(candidate => ReferenceEquals(candidate, fakeHost)))
+            {
+                diagnostic = "the host reference was not provisioned by this fake runtime.";
+                return VanillaItemEffectHostState.Unknown;
+            }
+
+            if (fakeHost.Destroyed)
+            {
+                diagnostic = null!;
+                return VanillaItemEffectHostState.Destroyed;
+            }
+
+            if (TrackedEffectHostRegistry<FakeVanillaItemEffectHost>.IsPendingDestruction(fakeHost))
+            {
+                diagnostic = null!;
+                return VanillaItemEffectHostState.PendingDestruction;
+            }
+
+            if (TrackedEffectHostRegistry<FakeVanillaItemEffectHost>.IsTracked(fakeHost))
+            {
+                diagnostic = null!;
+                return VanillaItemEffectHostState.Active;
+            }
+
+            diagnostic = "the host is no longer tracked by the fake runtime.";
+            return VanillaItemEffectHostState.Unknown;
+        }
 
         public bool TryReadVanillaItemAcquireMetadata(
             object effect,
@@ -180,6 +218,65 @@ namespace Blasphemous.Framework.Stats.Tests
             return item;
         }
 
+        /// <summary>
+        /// Plain-data scene transition that keeps the persistent inventory objects and their
+        /// Items hosts. It deliberately produces no host lifecycle message or factory callback.
+        /// </summary>
+        internal void TransitionSceneKeepingInventory()
+        {
+            Events.Add("unity:SceneLoaded:preserved-inventory");
+        }
+
+        /// <summary>
+        /// Plain-data save replay that keeps the same live objects and Items hosts. Stats has no
+        /// part in replay: this emits no host lifecycle, and only later natural Items messages
+        /// may reach the authors through their existing hosts.
+        /// </summary>
+        internal void ReplaySaveKeepingInventory()
+        {
+            Events.Add("save:ReplayKeepingInventory");
+        }
+
+        /// <summary>
+        /// Plain-data reset/new-game/save-reload recreation. Unity destroys the old object's
+        /// effect hosts exactly once, then the game creates a distinct inventory object.
+        /// </summary>
+        internal FakeVanillaItem RecreateItem(string id, VanillaItemFamily family)
+        {
+            string key = Key(family, id);
+            if (_liveItems.TryGetValue(key, out FakeVanillaItem oldItem))
+            {
+                foreach (FakeVanillaItemEffectHost host in Hosts)
+                {
+                    if (!host.Destroyed && ReferenceEquals(host.Target, oldItem))
+                    {
+                        host.DestroyByUnity();
+                    }
+                }
+
+                _liveItems.Remove(key);
+                Events.Add("live-released:" + id);
+            }
+
+            return InstallItem(id, family);
+        }
+
+        /// <summary>
+        /// Models the external owner's notice that Unity destruction is pending. The author is
+        /// not disposed yet; a later DestroyByUnity disposes it exactly once.
+        /// </summary>
+        internal void NotifyHostPendingDestruction(FakeVanillaItemEffectHost host)
+        {
+            if (host.Destroyed)
+            {
+                return;
+            }
+
+            Events.Add("unity:BeginDestroy:" + host.Registration.ItemId);
+            TrackedEffectHostRegistry<FakeVanillaItemEffectHost>.NotifyPendingDestruction(host);
+            TrackedEffectHostRegistry<FakeItemComponent>.NotifyPendingDestruction(host);
+        }
+
         internal FakeVanillaItemEffectHost InstallUntrackedExistingItemsHost(FakeVanillaItem target)
         {
             var existing = new FakeVanillaItemEffectHost(
@@ -243,10 +340,21 @@ namespace Blasphemous.Framework.Stats.Tests
                 return null!;
             }
 
+            if (ReturnExistingHostOnNextMount != null)
+            {
+                // Fault injection for a misbehaving boundary: report an existing host instead of
+                // provisioning a fresh component. No author callback or tracking change occurs.
+                FakeVanillaItemEffectHost existingHost = ReturnExistingHostOnNextMount;
+                ReturnExistingHostOnNextMount = null;
+                Events.Add("runtime:MountReturnedExistingHost:" + existingHost.Registration.ItemId);
+                diagnostic = null!;
+                return existingHost;
+            }
+
             var target = (FakeVanillaItem)vanillaItem;
             foreach (FakeVanillaItemEffectHost existing in Hosts)
             {
-                if (!ReferenceEquals(existing.Target, target))
+                if (existing.Destroyed || !ReferenceEquals(existing.Target, target))
                 {
                     continue;
                 }

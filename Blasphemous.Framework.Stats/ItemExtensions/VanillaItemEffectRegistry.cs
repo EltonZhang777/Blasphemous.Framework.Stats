@@ -2,6 +2,7 @@ using Blasphemous.ModdingAPI;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 namespace Blasphemous.Framework.Stats.ItemExtensions
@@ -23,6 +24,13 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         private readonly Dictionary<RegistrationKey, VanillaItemEffectRegistration> _registrations = new();
         private readonly HashSet<RegistrationKey> _pendingKeys = new();
         private readonly Dictionary<string, VanillaItemEffectRegistration> _onceOnlyAcquireClaimants = new(StringComparer.Ordinal);
+        private readonly Dictionary<object, VanillaItemEffectRegistration> _instanceOwners =
+            new(ReferenceObjectComparer.Instance);
+        private readonly Dictionary<object, VanillaItemEffectRegistration> _hostOwners =
+            new(ReferenceObjectComparer.Instance);
+        private readonly HashSet<object> _retiredHosts = new(ReferenceObjectComparer.Instance);
+        private readonly Dictionary<VanillaItemEffectRegistration, List<HostBinding>> _hostProvenance =
+            new();
         private readonly Func<RuntimeBinding> _bindRuntime;
         private readonly Action<string> _reportDiagnostic;
         private readonly Func<int> _readMainThreadId;
@@ -278,6 +286,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                     owner, itemId, family, declaredType, trigger, baseline, metadataBaseline, createEffect, effect);
                 bool closedBeforeCommit = false;
                 VanillaItemEffectRegistration conflictingClaimant = null;
+                VanillaItemEffectRegistration existingInstanceOwner = null;
                 lock (_sync)
                 {
                     // BeginInventoryCreation may have closed the window while the factory ran.
@@ -287,6 +296,11 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                     if (_closed)
                     {
                         closedBeforeCommit = true;
+                    }
+                    else if (_instanceOwners.TryGetValue(effect, out existingInstanceOwner))
+                    {
+                        // Author instances are process-owned by one accepted registration. The
+                        // rejected registration remains uncommitted and does not gain ownership.
                     }
                     else if (baseline.IsOnceOnlyAcquire
                         && _onceOnlyAcquireClaimants.TryGetValue(itemId, out conflictingClaimant))
@@ -303,6 +317,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                             _onceOnlyAcquireClaimants.Add(itemId, registration);
                         }
 
+                        _instanceOwners.Add(effect, registration);
                         committed = true;
                     }
                 }
@@ -320,6 +335,14 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                         + ", declaredType=" + Quoted(TypeText(conflictingClaimant.DeclaredType))
                         + " (trigger=" + Quoted(TriggerName(conflictingClaimant.Trigger))
                         + ", ActivateOnce=true); this later registration was rejected and its factory instance was discarded. Other triggers and ActivateOnce=false remain additive.");
+                }
+                else if (existingInstanceOwner != null)
+                {
+                    ReportRejection(owner, itemId, declaredType, triggerName,
+                        "factory result is the same author instance already owned by accepted registration owner="
+                        + Quoted(existingInstanceOwner.Owner) + ", itemId=" + Quoted(existingInstanceOwner.ItemId)
+                        + ", declaredType=" + Quoted(TypeText(existingInstanceOwner.DeclaredType))
+                        + "; one instance is never shared between registrations. This later registration was rejected and its factory result was discarded.");
                 }
             }
             catch (Exception ex)
@@ -494,15 +517,28 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 return;
             }
 
-            // Once a target is attempted the retained instance is consumed even if validation,
-            // factory, SetEffect or author initialization fails. The same target is never retried.
-            registration.RecordAttempt(target);
+            bool hasActiveHostForTarget;
+            if (!ReconcileMountedHosts(registration, runtime, target, out hasActiveHostForTarget))
+            {
+                return;
+            }
+
+            if (hasActiveHostForTarget)
+            {
+                // A persistent inventory object kept its host through a scene transition or save
+                // replay. Stats neither initializes, reapplies nor calls the factory again.
+                return;
+            }
+
+            // The retained first instance is consumed even if validation, factory, SetEffect or
+            // author initialization fails. Any target with a failed mount stays blocked for that
+            // registration; a later rebuilt target is a distinct object and calls the factory.
             object effect = registration.TakeFirstInstance();
-            string triggerName = TriggerName(registration.Trigger);
             if (effect == null)
             {
                 if (!IsOnMainThread())
                 {
+                    registration.RecordFailedAttempt(target);
                     ReportRegistrationFailure(registration,
                         "the author factory for a new inventory instance was not called because mounting is not on the captured Unity main thread.");
                     return;
@@ -514,6 +550,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 }
                 catch (Exception ex)
                 {
+                    registration.RecordFailedAttempt(target);
                     ReportRegistrationFailure(registration,
                         "author factory threw for a new inventory instance (" + DescribeException(ex) + ").");
                     return;
@@ -523,12 +560,28 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 // metadata. Delivered objects, including the retained first instance and already
                 // disposed hosts, are rejected here; so are objects whose earlier validation,
                 // baseline comparison or getter failed. A later mount must never revisit them.
-                if (!registration.TryClaimAdditionalInstance(effect, out bool alreadyDelivered))
+                VanillaItemEffectRegistration sharedInstanceOwner;
+                bool alreadyDelivered;
+                if (!TryClaimAdditionalAuthorInstance(
+                    registration, effect, out alreadyDelivered, out sharedInstanceOwner))
                 {
-                    ReportRegistrationFailure(registration,
-                        alreadyDelivered
-                            ? "factory returned an effect instance that was already delivered for this registration; each later inventory instance requires a fresh instance, and disposed instances are never reused."
-                            : "factory returned an effect instance that was already claimed for another mount attempt of this registration; an invalid, mismatched, throwing or in-progress instance is never reused, and each later inventory instance requires a fresh instance.");
+                    registration.RecordFailedAttempt(target);
+                    if (sharedInstanceOwner != null)
+                    {
+                        ReportRegistrationFailure(registration,
+                            "factory returned an author instance already owned by accepted registration owner="
+                            + Quoted(sharedInstanceOwner.Owner) + ", itemId=" + Quoted(sharedInstanceOwner.ItemId)
+                            + ", declaredType=" + Quoted(TypeText(sharedInstanceOwner.DeclaredType))
+                            + "; one instance is never shared between registrations or live items. Only this mount was rejected with a fresh factory result required for a later rebuild.");
+                    }
+                    else
+                    {
+                        ReportRegistrationFailure(registration,
+                            alreadyDelivered
+                                ? "factory returned an effect instance that was already delivered for this registration; each later inventory instance requires a fresh instance, and disposed instances are never reused."
+                                : "factory returned an effect instance that was already claimed for another mount attempt of this registration; an invalid, mismatched, throwing or in-progress instance is never reused, and each later inventory instance requires a fresh instance.");
+                    }
+
                     return;
                 }
 
@@ -544,6 +597,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                     out remountBaseline,
                     out invalidInstanceReason))
                 {
+                    registration.RecordFailedAttempt(target);
                     ReportRegistrationFailure(registration,
                         "factory result for a new inventory instance was discarded: " + invalidInstanceReason);
                     return;
@@ -551,6 +605,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
                 if (!freshMetadata.Matches(registration.Baseline))
                 {
+                    registration.RecordFailedAttempt(target);
                     ReportRegistrationFailure(registration,
                         "factory result for a new inventory instance did not reproduce the accepted metadata baseline (accepted "
                         + registration.Baseline.Describe() + "; received " + freshMetadata.Describe()
@@ -560,6 +615,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
                 if (!registration.MetadataBaseline.Matches(remountBaseline))
                 {
+                    registration.RecordFailedAttempt(target);
                     ReportRegistrationFailure(registration,
                         "factory result for a new inventory instance did not reproduce the accepted metadata baseline ("
                         + DescribeBaselineMismatch(registration.MetadataBaseline, remountBaseline)
@@ -569,6 +625,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
                 if (!registration.TryRecordDeliveredInstance(effect))
                 {
+                    registration.RecordFailedAttempt(target);
                     ReportRegistrationFailure(registration,
                         "factory returned an effect instance that was already delivered for this registration; each later inventory instance requires a fresh instance, and disposed instances are never reused.");
                     return;
@@ -583,6 +640,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             }
             catch (Exception ex)
             {
+                registration.RecordFailedAttempt(target);
                 ReportRegistrationFailure(registration,
                     "host mount threw " + DescribeException(ex) + ".");
                 return;
@@ -590,9 +648,180 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
             if (host == null)
             {
+                registration.RecordFailedAttempt(target);
                 ReportRegistrationFailure(registration,
                     mountDiagnostic ?? "the runtime returned no mounted host and no diagnostic.");
                 return;
+            }
+
+            string provenanceFailure;
+            if (!TryRecordMountedHost(registration, target, host, out provenanceFailure))
+            {
+                registration.RecordFailedAttempt(target);
+                ReportRegistrationFailure(registration,
+                    "runtime returned a host that cannot be owned by this registration: "
+                    + provenanceFailure + " Only this mount was rejected; accepted registrations and their existing hosts remain untouched.");
+            }
+        }
+
+        private bool TryClaimAdditionalAuthorInstance(
+            VanillaItemEffectRegistration registration,
+            object effect,
+            out bool alreadyDelivered,
+            out VanillaItemEffectRegistration sharedInstanceOwner)
+        {
+            alreadyDelivered = false;
+            sharedInstanceOwner = null;
+            lock (_sync)
+            {
+                if (effect != null
+                    && _instanceOwners.TryGetValue(effect, out VanillaItemEffectRegistration owner)
+                    && !ReferenceEquals(owner, registration))
+                {
+                    sharedInstanceOwner = owner;
+                    return false;
+                }
+
+                if (!registration.TryClaimAdditionalInstance(effect, out alreadyDelivered))
+                {
+                    return false;
+                }
+
+                if (effect != null)
+                {
+                    // Claimed additional instances remain owned even when later metadata or host
+                    // validation fails, just like the retained first instance after its handoff.
+                    _instanceOwners[effect] = registration;
+                }
+
+                return true;
+            }
+        }
+
+        private bool ReconcileMountedHosts(
+            VanillaItemEffectRegistration registration,
+            IVanillaItemEffectRuntimeHost runtime,
+            object target,
+            out bool hasActiveHostForTarget)
+        {
+            hasActiveHostForTarget = false;
+            List<HostBinding> snapshot;
+            lock (_sync)
+            {
+                if (!_hostProvenance.TryGetValue(registration, out List<HostBinding> bindings)
+                    || bindings.Count == 0)
+                {
+                    return true;
+                }
+
+                snapshot = new List<HostBinding>(bindings);
+            }
+
+            var prune = new List<HostBinding>();
+            foreach (HostBinding binding in snapshot)
+            {
+                VanillaItemEffectHostState state;
+                string inspectionDiagnostic;
+                try
+                {
+                    state = runtime.InspectVanillaItemEffectHost(binding.Host, out inspectionDiagnostic);
+                }
+                catch (Exception ex)
+                {
+                    ReportRegistrationFailure(registration,
+                        "inspecting mounted host provenance threw " + DescribeException(ex)
+                        + "; no replacement host was mounted and the accepted registration remains available for a later rebuild.");
+                    return false;
+                }
+
+                if (state == VanillaItemEffectHostState.Active)
+                {
+                    if (ReferenceEquals(binding.Target, target))
+                    {
+                        hasActiveHostForTarget = true;
+                    }
+
+                    continue;
+                }
+
+                if (state == VanillaItemEffectHostState.PendingDestruction
+                    || state == VanillaItemEffectHostState.Destroyed)
+                {
+                    prune.Add(binding);
+                    continue;
+                }
+
+                ReportRegistrationFailure(registration,
+                    "mounted host provenance could not be established ("
+                    + (inspectionDiagnostic ?? "the runtime returned an unknown host state")
+                    + "); no replacement host was mounted and the accepted registration remains available for a later rebuild.");
+                return false;
+            }
+
+            if (prune.Count == 0)
+            {
+                return true;
+            }
+
+            lock (_sync)
+            {
+                List<HostBinding> bindings = _hostProvenance[registration];
+                foreach (HostBinding binding in prune)
+                {
+                    if (bindings.Remove(binding))
+                    {
+                        if (_hostOwners.TryGetValue(binding.Host, out VanillaItemEffectRegistration owner)
+                            && ReferenceEquals(owner, registration))
+                        {
+                            _hostOwners.Remove(binding.Host);
+                        }
+
+                        _retiredHosts.Add(binding.Host);
+                    }
+                }
+
+                if (bindings.Count == 0)
+                {
+                    _hostProvenance.Remove(registration);
+                }
+            }
+
+            return true;
+        }
+
+        private bool TryRecordMountedHost(
+            VanillaItemEffectRegistration registration,
+            object target,
+            object host,
+            out string reason)
+        {
+            lock (_sync)
+            {
+                if (_retiredHosts.Contains(host))
+                {
+                    reason = "the host was already pending destruction or destroyed and is never resurrected.";
+                    return false;
+                }
+
+                if (_hostOwners.TryGetValue(host, out VanillaItemEffectRegistration owner))
+                {
+                    reason = ReferenceEquals(owner, registration)
+                        ? "the runtime returned the same host object again for this registration; one host is never mounted twice or shared between live items."
+                        : "the host already belongs to accepted registration owner=" + Quoted(owner.Owner)
+                            + ", itemId=" + Quoted(owner.ItemId) + "; a host is never shared between registrations or live items.";
+                    return false;
+                }
+
+                _hostOwners.Add(host, registration);
+                if (!_hostProvenance.TryGetValue(registration, out List<HostBinding> bindings))
+                {
+                    bindings = new List<HostBinding>();
+                    _hostProvenance.Add(registration, bindings);
+                }
+
+                bindings.Add(new HostBinding(target, host));
+                reason = null;
+                return true;
             }
         }
 
@@ -794,7 +1023,8 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
             if (trigger == VanillaItemEffectTrigger.OnAcquire)
             {
-                acceptedBaseline = expectedBaseline ?? VanillaItemEffectMetadataBaseline.ForAcquire();
+                acceptedBaseline = expectedBaseline
+                    ?? VanillaItemEffectMetadataBaseline.ForAcquire(activateOnce.GetValueOrDefault());
                 reason = null;
                 return true;
             }
@@ -1140,6 +1370,14 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                     + " but was " + actual.UsePrayerDurationModifier.ToString(CultureInfo.InvariantCulture));
             }
 
+            bool comparesActivateOnce = (expected.ValidityMask & VanillaItemEffectMetadataValidity.ActivateOnce) != 0;
+            if (comparesActivateOnce && expected.ActivateOnce != actual.ActivateOnce)
+            {
+                differences.Add("ActivateOnce expected "
+                    + expected.ActivateOnce.ToString(CultureInfo.InvariantCulture)
+                    + " but was " + actual.ActivateOnce.ToString(CultureInfo.InvariantCulture));
+            }
+
             if (differences.Count == 0)
             {
                 differences.Add("the candidate metadata did not equal the accepted baseline");
@@ -1244,6 +1482,34 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             internal static RuntimeBinding Unavailable(string reason)
             {
                 return new RuntimeBinding(null, reason);
+            }
+        }
+
+        private sealed class HostBinding
+        {
+            internal HostBinding(object target, object host)
+            {
+                Target = target;
+                Host = host;
+            }
+
+            internal object Target { get; private set; }
+
+            internal object Host { get; private set; }
+        }
+
+        private sealed class ReferenceObjectComparer : IEqualityComparer<object>
+        {
+            internal static readonly ReferenceObjectComparer Instance = new ReferenceObjectComparer();
+
+            public new bool Equals(object x, object y)
+            {
+                return ReferenceEquals(x, y);
+            }
+
+            public int GetHashCode(object obj)
+            {
+                return RuntimeHelpers.GetHashCode(obj);
             }
         }
 

@@ -82,7 +82,9 @@ namespace Blasphemous.Framework.Stats.Tests
             VanillaItemEffectMetadataBaseline baseline = host.Registration.MetadataBaseline;
             Assert.Equal(VanillaItemEffectTrigger.OnAbility, baseline.Trigger);
             Assert.Equal(
-                VanillaItemEffectMetadataValidity.AbilityName | VanillaItemEffectMetadataValidity.EffectTime,
+                VanillaItemEffectMetadataValidity.TriggerBase
+                    | VanillaItemEffectMetadataValidity.AbilityName
+                    | VanillaItemEffectMetadataValidity.EffectTime,
                 baseline.ValidityMask);
             Assert.Equal("TestAbility", baseline.AbilityName);
             Assert.Equal(0f, baseline.EffectTime);
@@ -760,7 +762,9 @@ namespace Blasphemous.Framework.Stats.Tests
             VanillaItemEffectMetadataBaseline baseline = firstHost.Registration.MetadataBaseline;
             Assert.Equal(VanillaItemEffectTrigger.OnAbility, baseline.Trigger);
             Assert.Equal(
-                VanillaItemEffectMetadataValidity.AbilityName | VanillaItemEffectMetadataValidity.EffectTime,
+                VanillaItemEffectMetadataValidity.TriggerBase
+                    | VanillaItemEffectMetadataValidity.AbilityName
+                    | VanillaItemEffectMetadataValidity.EffectTime,
                 baseline.ValidityMask);
             Assert.Equal(AbilityName, baseline.AbilityName);
             Assert.Equal(EffectTime, baseline.EffectTime);
@@ -861,7 +865,9 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Equal(AbilityName, baseline.AbilityName);
             Assert.Equal(EffectTime, baseline.EffectTime);
             Assert.Equal(
-                VanillaItemEffectMetadataValidity.AbilityName | VanillaItemEffectMetadataValidity.EffectTime,
+                VanillaItemEffectMetadataValidity.TriggerBase
+                    | VanillaItemEffectMetadataValidity.AbilityName
+                    | VanillaItemEffectMetadataValidity.EffectTime,
                 baseline.ValidityMask);
 
             _runtime.InstallItem(ItemId, VanillaItemFamily.RosaryBead);
@@ -1136,7 +1142,11 @@ namespace Blasphemous.Framework.Stats.Tests
             VanillaItemEffectMetadataBaseline baseline = host.Registration.MetadataBaseline;
             Assert.Equal(RegisteredName, baseline.AbilityName);
             Assert.Equal(RegisteredTime, baseline.EffectTime);
-            Assert.Equal(VanillaItemEffectMetadataValidity.AbilityName | VanillaItemEffectMetadataValidity.EffectTime, baseline.ValidityMask);
+            Assert.Equal(
+                VanillaItemEffectMetadataValidity.TriggerBase
+                    | VanillaItemEffectMetadataValidity.AbilityName
+                    | VanillaItemEffectMetadataValidity.EffectTime,
+                baseline.ValidityMask);
 
             host.EquipByItemsHost();
             Assert.True(host.Applied);

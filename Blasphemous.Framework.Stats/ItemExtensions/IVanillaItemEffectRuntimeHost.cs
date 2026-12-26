@@ -18,6 +18,15 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         OnAcquire,
     }
 
+    /// <summary>Runtime-owned lifecycle state of a host previously returned through the boundary.</summary>
+    internal enum VanillaItemEffectHostState
+    {
+        Unknown,
+        Active,
+        PendingDestruction,
+        Destroyed,
+    }
+
     /// <summary>
     /// The single Stats-owned seam between author registration and the optional Items/Unity runtime.
     /// Production implements it by resolving live game inventory objects and handing an internal
@@ -38,6 +47,14 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             VanillaItemEffectRegistration registration,
             object effect,
             out string diagnostic);
+
+        /// <summary>
+        /// Reports lifecycle provenance owned by the runtime without invoking author callbacks.
+        /// Stats uses this only to prune its own mount associations and never destroys or disposes
+        /// a host through this query.
+        /// </summary>
+        VanillaItemEffectHostState InspectVanillaItemEffectHost(object host, out string diagnostic);
+
         /// <summary>
         /// Reads only the protected ModItemEffectOnAcquire.ActivateOnce metadata getter from an
         /// already-created author instance. Production uses the approved read-only reflective

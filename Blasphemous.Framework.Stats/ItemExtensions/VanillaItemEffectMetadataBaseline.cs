@@ -14,16 +14,19 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         AbilityName = 2,
         EffectTime = 4,
         UsePrayerDurationModifier = 8,
+        ActivateOnce = 16,
     }
 
     /// <summary>
     /// Immutable accepted metadata baseline retained by one registration, captured from Stats'
     /// single validation read of each applicable getter. Later inventory instances must reproduce
-    /// the trigger and those values in Stats' validation read. OnEquip and OnAcquire have no
-    /// authored metadata beyond their verified trigger base. Ability and prayer-use baselines record
-    /// the metadata their reviewed trigger contracts expose. This baseline is not Items' separate
+    /// the trigger and those values in Stats' validation read. Each trigger records exactly the
+    /// fields compared on remount: OnEquip validates only TriggerBase and has no additional
+    /// authored metadata; OnAbility validates TriggerBase, AbilityName and EffectTime; OnPrayerUse
+    /// validates TriggerBase, EffectTime and UsePrayerDurationModifier; OnAcquire validates
+    /// TriggerBase plus the once-only ActivateOnce flag. This baseline is not Items' separate
     /// configuration read: when mounting an accepted host, the pinned Items base rereads the
-    /// applicable getters for its mapping.
+    /// applicable getters for its own mapping.
     /// </summary>
     internal sealed class VanillaItemEffectMetadataBaseline
     {
@@ -32,13 +35,15 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             VanillaItemEffectMetadataValidity validityMask,
             string abilityName,
             float effectTime,
-            bool usePrayerDurationModifier)
+            bool usePrayerDurationModifier,
+            bool activateOnce)
         {
             Trigger = trigger;
             ValidityMask = validityMask;
             AbilityName = abilityName;
             EffectTime = effectTime;
             UsePrayerDurationModifier = usePrayerDurationModifier;
+            ActivateOnce = activateOnce;
         }
 
         internal VanillaItemEffectTrigger Trigger { get; private set; }
@@ -51,17 +56,30 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
         internal bool UsePrayerDurationModifier { get; private set; }
 
+        internal bool ActivateOnce { get; private set; }
+
         internal bool IsValid
         {
             get
             {
-                bool hasTriggerBase = (ValidityMask & VanillaItemEffectMetadataValidity.TriggerBase) != 0;
-                bool hasAbilityMetadata = Trigger == VanillaItemEffectTrigger.OnAbility
-                    && (ValidityMask & (VanillaItemEffectMetadataValidity.AbilityName
-                        | VanillaItemEffectMetadataValidity.EffectTime))
-                        == (VanillaItemEffectMetadataValidity.AbilityName
-                        | VanillaItemEffectMetadataValidity.EffectTime);
-                return hasTriggerBase || hasAbilityMetadata;
+                switch (Trigger)
+                {
+                    case VanillaItemEffectTrigger.OnEquip:
+                        return ValidityMask == VanillaItemEffectMetadataValidity.TriggerBase;
+                    case VanillaItemEffectTrigger.OnAbility:
+                        return ValidityMask == (VanillaItemEffectMetadataValidity.TriggerBase
+                            | VanillaItemEffectMetadataValidity.AbilityName
+                            | VanillaItemEffectMetadataValidity.EffectTime);
+                    case VanillaItemEffectTrigger.OnPrayerUse:
+                        return ValidityMask == (VanillaItemEffectMetadataValidity.TriggerBase
+                            | VanillaItemEffectMetadataValidity.EffectTime
+                            | VanillaItemEffectMetadataValidity.UsePrayerDurationModifier);
+                    case VanillaItemEffectTrigger.OnAcquire:
+                        return ValidityMask == (VanillaItemEffectMetadataValidity.TriggerBase
+                            | VanillaItemEffectMetadataValidity.ActivateOnce);
+                    default:
+                        return false;
+                }
             }
         }
 
@@ -69,10 +87,10 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         {
             get
             {
-                return (ValidityMask & (VanillaItemEffectMetadataValidity.EffectTime
-                    | VanillaItemEffectMetadataValidity.UsePrayerDurationModifier))
-                    == (VanillaItemEffectMetadataValidity.EffectTime
-                    | VanillaItemEffectMetadataValidity.UsePrayerDurationModifier);
+                return Trigger == VanillaItemEffectTrigger.OnPrayerUse
+                    && ValidityMask == (VanillaItemEffectMetadataValidity.TriggerBase
+                        | VanillaItemEffectMetadataValidity.EffectTime
+                        | VanillaItemEffectMetadataValidity.UsePrayerDurationModifier);
             }
         }
 
@@ -83,17 +101,20 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 VanillaItemEffectMetadataValidity.TriggerBase,
                 null,
                 0f,
+                false,
                 false);
         }
 
-        internal static VanillaItemEffectMetadataBaseline ForAcquire()
+        internal static VanillaItemEffectMetadataBaseline ForAcquire(bool activateOnce)
         {
             return new VanillaItemEffectMetadataBaseline(
                 VanillaItemEffectTrigger.OnAcquire,
-                VanillaItemEffectMetadataValidity.TriggerBase,
+                VanillaItemEffectMetadataValidity.TriggerBase
+                    | VanillaItemEffectMetadataValidity.ActivateOnce,
                 null,
                 0f,
-                false);
+                false,
+                activateOnce);
         }
 
         internal static VanillaItemEffectMetadataBaseline ForPrayerUse(float effectTime, bool usePrayerDurationModifier)
@@ -105,7 +126,8 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                     | VanillaItemEffectMetadataValidity.UsePrayerDurationModifier,
                 null,
                 effectTime,
-                usePrayerDurationModifier);
+                usePrayerDurationModifier,
+                false);
         }
 
         /// <summary>
@@ -116,10 +138,12 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         {
             return new VanillaItemEffectMetadataBaseline(
                 VanillaItemEffectTrigger.OnAbility,
-                VanillaItemEffectMetadataValidity.AbilityName
+                VanillaItemEffectMetadataValidity.TriggerBase
+                    | VanillaItemEffectMetadataValidity.AbilityName
                     | VanillaItemEffectMetadataValidity.EffectTime,
                 abilityName,
                 effectTime,
+                false,
                 false);
         }
 
@@ -150,6 +174,12 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
             bool hasDurationModifier = (ValidityMask & VanillaItemEffectMetadataValidity.UsePrayerDurationModifier) != 0;
             if (hasDurationModifier && UsePrayerDurationModifier != candidate.UsePrayerDurationModifier)
+            {
+                return false;
+            }
+
+            bool hasActivateOnce = (ValidityMask & VanillaItemEffectMetadataValidity.ActivateOnce) != 0;
+            if (hasActivateOnce && ActivateOnce != candidate.ActivateOnce)
             {
                 return false;
             }

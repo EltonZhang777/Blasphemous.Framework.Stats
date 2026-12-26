@@ -61,5 +61,17 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             out float effectTime,
             out bool usePrayerDurationModifier,
             out string diagnostic);
+
+        /// <summary>
+        /// Reads the author's protected <c>AbilityName</c> and <c>EffectTime</c> metadata getters
+        /// once, read-only and without side effects, for an instance already classified as
+        /// <c>ModItemEffectOnAbility</c>. Returns false with a diagnostic when a getter is
+        /// unavailable or throws; raw values are returned for the registry to validate.
+        /// </summary>
+        bool TryReadAbilityMetadata(
+            object effect,
+            out string abilityName,
+            out float effectTime,
+            out string diagnostic);
     }
 }

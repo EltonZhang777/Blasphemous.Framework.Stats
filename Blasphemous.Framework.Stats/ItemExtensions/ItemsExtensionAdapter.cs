@@ -11,9 +11,9 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
     /// <summary>
     /// The only production surface with compile-time knowledge of the public Items authoring types.
     /// The boundary activates this adapter only after its reflection-only contract checks succeed.
-    /// Registration and author factories belong to the Stats registry; this adapter resolves
-    /// exact live vanilla components, provisions their Items host, and reads the one approved
-    /// protected acquisition metadata getter without mutating author state.
+    /// Registration and author factories belong to the Stats registry; this adapter only resolves
+    /// exact live vanilla components, provisions their Items host, and reads the protected
+    /// author metadata getters read-only for registry validation.
     /// </summary>
     internal sealed class ItemsExtensionAdapter : IVanillaItemEffectRuntimeHost
     {
@@ -24,6 +24,11 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             typeof(ModItemEffectOnPrayerUse),
             typeof(ModItemEffectOnAcquire),
         ];
+
+        private static readonly MethodInfo AbilityNameGetter = FindProtectedGetter(
+            typeof(ModItemEffectOnAbility), "AbilityName");
+        private static readonly MethodInfo AbilityEffectTimeGetter = FindProtectedGetter(
+            typeof(ModItemEffectOnAbility), "EffectTime");
 
         private readonly Type _hostType;
         private readonly MethodInfo _setEffect;
@@ -179,6 +184,80 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         }
 
         /// <inheritdoc/>
+        public bool TryReadAbilityMetadata(
+            object effect,
+            out string abilityName,
+            out float effectTime,
+            out string diagnostic)
+        {
+            return TryReadAbilityMetadataCore(effect, out abilityName, out effectTime, out diagnostic);
+        }
+
+        /// <summary>
+        /// Reads only the two protected getters validated by the Items contract inspector. The
+        /// fake runtime reuses this pure getter bridge so its author fixtures exercise the same
+        /// virtual override dispatch; no other author member is reflected or invoked here.
+        /// </summary>
+        internal static bool TryReadAbilityMetadataCore(
+            object effect,
+            out string abilityName,
+            out float effectTime,
+            out string diagnostic)
+        {
+            abilityName = null;
+            effectTime = 0f;
+            ModItemEffectOnAbility authorEffect = effect as ModItemEffectOnAbility;
+            if (authorEffect == null)
+            {
+                diagnostic = "The instance is not assignable to the verified protected ModItemEffectOnAbility authoring base.";
+                return false;
+            }
+
+            if (AbilityNameGetter == null || AbilityEffectTimeGetter == null)
+            {
+                diagnostic = "The verified protected AbilityName or EffectTime getter could not be located on ModItemEffectOnAbility.";
+                return false;
+            }
+
+            try
+            {
+                object rawName = AbilityNameGetter.Invoke(authorEffect, null);
+                if (rawName != null && !(rawName is string))
+                {
+                    diagnostic = "The protected metadata getter 'AbilityName' did not return a System.String value.";
+                    return false;
+                }
+
+                abilityName = (string)rawName;
+            }
+            catch (Exception ex)
+            {
+                diagnostic = "The protected metadata getter 'AbilityName' threw " + DescribeGetterFailure(ex) + ".";
+                return false;
+            }
+
+            try
+            {
+                object rawTime = AbilityEffectTimeGetter.Invoke(authorEffect, null);
+                if (!(rawTime is float))
+                {
+                    diagnostic = "The protected metadata getter 'EffectTime' did not return a System.Single value.";
+                    return false;
+                }
+
+                effectTime = (float)rawTime;
+            }
+            catch (Exception ex)
+            {
+                diagnostic = "The protected metadata getter 'EffectTime' threw " + DescribeGetterFailure(ex) + ".";
+                return false;
+            }
+
+            diagnostic = null;
+            return true;
+        }
+
+        /// <inheritdoc/>
         public object ResolveVanillaItem(string itemId, VanillaItemFamily family, out string diagnostic)
         {
             try
@@ -254,10 +333,11 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
                 if (registration == null
                     || (registration.Trigger != VanillaItemEffectTrigger.OnEquip
+                        && registration.Trigger != VanillaItemEffectTrigger.OnAbility
                         && registration.Trigger != VanillaItemEffectTrigger.OnPrayerUse
                         && registration.Trigger != VanillaItemEffectTrigger.OnAcquire))
                 {
-                    diagnostic = "Only an accepted OnEquip, OnPrayerUse or OnAcquire registration can be handed to an Items host.";
+                    diagnostic = "Only an accepted OnEquip, OnAbility, OnPrayerUse or OnAcquire registration can be handed to an Items host.";
                     return null;
                 }
 
@@ -444,6 +524,22 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 // A cleanup failure must not turn a failed optional mount into a startup failure.
                 // A still-live pending host remains quarantined by the provenance registry.
             }
+        }
+
+        private static MethodInfo FindProtectedGetter(Type triggerBase, string propertyName)
+        {
+            PropertyInfo property = triggerBase.GetProperty(
+                propertyName,
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            return property == null ? null : property.GetGetMethod(true);
+        }
+
+        private static string DescribeGetterFailure(Exception ex)
+        {
+            Exception failure = ex is TargetInvocationException && ex.InnerException != null
+                ? ex.InnerException
+                : ex;
+            return failure.GetType().Name + ": " + failure.Message;
         }
     }
 }

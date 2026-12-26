@@ -429,12 +429,6 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Equal(new[] { "Initialize" }, author.Lifecycle);
         }
 
-        [Fact]
-        public void OnAbilityIsRecognizedButNotEnabledAndNeverCallsTheFactory()
-        {
-            AssertUnsupportedTrigger<OtherAbilityEffect>("OnAbility");
-        }
-
         private void AssertDeclaredShapeRejected<TEffect>(string expectedReasonFragment)
         {
             int calls = 0;
@@ -452,30 +446,6 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Contains("itemId='RB01'", diagnostic);
             Assert.Contains("declaredType='" + typeof(TEffect).AssemblyQualifiedName + "'", diagnostic);
             Assert.Contains(expectedReasonFragment, diagnostic);
-            Assert.Empty(_runtime.Hosts);
-            Assert.Empty(_runtime.Events);
-            _diagnostics.Clear();
-        }
-
-        private void AssertUnsupportedTrigger<TEffect>(string triggerName)
-            where TEffect : ModItemEffect, new()
-        {
-            int calls = 0;
-            Provider("mod.author").Register<TEffect>(
-                "RB01",
-                () =>
-                {
-                    calls++;
-                    return new TEffect();
-                });
-
-            Assert.Equal(0, calls);
-            string diagnostic = Assert.Single(_diagnostics);
-            Assert.Contains("owner='mod.author'", diagnostic);
-            Assert.Contains("itemId='RB01'", diagnostic);
-            Assert.Contains("declaredType='" + typeof(TEffect).AssemblyQualifiedName + "'", diagnostic);
-            Assert.Contains("trigger='" + triggerName + "'", diagnostic);
-            Assert.Contains("not enabled; enabled triggers are OnEquip, OnPrayerUse and OnAcquire", diagnostic);
             Assert.Empty(_runtime.Hosts);
             Assert.Empty(_runtime.Events);
             _diagnostics.Clear();
@@ -1434,7 +1404,7 @@ namespace Blasphemous.Framework.Stats.Tests
         }
 
         [Fact]
-        public void DefensiveInstanceGuardRejectsNullForeignAndWrongTriggerObjects()
+        public void DefensiveInstanceGuardRejectsNullAndForeignObjectsAndAcceptsDerivedEquip()
         {
             Assert.False(VanillaItemEffectRegistry.TryValidateEffectInstance(
                 _runtime, typeof(RecordingEquipEffect), null, out string nullReason));
@@ -1443,11 +1413,6 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.False(VanillaItemEffectRegistry.TryValidateEffectInstance(
                 _runtime, typeof(RecordingEquipEffect), new object(), out string foreignReason));
             Assert.Contains("not assignable", foreignReason);
-
-            Assert.False(VanillaItemEffectRegistry.TryValidateEffectInstance(
-                _runtime, typeof(ModItemEffect), new OtherAbilityEffect(), out string triggerReason));
-            Assert.Contains("OnAbility", triggerReason);
-            Assert.Contains("not enabled; enabled triggers are OnEquip, OnPrayerUse and OnAcquire", triggerReason);
 
             Assert.True(VanillaItemEffectRegistry.TryValidateEffectInstance(
                 _runtime, typeof(RecordingEquipEffect), new DerivedRecordingEquipEffect(), out string acceptedReason),

@@ -13,6 +13,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         private readonly object _sync = new object();
         private readonly Func<object> _createEffect;
         private readonly List<object> _deliveredInstances = new List<object>();
+        private readonly List<object> _claimedAdditionalInstances = new List<object>();
         private object _firstInstance;
         private bool _hasPendingFirstInstance;
         private object _lastAttemptedTarget;
@@ -52,6 +53,10 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
         internal VanillaItemEffectMetadata Baseline { get; private set; }
 
+        /// <summary>
+        /// Immutable accepted metadata snapshot. A later fresh instance must reproduce it before
+        /// this registration hands that instance to another host.
+        /// </summary>
         internal VanillaItemEffectMetadataBaseline MetadataBaseline { get; private set; }
 
         internal bool HasPendingFirstInstance
@@ -88,6 +93,38 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         }
 
         /// <summary>
+        /// Atomically records a non-null instance returned by a later factory call before any of
+        /// its metadata is read. Every returned reference is therefore claimed exactly once:
+        /// delivered, invalid, mismatched, throwing or still-being-validated instances cannot be
+        /// returned by the factory again and get a second read on another mount attempt.
+        /// </summary>
+        internal bool TryClaimAdditionalInstance(object instance, out bool alreadyDelivered)
+        {
+            alreadyDelivered = false;
+            if (instance == null)
+            {
+                return true;
+            }
+
+            lock (_sync)
+            {
+                if (WasDeliveredInstanceLocked(instance))
+                {
+                    alreadyDelivered = true;
+                    return false;
+                }
+
+                if (WasClaimedAdditionalInstanceLocked(instance))
+                {
+                    return false;
+                }
+
+                _claimedAdditionalInstances.Add(instance);
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Records an instance at the point it is handed to the runtime and rejects any earlier
         /// delivered instance by reference identity. Destroyed/disposed effects are still the same
         /// recorded object and therefore can never be mounted again.
@@ -96,12 +133,9 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         {
             lock (_sync)
             {
-                for (int index = 0; index < _deliveredInstances.Count; index++)
+                if (WasDeliveredInstanceLocked(instance))
                 {
-                    if (ReferenceEquals(_deliveredInstances[index], instance))
-                    {
-                        return false;
-                    }
+                    return false;
                 }
 
                 RecordDeliveredInstanceLocked(instance);
@@ -123,6 +157,32 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             {
                 _lastAttemptedTarget = target;
             }
+        }
+
+        private bool WasDeliveredInstanceLocked(object instance)
+        {
+            for (int index = 0; index < _deliveredInstances.Count; index++)
+            {
+                if (ReferenceEquals(_deliveredInstances[index], instance))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool WasClaimedAdditionalInstanceLocked(object instance)
+        {
+            for (int index = 0; index < _claimedAdditionalInstances.Count; index++)
+            {
+                if (ReferenceEquals(_claimedAdditionalInstances[index], instance))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void RecordDeliveredInstanceLocked(object instance)

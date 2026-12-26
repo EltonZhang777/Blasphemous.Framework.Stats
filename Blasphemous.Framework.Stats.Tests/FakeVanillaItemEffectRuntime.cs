@@ -15,6 +15,7 @@ namespace Blasphemous.Framework.Stats.Tests
     internal sealed class FakeVanillaItemEffectRuntime : IVanillaItemEffectRuntimeHost
     {
         private readonly Dictionary<string, FakeVanillaItem> _liveItems = new();
+        private readonly Dictionary<string, FakeAbility> _availableAbilities = new(StringComparer.Ordinal);
         private readonly HashSet<string> _resolveFailures = new();
         private readonly Dictionary<string, bool> _gameFlags = new(StringComparer.Ordinal);
         private readonly Dictionary<string, bool> _gameFlagNewGamePlus = new(StringComparer.Ordinal);
@@ -140,6 +141,35 @@ namespace Blasphemous.Framework.Stats.Tests
 
             diagnostic = null!;
             return true;
+        }
+
+        public bool TryReadAbilityMetadata(
+            object effect,
+            out string abilityName,
+            out float effectTime,
+            out string diagnostic)
+        {
+            return ItemsExtensionAdapter.TryReadAbilityMetadataCore(
+                effect, out abilityName, out effectTime, out diagnostic);
+        }
+
+        internal FakeAbility InstallAbility(string abilityName)
+        {
+            var ability = new FakeAbility(abilityName);
+            _availableAbilities.Add(abilityName, ability);
+            return ability;
+        }
+
+        internal bool RemoveAbility(string abilityName)
+        {
+            return _availableAbilities.Remove(abilityName);
+        }
+
+        internal FakeAbility? ResolveAbility(string? abilityName)
+        {
+            return abilityName != null && _availableAbilities.TryGetValue(abilityName, out FakeAbility ability)
+                ? ability
+                : null;
         }
 
         internal FakeVanillaItem InstallItem(string id, VanillaItemFamily family)
@@ -275,6 +305,18 @@ namespace Blasphemous.Framework.Stats.Tests
         internal FakeItemTarget? TimingTarget { get; set; }
     }
 
+    /// <summary>Plain data for the Unity ability component that Items resolves by name.</summary>
+    internal sealed class FakeAbility
+    {
+        internal FakeAbility(string name)
+        {
+            Name = name;
+        }
+
+        internal string Name { get; }
+        internal bool IsUsingAbility { get; set; }
+    }
+
     /// <summary>
     /// Plain-data model of the lifecycle that Items' ModItemEffectSystem forwards from Unity
     /// messages. The fake runtime calls author probes directly as a stand-in for Items; for
@@ -285,6 +327,9 @@ namespace Blasphemous.Framework.Stats.Tests
     {
         private readonly FakeVanillaItemEffectRuntime _runtime;
         private readonly IAuthorHostProbe _author;
+        private FakeAbility? _resolvedAbility;
+        private bool _abilityBeingCasted;
+        private bool _abilityWasCasted;
 
         internal FakeVanillaItemEffectHost(
             FakeVanillaItemEffectRuntime runtime,
@@ -298,6 +343,21 @@ namespace Blasphemous.Framework.Stats.Tests
             Registration = registration;
             Effect = effect;
             _author = (IAuthorHostProbe)effect;
+            VanillaItemEffectMetadataBaseline? baseline = registration == null ? null : registration.MetadataBaseline;
+            IsAbilityHost = registration != null
+                && registration.Trigger == VanillaItemEffectTrigger.OnAbility
+                && baseline != null;
+            if (IsAbilityHost)
+            {
+                HostEffectType = "OnAbilityCast";
+                MappedTriggerOnlyOnce = true;
+                MappedUseWhenCastingPrayer = true;
+                MappedUsePrayerDurationAddition = false;
+            }
+            else
+            {
+                HostEffectType = "OnEquip";
+            }
         }
 
         internal FakeVanillaItem Target { get; }
@@ -317,6 +377,23 @@ namespace Blasphemous.Framework.Stats.Tests
 
         /// <summary>The OnUse configuration the pinned Items prayer-use base applies in SetSystemProperties.</summary>
         internal ObjectEffectValues? PrayerUseConfiguration => Values;
+
+        // Plain-data mapping of the Items host settings. For ability hosts, Items SetEffect ->
+        // SetSystemProperties reads the author's current protected getters while mounting, not
+        // the registration's accepted baseline. InitializeFromItemsHost models that read order.
+        internal bool IsAbilityHost { get; }
+        internal string HostEffectType { get; }
+        internal string? MappedAbilityName { get; private set; }
+        internal float MappedEffectTime { get; private set; }
+        internal bool MappedTriggerOnlyOnce { get; }
+        internal bool MappedUseWhenCastingPrayer { get; }
+        internal bool MappedUsePrayerDurationAddition { get; }
+        internal bool MappedLimitTime { get; private set; }
+
+        internal float RemainingEffectTime { get; private set; }
+        internal bool AbilityBeingCasted => _abilityBeingCasted;
+        internal bool AbilityWasCasted => _abilityWasCasted;
+        internal FakeAbility? ResolvedAbility => _resolvedAbility;
 
         internal void InitializeFromItemsHost()
         {
@@ -364,7 +441,22 @@ namespace Blasphemous.Framework.Stats.Tests
                 configuration.usePrayerDurationAddition = mappedModifier;
                 configuration.useWhenCastingPrayer = true;
             }
+            if (IsAbilityHost)
+            {
+                // Items' ModItemEffectOnAbility.SetSystemProperties reads AbilityName once and
+                // EffectTime twice (LimitTime comparison, then assignment) before Initialize.
+                if (!(_author is IAbilityAuthoringProbe getterProbe))
+                {
+                    throw new InvalidOperationException("The ability author fixture does not expose its protected getters to the Items host model.");
+                }
 
+                string abilityName = getterProbe.InvokeAbilityName();
+                bool limitTime = getterProbe.InvokeEffectTime() > 0f;
+                float effectTime = getterProbe.InvokeEffectTime();
+                MappedAbilityName = abilityName;
+                MappedLimitTime = limitTime;
+                MappedEffectTime = effectTime;
+            }
             Initialized = true;
             Operations.Add("Initialize");
             _runtime.Events.Add("items-host:Initialize:" + Registration.ItemId);
@@ -468,6 +560,15 @@ namespace Blasphemous.Framework.Stats.Tests
                 return;
             }
 
+            if (IsAbilityHost)
+            {
+                // Items OnEquip for OnAbilityCast arms the host and resolves the named ability
+                // component; it does not call the author's ApplyEffect on equip.
+                Applied = true;
+                _resolvedAbility = _runtime.ResolveAbility(MappedAbilityName);
+                return;
+            }
+
             Applied = true;
             AuthorApplied = true;
             _author.InvokeApply();
@@ -488,12 +589,24 @@ namespace Blasphemous.Framework.Stats.Tests
                 return;
             }
 
+            if (IsAbilityHost)
+            {
+                // Items' OnUnEquipInventoryObject for OnAbilityCast clears IsApplied,
+                // abilityWasCasted and timeLeft, then invokes OnRemoveEffect. It deliberately
+                // leaves the private abilityIsBeingCasted latch alone.
+                _abilityWasCasted = false;
+                RemainingEffectTime = 0f;
+                Applied = false;
+                _author.InvokeRemove();
+                return;
+            }
+
             Applied = false;
             AuthorApplied = false;
             _author.InvokeRemove();
         }
 
-        internal void UpdateByItemsHost()
+        internal void UpdateByItemsHost(float deltaTime = 0f)
         {
             if (Destroyed)
             {
@@ -509,7 +622,61 @@ namespace Blasphemous.Framework.Stats.Tests
                 return;
             }
 
+            if (IsAbilityHost)
+            {
+                UpdateAbilityByItemsHost(deltaTime);
+                return;
+            }
+
             _author.InvokeUpdate();
+        }
+
+        private void UpdateAbilityByItemsHost(float deltaTime)
+        {
+            FakeAbility? ability = _resolvedAbility;
+            if (ability == null)
+            {
+                return;
+            }
+
+            if (ability.IsUsingAbility && !_abilityBeingCasted)
+            {
+                _abilityBeingCasted = true;
+                _abilityWasCasted = true;
+                if (MappedTriggerOnlyOnce)
+                {
+                    _author.InvokeApply();
+                    RemainingEffectTime = MappedLimitTime ? MappedEffectTime : 0f;
+                }
+            }
+            else if (!ability.IsUsingAbility && _abilityBeingCasted)
+            {
+                _abilityBeingCasted = false;
+                if (MappedTriggerOnlyOnce && !MappedLimitTime)
+                {
+                    _author.InvokeRemove();
+                }
+            }
+
+            _author.InvokeUpdate();
+
+            // The positive-duration branch follows the Items ability host timer: it starts on
+            // apply, keeps counting after the cast ends, and removal happens at expiry. Zero
+            // duration never starts this timer; its RemoveEffect is driven by cast end above.
+            if (RemainingEffectTime <= 0f
+                || (!MappedUseWhenCastingPrayer && ability.IsUsingAbility)
+                || (MappedTriggerOnlyOnce && !MappedLimitTime)
+                || !_abilityWasCasted)
+            {
+                return;
+            }
+
+            RemainingEffectTime -= deltaTime;
+            if (RemainingEffectTime <= 0f)
+            {
+                RemainingEffectTime = 0f;
+                _author.InvokeRemove();
+            }
         }
 
         internal void DestroyByUnity()
@@ -547,6 +714,17 @@ namespace Blasphemous.Framework.Stats.Tests
     {
         float ReadEffectTime();
         bool ReadUsePrayerDurationModifier();
+    }
+
+    /// <summary>
+    /// Lets the plain-data Items host model invoke an ability author's protected metadata
+    /// getters through their real overrides while modeling SetEffect/SetSystemProperties.
+    /// Production reads the getters through ItemsExtensionAdapter and never uses this probe.
+    /// </summary>
+    public interface IAbilityAuthoringProbe
+    {
+        string InvokeAbilityName();
+        float InvokeEffectTime();
     }
 
     /// <summary>Concrete external-author-shaped fixture; not an Items host.</summary>
@@ -599,12 +777,82 @@ namespace Blasphemous.Framework.Stats.Tests
         void IAuthorHostProbe.InvokeDispose() { }
     }
 
-    public class OtherAbilityEffect : ModItemEffectOnAbility
+    /// <summary>
+    /// Concrete external-author-shaped ability fixture with observable getter reads and a
+    /// plain-data author lifecycle. The fake runtime stands in for Items when it calls these
+    /// probe methods; the production adapter never sees this interface.
+    /// </summary>
+    public class RecordingAbilityEffect : ModItemEffectOnAbility, IAuthorHostProbe, IAbilityAuthoringProbe
+    {
+        public readonly List<string> Lifecycle = new();
+        public int AbilityNameReads { get; private set; }
+        public int EffectTimeReads { get; private set; }
+        public string? ConfiguredAbilityName { get; set; } = "TestAbility";
+        public float ConfiguredEffectTime { get; set; }
+        public Exception? AbilityNameException { get; set; }
+        public Exception? EffectTimeException { get; set; }
+
+        protected override string AbilityName
+        {
+            get
+            {
+                AbilityNameReads++;
+                if (AbilityNameException != null)
+                {
+                    throw AbilityNameException;
+                }
+
+                return ConfiguredAbilityName!;
+            }
+        }
+
+        protected override float EffectTime
+        {
+            get
+            {
+                EffectTimeReads++;
+                if (EffectTimeException != null)
+                {
+                    throw EffectTimeException;
+                }
+
+                return ConfiguredEffectTime;
+            }
+        }
+
+        protected override void Initialize() => Lifecycle.Add("Initialize");
+        protected override void ApplyEffect() => Lifecycle.Add("ApplyEffect");
+        protected override void RemoveEffect() => Lifecycle.Add("RemoveEffect");
+        protected override void Update() => Lifecycle.Add("Update");
+        protected override void Dispose() => Lifecycle.Add("Dispose");
+
+        void IAuthorHostProbe.InvokeInitialize() => Initialize();
+        void IAuthorHostProbe.InvokeApply() => ApplyEffect();
+        void IAuthorHostProbe.InvokeRemove() => RemoveEffect();
+        void IAuthorHostProbe.InvokeUpdate() => Update();
+        void IAuthorHostProbe.InvokeDispose() => Dispose();
+        string IAbilityAuthoringProbe.InvokeAbilityName() => AbilityName;
+        float IAbilityAuthoringProbe.InvokeEffectTime() => EffectTime;
+    }
+
+    public class DerivedRecordingAbilityEffect : RecordingAbilityEffect
+    {
+    }
+
+    public class OtherAbilityEffect : ModItemEffectOnAbility, IAuthorHostProbe, IAbilityAuthoringProbe
     {
         protected override string AbilityName => "TestAbility";
         protected override float EffectTime => 0f;
         protected override void ApplyEffect() { }
         protected override void RemoveEffect() { }
+
+        void IAuthorHostProbe.InvokeInitialize() { }
+        void IAuthorHostProbe.InvokeApply() { }
+        void IAuthorHostProbe.InvokeRemove() { }
+        void IAuthorHostProbe.InvokeUpdate() { }
+        void IAuthorHostProbe.InvokeDispose() { }
+        string IAbilityAuthoringProbe.InvokeAbilityName() => AbilityName;
+        float IAbilityAuthoringProbe.InvokeEffectTime() => EffectTime;
     }
 
     public class OtherPrayerEffect : RecordingPrayerUseEffect

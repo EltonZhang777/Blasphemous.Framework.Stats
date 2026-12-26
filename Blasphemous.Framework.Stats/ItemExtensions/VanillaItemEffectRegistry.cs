@@ -226,11 +226,12 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 VanillaItemEffectTrigger trigger = (VanillaItemEffectTrigger)triggerIndex;
                 string triggerName = TriggerName(trigger);
                 if (trigger != VanillaItemEffectTrigger.OnEquip
+                    && trigger != VanillaItemEffectTrigger.OnAbility
                     && trigger != VanillaItemEffectTrigger.OnPrayerUse
                     && trigger != VanillaItemEffectTrigger.OnAcquire)
                 {
                     ReportRejection(owner, itemId, declaredType, triggerName,
-                        "trigger '" + triggerName + "' is recognized from the Items authoring contract but is not enabled; enabled triggers are OnEquip, OnPrayerUse and OnAcquire, so the factory was not called.");
+                        "trigger '" + triggerName + "' is recognized from the Items authoring contract but is not enabled; enabled triggers are OnEquip, OnAbility, OnPrayerUse and OnAcquire, so the factory was not called.");
                     return;
                 }
 
@@ -518,6 +519,19 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                     return;
                 }
 
+                // Claim the returned reference under the registration lock before reading any
+                // metadata. Delivered objects, including the retained first instance and already
+                // disposed hosts, are rejected here; so are objects whose earlier validation,
+                // baseline comparison or getter failed. A later mount must never revisit them.
+                if (!registration.TryClaimAdditionalInstance(effect, out bool alreadyDelivered))
+                {
+                    ReportRegistrationFailure(registration,
+                        alreadyDelivered
+                            ? "factory returned an effect instance that was already delivered for this registration; each later inventory instance requires a fresh instance, and disposed instances are never reused."
+                            : "factory returned an effect instance that was already claimed for another mount attempt of this registration; an invalid, mismatched, throwing or in-progress instance is never reused, and each later inventory instance requires a fresh instance.");
+                    return;
+                }
+
                 VanillaItemEffectMetadata freshMetadata;
                 VanillaItemEffectMetadataBaseline remountBaseline;
                 string invalidInstanceReason;
@@ -541,6 +555,15 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                         "factory result for a new inventory instance did not reproduce the accepted metadata baseline (accepted "
                         + registration.Baseline.Describe() + "; received " + freshMetadata.Describe()
                         + "); the instance was discarded and only this mount was rejected.");
+                    return;
+                }
+
+                if (!registration.MetadataBaseline.Matches(remountBaseline))
+                {
+                    ReportRegistrationFailure(registration,
+                        "factory result for a new inventory instance did not reproduce the accepted metadata baseline ("
+                        + DescribeBaselineMismatch(registration.MetadataBaseline, remountBaseline)
+                        + "); this mount was skipped and the registration remains available for later fresh instances.");
                     return;
                 }
 
@@ -708,11 +731,12 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
             VanillaItemEffectTrigger trigger = (VanillaItemEffectTrigger)triggerIndex;
             if (trigger != VanillaItemEffectTrigger.OnEquip
+                && trigger != VanillaItemEffectTrigger.OnAbility
                 && trigger != VanillaItemEffectTrigger.OnPrayerUse
                 && trigger != VanillaItemEffectTrigger.OnAcquire)
             {
                 reason = "factory result runtime trigger '" + TriggerName(trigger)
-                    + "' is not enabled; enabled triggers are OnEquip, OnPrayerUse and OnAcquire, so the instance was discarded.";
+                    + "' is not enabled; enabled triggers are OnEquip, OnAbility, OnPrayerUse and OnAcquire, so the instance was discarded.";
                 return false;
             }
 
@@ -775,6 +799,12 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 return true;
             }
 
+            if (trigger == VanillaItemEffectTrigger.OnAbility)
+            {
+                return TryValidateAbilityMetadata(
+                    runtime, effect, expectedBaseline, out acceptedBaseline, out reason);
+            }
+
             float effectTime;
             bool usePrayerDurationModifier;
             string metadataFailure;
@@ -828,6 +858,98 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             }
 
             acceptedBaseline = VanillaItemEffectMetadataBaseline.ForPrayerUse(effectTime, usePrayerDurationModifier);
+            reason = null;
+            return true;
+        }
+
+        private static bool TryValidateAbilityMetadata(
+            IVanillaItemEffectRuntimeHost runtime,
+            object effect,
+            VanillaItemEffectMetadataBaseline expectedBaseline,
+            out VanillaItemEffectMetadataBaseline acceptedBaseline,
+            out string reason)
+        {
+            acceptedBaseline = null;
+            string abilityName;
+            float effectTime;
+            string metadataDiagnostic;
+            try
+            {
+                if (!runtime.TryReadAbilityMetadata(effect, out abilityName, out effectTime, out metadataDiagnostic))
+                {
+                    reason = "reading protected ability metadata failed: "
+                        + (metadataDiagnostic ?? "the runtime returned no diagnostic.");
+                    return false;
+                }
+            }
+            catch (Exception ex)
+            {
+                reason = "reading protected ability metadata failed (" + DescribeException(ex) + ").";
+                return false;
+            }
+
+            if (abilityName == null)
+            {
+                reason = "protected AbilityName metadata was null; a non-null, non-whitespace authored ability name is required.";
+                return false;
+            }
+
+            if (abilityName.Trim().Length == 0)
+            {
+                reason = "protected AbilityName metadata was empty or whitespace; a non-null, non-whitespace authored ability name is required.";
+                return false;
+            }
+
+            if (float.IsNaN(effectTime))
+            {
+                reason = "protected EffectTime metadata was NaN; a finite, non-negative duration is required (zero means the ability's own duration only).";
+                return false;
+            }
+
+            if (float.IsInfinity(effectTime))
+            {
+                reason = "protected EffectTime metadata was " + (effectTime > 0f ? "PositiveInfinity" : "NegativeInfinity")
+                    + "; a finite, non-negative duration is required (zero means the ability's own duration only).";
+                return false;
+            }
+
+            if (effectTime < 0f)
+            {
+                reason = "protected EffectTime metadata was negative (" + FormatFloat(effectTime)
+                    + "); a finite, non-negative duration is required (zero means the ability's own duration only).";
+                return false;
+            }
+
+            VanillaItemEffectMetadataBaseline candidateBaseline =
+                VanillaItemEffectMetadataBaseline.ForAbility(abilityName, effectTime);
+            if (expectedBaseline != null && !expectedBaseline.Matches(candidateBaseline))
+            {
+                var differences = new List<string>();
+                if (!string.Equals(expectedBaseline.AbilityName, abilityName, StringComparison.Ordinal))
+                {
+                    differences.Add("AbilityName expected '" + expectedBaseline.AbilityName
+                        + "' but got '" + abilityName + "'");
+                }
+
+                if (!expectedBaseline.EffectTime.Equals(effectTime))
+                {
+                    differences.Add("EffectTime expected '" + FormatFloat(expectedBaseline.EffectTime)
+                        + "' but got '" + FormatFloat(effectTime) + "'");
+                }
+
+                if (differences.Count == 0)
+                {
+                    differences.Add("the candidate validity mask or trigger did not match the accepted baseline");
+                }
+
+                reason = "fresh instance ability metadata did not reproduce the accepted baseline: "
+                    + string.Join("; ", differences.ToArray()) + ".";
+                return false;
+            }
+
+            // The authored name is preserved exactly (no trimming or availability lookup), and
+            // zero is a valid duration. Unknown or currently unavailable abilities are accepted.
+            acceptedBaseline = expectedBaseline ?? candidateBaseline;
             reason = null;
             return true;
         }
@@ -969,6 +1091,61 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 default:
                     return UnresolvedTrigger;
             }
+        }
+
+        private static string DescribeBaselineMismatch(
+            VanillaItemEffectMetadataBaseline expected,
+            VanillaItemEffectMetadataBaseline actual)
+        {
+            if (actual == null)
+            {
+                return "no candidate baseline was produced";
+            }
+
+            var differences = new List<string>();
+            if (expected.Trigger != actual.Trigger)
+            {
+                differences.Add("trigger expected " + Quoted(TriggerName(expected.Trigger))
+                    + " but was " + Quoted(TriggerName(actual.Trigger)));
+            }
+
+            if (expected.ValidityMask != actual.ValidityMask)
+            {
+                differences.Add("validity mask expected " + Quoted(expected.ValidityMask.ToString())
+                    + " but was " + Quoted(actual.ValidityMask.ToString()));
+            }
+
+            bool comparesName = (expected.ValidityMask & VanillaItemEffectMetadataValidity.AbilityName) != 0;
+            if (comparesName && !string.Equals(expected.AbilityName, actual.AbilityName, StringComparison.Ordinal))
+            {
+                differences.Add("AbilityName expected " + Quoted(expected.AbilityName)
+                    + " but was " + Quoted(actual.AbilityName));
+            }
+
+            bool comparesTime = (expected.ValidityMask & VanillaItemEffectMetadataValidity.EffectTime) != 0;
+            if (comparesTime && !expected.EffectTime.Equals(actual.EffectTime))
+            {
+                differences.Add("EffectTime expected "
+                    + expected.EffectTime.ToString("R", CultureInfo.InvariantCulture)
+                    + " but was " + actual.EffectTime.ToString("R", CultureInfo.InvariantCulture));
+            }
+
+            bool comparesDurationModifier =
+                (expected.ValidityMask & VanillaItemEffectMetadataValidity.UsePrayerDurationModifier) != 0;
+            if (comparesDurationModifier
+                && expected.UsePrayerDurationModifier != actual.UsePrayerDurationModifier)
+            {
+                differences.Add("UsePrayerDurationModifier expected "
+                    + expected.UsePrayerDurationModifier.ToString(CultureInfo.InvariantCulture)
+                    + " but was " + actual.UsePrayerDurationModifier.ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (differences.Count == 0)
+            {
+                differences.Add("the candidate metadata did not equal the accepted baseline");
+            }
+
+            return string.Join("; ", differences.ToArray());
         }
 
         private static string TypeText(Type type)

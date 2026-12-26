@@ -28,6 +28,8 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         private readonly Type _hostType;
         private readonly MethodInfo _setEffect;
         private readonly MethodInfo _activateOnceGetter;
+        private readonly PropertyInfo _prayerUseEffectTime;
+        private readonly PropertyInfo _prayerUseDurationModifier;
 
         internal ItemsExtensionAdapter()
         {
@@ -47,6 +49,15 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 "ActivateOnce",
                 BindingFlags.Instance | BindingFlags.NonPublic);
             _activateOnceGetter = activateOnce == null ? null : activateOnce.GetGetMethod(true);
+
+            // These are the only author-reflection handles in the bridge: the two protected,
+            // read-only metadata getters whose shape was verified by ItemsContractInspector.
+            // TryRead uses each once for Stats validation only. Items separately rereads both
+            // in its own prayer-use SetSystemProperties when SetEffect configures the host.
+            _prayerUseEffectTime = GetProtectedReadOnlyGetter(typeof(ModItemEffectOnPrayerUse), "EffectTime");
+            _prayerUseDurationModifier = GetProtectedReadOnlyGetter(
+                typeof(ModItemEffectOnPrayerUse),
+                "UsePrayerDurationModifier");
         }
 
         public Type EffectBaseType
@@ -101,6 +112,70 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                     + failure.GetType().Name + ": " + failure.Message + ").";
                 return false;
             }
+        }
+
+        /// <inheritdoc/>
+        public bool TryReadPrayerUseMetadata(
+            object effect,
+            out float effectTime,
+            out bool usePrayerDurationModifier,
+            out string diagnostic)
+        {
+            effectTime = 0f;
+            usePrayerDurationModifier = false;
+            ModItemEffectOnPrayerUse prayerUse = effect as ModItemEffectOnPrayerUse;
+            if (prayerUse == null)
+            {
+                diagnostic = "prayer-use metadata can be read only from an Items ModItemEffectOnPrayerUse instance.";
+                return false;
+            }
+
+            if (_prayerUseEffectTime == null || _prayerUseDurationModifier == null)
+            {
+                diagnostic = "the verified protected Items prayer-use metadata getters could not be located.";
+                return false;
+            }
+
+            object rawEffectTime;
+            try
+            {
+                rawEffectTime = _prayerUseEffectTime.GetValue(prayerUse, null);
+            }
+            catch (Exception ex)
+            {
+                diagnostic = "reading protected Items metadata getter 'EffectTime' threw "
+                    + DescribeException(UnwrapGetterFailure(ex)) + ".";
+                return false;
+            }
+
+            if (!(rawEffectTime is float))
+            {
+                diagnostic = "protected Items metadata getter 'EffectTime' did not return a System.Single value.";
+                return false;
+            }
+
+            object rawDurationModifier;
+            try
+            {
+                rawDurationModifier = _prayerUseDurationModifier.GetValue(prayerUse, null);
+            }
+            catch (Exception ex)
+            {
+                diagnostic = "reading protected Items metadata getter 'UsePrayerDurationModifier' threw "
+                    + DescribeException(UnwrapGetterFailure(ex)) + ".";
+                return false;
+            }
+
+            if (!(rawDurationModifier is bool))
+            {
+                diagnostic = "protected Items metadata getter 'UsePrayerDurationModifier' did not return a System.Boolean value.";
+                return false;
+            }
+
+            effectTime = (float)rawEffectTime;
+            usePrayerDurationModifier = (bool)rawDurationModifier;
+            diagnostic = null;
+            return true;
         }
 
         /// <inheritdoc/>
@@ -179,9 +254,17 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
                 if (registration == null
                     || (registration.Trigger != VanillaItemEffectTrigger.OnEquip
+                        && registration.Trigger != VanillaItemEffectTrigger.OnPrayerUse
                         && registration.Trigger != VanillaItemEffectTrigger.OnAcquire))
                 {
-                    diagnostic = "Only an accepted OnEquip or OnAcquire registration can be handed to an Items host.";
+                    diagnostic = "Only an accepted OnEquip, OnPrayerUse or OnAcquire registration can be handed to an Items host.";
+                    return null;
+                }
+
+                if (registration.Trigger == VanillaItemEffectTrigger.OnPrayerUse
+                    && registration.Family != VanillaItemFamily.Prayer)
+                {
+                    diagnostic = "An accepted OnPrayerUse registration is valid only for vanilla Prayers; its target is not a Prayer.";
                     return null;
                 }
 
@@ -267,8 +350,9 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
                 try
                 {
-                    // This is the sole hand-over: Items' own SetEffect assigns metadata and calls
-                    // the author's Initialize. Stats never invokes an author lifecycle callback.
+                    // This is the sole hand-over: Items' own SetEffect runs SetSystemProperties
+                    // (which rereads the protected prayer-use getters for its mapping) and then
+                    // calls the author's Initialize. Stats never invokes an author lifecycle callback.
                     _setEffect.Invoke(host, new object[] { authorEffect });
                 }
                 catch (Exception ex)
@@ -318,6 +402,34 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 default:
                     return false;
             }
+        }
+
+        private static PropertyInfo GetProtectedReadOnlyGetter(Type declaringType, string propertyName)
+        {
+            PropertyInfo property = declaringType.GetProperty(
+                propertyName,
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (property == null
+                || property.PropertyType == typeof(void)
+                || property.GetIndexParameters().Length != 0)
+            {
+                return null;
+            }
+
+            MethodInfo getter = property.GetGetMethod(true);
+            return getter != null && getter.IsFamily && !getter.IsStatic ? property : null;
+        }
+
+        private static Exception UnwrapGetterFailure(Exception ex)
+        {
+            return ex is TargetInvocationException && ex.InnerException != null
+                ? ex.InnerException
+                : ex;
+        }
+
+        private static string DescribeException(Exception ex)
+        {
+            return ex.GetType().Name + ": " + ex.Message;
         }
 
         private static void RetireFailedHost(ObjectEffect host)

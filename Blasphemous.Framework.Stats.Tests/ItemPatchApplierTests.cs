@@ -14,6 +14,7 @@ namespace Blasphemous.Framework.Stats.Tests
     /// Covers the item patch application lifecycle through the applier: apply, reapply, revert,
     /// recreated targets, and the rule that applying never writes runtime state into the patch data.
     /// </summary>
+    [Collection("VanillaItemEffectRegistry")]
     public sealed class ItemPatchApplierTests
     {
         private const string ItemId = "PR01";

@@ -17,6 +17,7 @@ namespace Blasphemous.Framework.Stats.Tests
     /// the session, the applier and the prayer hit spec in one pass. The host is the plain-data fake,
     /// so this proves the wiring, not the Unity component lifecycle.
     /// </summary>
+    [Collection("VanillaItemEffectRegistry")]
     public sealed class ItemPatchLifecycleScenarioTests
     {
         [Fact]

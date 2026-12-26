@@ -1,6 +1,8 @@
 using Blasphemous.Framework.Items;
 using Blasphemous.Framework.Stats.ItemExtensions;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Framework.Inventory;
 using System;
 using System.Collections.Generic;
 
@@ -93,6 +95,53 @@ namespace Blasphemous.Framework.Stats.Tests
             }
         }
 
+        public bool TryReadPrayerUseMetadata(
+            object effect,
+            out float effectTime,
+            out bool usePrayerDurationModifier,
+            out string diagnostic)
+        {
+            effectTime = 0f;
+            usePrayerDurationModifier = false;
+            if (!(effect is ModItemEffectOnPrayerUse))
+            {
+                diagnostic = "the fake runtime can read prayer-use metadata only from ModItemEffectOnPrayerUse.";
+                return false;
+            }
+
+            var probe = effect as IPrayerUseMetadataProbe;
+            if (probe == null)
+            {
+                diagnostic = "the fake prayer-use fixture does not expose its protected metadata probe.";
+                return false;
+            }
+
+            try
+            {
+                effectTime = probe.ReadEffectTime();
+            }
+            catch (Exception ex)
+            {
+                diagnostic = "reading protected Items metadata getter 'EffectTime' threw "
+                    + ex.GetType().Name + ": " + ex.Message;
+                return false;
+            }
+
+            try
+            {
+                usePrayerDurationModifier = probe.ReadUsePrayerDurationModifier();
+            }
+            catch (Exception ex)
+            {
+                diagnostic = "reading protected Items metadata getter 'UsePrayerDurationModifier' threw "
+                    + ex.GetType().Name + ": " + ex.Message;
+                return false;
+            }
+
+            diagnostic = null!;
+            return true;
+        }
+
         internal FakeVanillaItem InstallItem(string id, VanillaItemFamily family)
         {
             var item = new FakeVanillaItem(id, family);
@@ -181,18 +230,25 @@ namespace Blasphemous.Framework.Stats.Tests
             }
 
             // Model the production order: the new host is its own component, tracked for
-            // provenance, and only then handed to Items' SetEffect (which initializes the author).
+            // provenance, and only then handed to Items' SetEffect (which maps metadata, then
+            // invokes the author's Initialize).
             var host = new FakeVanillaItemEffectHost(this, target, registration, effect);
             Hosts.Add(host);
             TrackedEffectHostRegistry<FakeVanillaItemEffectHost>.Track(host);
+            TrackedEffectHostRegistry<FakeItemComponent>.Track(host);
+            if (target.TimingTarget != null)
+            {
+                target.TimingTarget.Components.Add(host);
+            }
             try
             {
                 host.InitializeFromItemsHost();
             }
             catch (Exception ex)
             {
-                Events.Add("items-host:InitializeThrew:" + registration.ItemId);
+                Events.Add("items-host:SetEffectThrew:" + registration.ItemId);
                 TrackedEffectHostRegistry<FakeVanillaItemEffectHost>.NotifyPendingDestruction(host);
+                TrackedEffectHostRegistry<FakeItemComponent>.NotifyPendingDestruction(host);
                 diagnostic = "Simulated internal Items host rejected SetEffect/author initialization ("
                     + ex.GetType().Name + ": " + ex.Message + "); the host was retired.";
                 return null!;
@@ -216,14 +272,16 @@ namespace Blasphemous.Framework.Stats.Tests
         internal string Id { get; }
         internal VanillaItemFamily Family { get; }
         internal bool PreserveInNewGamePlus { get; set; }
+        internal FakeItemTarget? TimingTarget { get; set; }
     }
 
     /// <summary>
     /// Plain-data model of the lifecycle that Items' ModItemEffectSystem forwards from Unity
-    /// messages. The fake runtime calls author probes directly as a stand-in for Items; Stats
-    /// production code only receives this opaque host object from the boundary.
+    /// messages. The fake runtime calls author probes directly as a stand-in for Items; for
+    /// prayer-use it also models Items' separate getter reread during SetSystemProperties.
+    /// Stats production code only receives this opaque host object from the boundary.
     /// </summary>
-    internal sealed class FakeVanillaItemEffectHost
+    internal sealed class FakeVanillaItemEffectHost : FakeItemComponent
     {
         private readonly FakeVanillaItemEffectRuntime _runtime;
         private readonly IAuthorHostProbe _author;
@@ -233,6 +291,7 @@ namespace Blasphemous.Framework.Stats.Tests
             FakeVanillaItem target,
             VanillaItemEffectRegistration registration,
             object effect)
+            : base(typeof(ObjectEffect))
         {
             _runtime = runtime;
             Target = target;
@@ -245,7 +304,6 @@ namespace Blasphemous.Framework.Stats.Tests
         internal VanillaItemEffectRegistration Registration { get; }
         internal object Effect { get; }
         internal bool Initialized { get; private set; }
-        internal bool Destroyed { get; private set; }
 
         // ObjectEffect.IsApplied is set from OnApplyEffect()'s return value. Items returns true
         // even when its shared flag suppresses the author's ApplyEffect call, so host state and
@@ -256,6 +314,9 @@ namespace Blasphemous.Framework.Stats.Tests
         internal int ItemsEffectType { get; private set; }
         internal bool OnceOnlyAcquire => ItemsEffectType == 9;
         internal bool PersistentAcquire => ItemsEffectType == 3;
+
+        /// <summary>The OnUse configuration the pinned Items prayer-use base applies in SetSystemProperties.</summary>
+        internal ObjectEffectValues? PrayerUseConfiguration => Values;
 
         internal void InitializeFromItemsHost()
         {
@@ -276,6 +337,32 @@ namespace Blasphemous.Framework.Stats.Tests
                 }
 
                 ItemsEffectType = metadata.InvokeReadActivateOnce() ? 9 : 3;
+            }
+
+            if (Registration.Trigger == VanillaItemEffectTrigger.OnPrayerUse)
+            {
+                // The pinned Items 0.2.0 ModItemEffectSystem.SetEffect first calls the author's
+                // SetSystemProperties. ModItemEffectOnPrayerUse reads both protected getters again
+                // for its own mapping; these are separate from Stats' registration validation read.
+                var metadata = (IPrayerUseMetadataProbe)_author;
+                var configuration = new ObjectEffectValues();
+                Values = configuration;
+
+                // Model SetSystemProperties assignment order so a throwing reread leaves exactly
+                // the fields already assigned by Items and never reaches author Initialize.
+                EffectType = ObjectEffect.EffectType.OnUse;
+                configuration.effectType = ObjectEffect.EffectType.OnUse;
+                LimitTime = true;
+                configuration.limitTime = true;
+
+                float mappedEffectTime = metadata.ReadEffectTime();
+                EffectTime = mappedEffectTime;
+                configuration.effectTime = mappedEffectTime;
+                configuration.onlyWhenUsingPrayer = true;
+
+                bool mappedModifier = metadata.ReadUsePrayerDurationModifier();
+                configuration.usePrayerDurationAddition = mappedModifier;
+                configuration.useWhenCastingPrayer = true;
             }
 
             Initialized = true;
@@ -435,6 +522,7 @@ namespace Blasphemous.Framework.Stats.Tests
             Operations.Add("Destroy");
             _runtime.Events.Add("unity:OnDestroy:" + Registration.ItemId);
             TrackedEffectHostRegistry<FakeVanillaItemEffectHost>.NotifyPendingDestruction(this);
+            TrackedEffectHostRegistry<FakeItemComponent>.NotifyPendingDestruction(this);
             _author.InvokeDispose();
             Destroyed = true;
         }
@@ -452,6 +540,13 @@ namespace Blasphemous.Framework.Stats.Tests
     public interface IAuthorAcquireMetadataProbe
     {
         bool InvokeReadActivateOnce();
+    }
+
+    /// <summary>Lets the fake Items runtime read fixture getters as author metadata would be read.</summary>
+    public interface IPrayerUseMetadataProbe
+    {
+        float ReadEffectTime();
+        bool ReadUsePrayerDurationModifier();
     }
 
     /// <summary>Concrete external-author-shaped fixture; not an Items host.</summary>
@@ -512,12 +607,8 @@ namespace Blasphemous.Framework.Stats.Tests
         protected override void RemoveEffect() { }
     }
 
-    public class OtherPrayerEffect : ModItemEffectOnPrayerUse
+    public class OtherPrayerEffect : RecordingPrayerUseEffect
     {
-        protected override float EffectTime => 1f;
-        protected override bool UsePrayerDurationModifier => false;
-        protected override void ApplyEffect() { }
-        protected override void RemoveEffect() { }
     }
 
     /// <summary>Concrete external-author-shaped acquire fixture, not an Items host.</summary>
@@ -593,5 +684,105 @@ namespace Blasphemous.Framework.Stats.Tests
         public OtherAcquireEffect() : base(false)
         {
         }
+    }
+
+    /// <summary>External-author-shaped prayer-use fixture with observable metadata reads and lifecycle.</summary>
+    public class RecordingPrayerUseEffect : ModItemEffectOnPrayerUse, IAuthorHostProbe, IPrayerUseMetadataProbe
+    {
+        public readonly List<string> Lifecycle = new();
+        public int EffectTimeReads { get; private set; }
+        public int UsePrayerDurationModifierReads { get; private set; }
+        public float EffectTimeValue { get; set; } = 2.5f;
+        public bool UsePrayerDurationModifierValue { get; set; }
+        public Exception? EffectTimeFailure { get; set; }
+        public Exception? UsePrayerDurationModifierFailure { get; set; }
+        public float? SecondEffectTimeValue { get; set; }
+        public bool? SecondUsePrayerDurationModifierValue { get; set; }
+        public Exception? SecondEffectTimeFailure { get; set; }
+        public Exception? SecondUsePrayerDurationModifierFailure { get; set; }
+        public Exception? InitializeFailure { get; set; }
+
+        protected override float EffectTime
+        {
+            get
+            {
+                EffectTimeReads++;
+                if (EffectTimeReads > 1)
+                {
+                    if (SecondEffectTimeFailure != null)
+                    {
+                        throw SecondEffectTimeFailure;
+                    }
+
+                    if (SecondEffectTimeValue.HasValue)
+                    {
+                        return SecondEffectTimeValue.Value;
+                    }
+                }
+
+                if (EffectTimeFailure != null)
+                {
+                    throw EffectTimeFailure;
+                }
+
+                return EffectTimeValue;
+            }
+        }
+
+        protected override bool UsePrayerDurationModifier
+        {
+            get
+            {
+                UsePrayerDurationModifierReads++;
+                if (UsePrayerDurationModifierReads > 1)
+                {
+                    if (SecondUsePrayerDurationModifierFailure != null)
+                    {
+                        throw SecondUsePrayerDurationModifierFailure;
+                    }
+
+                    if (SecondUsePrayerDurationModifierValue.HasValue)
+                    {
+                        return SecondUsePrayerDurationModifierValue.Value;
+                    }
+                }
+
+                if (UsePrayerDurationModifierFailure != null)
+                {
+                    throw UsePrayerDurationModifierFailure;
+                }
+
+                return UsePrayerDurationModifierValue;
+            }
+        }
+
+        protected override void Initialize()
+        {
+            Lifecycle.Add("Initialize");
+            if (InitializeFailure != null)
+            {
+                throw InitializeFailure;
+            }
+        }
+        protected override void ApplyEffect() => Lifecycle.Add("ApplyEffect");
+        protected override void RemoveEffect() => Lifecycle.Add("RemoveEffect");
+        protected override void Update() => Lifecycle.Add("Update");
+        protected override void Dispose() => Lifecycle.Add("Dispose");
+
+        void IAuthorHostProbe.InvokeInitialize() => Initialize();
+        void IAuthorHostProbe.InvokeApply() => ApplyEffect();
+        void IAuthorHostProbe.InvokeRemove() => RemoveEffect();
+        void IAuthorHostProbe.InvokeUpdate() => Update();
+        void IAuthorHostProbe.InvokeDispose() => Dispose();
+        float IPrayerUseMetadataProbe.ReadEffectTime() => EffectTime;
+        bool IPrayerUseMetadataProbe.ReadUsePrayerDurationModifier() => UsePrayerDurationModifier;
+    }
+
+    public class DerivedRecordingPrayerUseEffect : RecordingPrayerUseEffect
+    {
+    }
+
+    public class SecondRecordingPrayerUseEffect : RecordingPrayerUseEffect
+    {
     }
 }

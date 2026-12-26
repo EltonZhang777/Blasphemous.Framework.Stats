@@ -18,6 +18,7 @@ namespace Blasphemous.Framework.Stats.Tests
     /// machinery. Tracked hosts are provisioned by the plain-data host; these tests prove the boundary
     /// and its wiring through the automated seams, not the Unity component lifecycle.
     /// </summary>
+    [Collection("VanillaItemEffectRegistry")]
     public sealed class ExternalEffectProvenanceTests
     {
         private const string ItemId = "PR01";

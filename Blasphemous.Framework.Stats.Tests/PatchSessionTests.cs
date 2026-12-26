@@ -14,6 +14,7 @@ namespace Blasphemous.Framework.Stats.Tests
     /// Covers the session the item patch lifecycle is built on: the live registration set, the
     /// per-pass snapshot, session-owned activation state, and applied state that survives a pass.
     /// </summary>
+    [Collection("VanillaItemEffectRegistry")]
     public sealed class PatchSessionTests
     {
         [Fact]

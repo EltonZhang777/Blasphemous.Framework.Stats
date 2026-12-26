@@ -13,6 +13,7 @@ namespace Blasphemous.Framework.Stats.Tests
     /// Covers deterministic deactivation and item conflicts: an immediate pass while a scene is loaded,
     /// a deferred pass before a level load, and the rule that one item is only ever patched once per pass.
     /// </summary>
+    [Collection("VanillaItemEffectRegistry")]
     public sealed class ItemConflictTests
     {
         private const string ItemId = "PR01";

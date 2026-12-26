@@ -1,6 +1,6 @@
 namespace Blasphemous.Framework.Stats.ItemExtensions
 {
-    /// <summary>The four shipped equipable inventory families eligible for an equip effect.</summary>
+    /// <summary>The four shipped vanilla inventory families eligible for an external effect.</summary>
     internal enum VanillaItemFamily
     {
         RosaryBead,
@@ -38,7 +38,6 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             VanillaItemEffectRegistration registration,
             object effect,
             out string diagnostic);
-
         /// <summary>
         /// Reads only the protected ModItemEffectOnAcquire.ActivateOnce metadata getter from an
         /// already-created author instance. Production uses the approved read-only reflective
@@ -47,6 +46,20 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
         bool TryReadVanillaItemAcquireMetadata(
             object effect,
             out bool activateOnce,
+            out string diagnostic);
+
+        /// <summary>
+        /// Performs one Stats validation read of each of the author's protected EffectTime and
+        /// UsePrayerDurationModifier getters for a prayer-use instance. This is not the only read
+        /// a mounted instance can receive: when handing it to Items, the pinned prayer-use base
+        /// separately rereads both getters for its own SetSystemProperties configuration. Returns
+        /// false with a diagnostic when a getter throws or cannot be read. Numeric and trigger/
+        /// family validation belong to the registry.
+        /// </summary>
+        bool TryReadPrayerUseMetadata(
+            object effect,
+            out float effectTime,
+            out bool usePrayerDurationModifier,
             out string diagnostic);
     }
 }

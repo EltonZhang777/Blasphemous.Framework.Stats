@@ -14,6 +14,7 @@ namespace Blasphemous.Framework.Stats.Tests
     /// Covers the per-pass prayer spec: keying by the effect's canonical prayer target rather than the
     /// owning item, last-writer-wins for one target, and the session feeding the spec to the patches.
     /// </summary>
+    [Collection("VanillaItemEffectRegistry")]
     public sealed class PrayerHitSpecTests
     {
         [Fact]

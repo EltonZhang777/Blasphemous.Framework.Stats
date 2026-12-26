@@ -1,6 +1,7 @@
 using Blasphemous.ModdingAPI;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 
 namespace Blasphemous.Framework.Stats.ItemExtensions
@@ -224,10 +225,21 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
                 VanillaItemEffectTrigger trigger = (VanillaItemEffectTrigger)triggerIndex;
                 string triggerName = TriggerName(trigger);
-                if (trigger != VanillaItemEffectTrigger.OnEquip && trigger != VanillaItemEffectTrigger.OnAcquire)
+                if (trigger != VanillaItemEffectTrigger.OnEquip
+                    && trigger != VanillaItemEffectTrigger.OnPrayerUse
+                    && trigger != VanillaItemEffectTrigger.OnAcquire)
                 {
                     ReportRejection(owner, itemId, declaredType, triggerName,
-                        "trigger '" + triggerName + "' is recognized from the Items authoring contract but not enabled; enabled triggers are OnEquip and OnAcquire, so the factory was not called.");
+                        "trigger '" + triggerName + "' is recognized from the Items authoring contract but is not enabled; enabled triggers are OnEquip, OnPrayerUse and OnAcquire, so the factory was not called.");
+                    return;
+                }
+
+                if (trigger == VanillaItemEffectTrigger.OnPrayerUse
+                    && family != VanillaItemFamily.Prayer)
+                {
+                    ReportRejection(owner, itemId, declaredType, triggerName,
+                        "OnPrayerUse effects can target only vanilla Prayers (canonical PR item IDs); itemId '"
+                        + itemId + "' identifies the " + family + " family, so the factory was not called.");
                     return;
                 }
 
@@ -244,8 +256,16 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 }
 
                 VanillaItemEffectMetadata baseline;
+                VanillaItemEffectMetadataBaseline metadataBaseline;
                 string invalidInstanceReason;
-                if (!TryValidateEffectInstance(runtime, declaredType, effect, out baseline, out invalidInstanceReason))
+                if (!TryValidateEffectInstance(
+                    runtime,
+                    declaredType,
+                    effect,
+                    null,
+                    out baseline,
+                    out metadataBaseline,
+                    out invalidInstanceReason))
                 {
                     ReportRejection(owner, itemId, declaredType, triggerName,
                         "factory result was discarded: " + invalidInstanceReason);
@@ -254,7 +274,7 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
 
                 Func<object> createEffect = () => factory();
                 var registration = new VanillaItemEffectRegistration(
-                    owner, itemId, family, declaredType, trigger, baseline, createEffect, effect);
+                    owner, itemId, family, declaredType, trigger, baseline, metadataBaseline, createEffect, effect);
                 bool closedBeforeCommit = false;
                 VanillaItemEffectRegistration conflictingClaimant = null;
                 lock (_sync)
@@ -499,8 +519,16 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 }
 
                 VanillaItemEffectMetadata freshMetadata;
+                VanillaItemEffectMetadataBaseline remountBaseline;
                 string invalidInstanceReason;
-                if (!TryValidateEffectInstance(runtime, registration.DeclaredType, effect, out freshMetadata, out invalidInstanceReason))
+                if (!TryValidateEffectInstance(
+                    runtime,
+                    registration.DeclaredType,
+                    effect,
+                    registration.MetadataBaseline,
+                    out freshMetadata,
+                    out remountBaseline,
+                    out invalidInstanceReason))
                 {
                     ReportRegistrationFailure(registration,
                         "factory result for a new inventory instance was discarded: " + invalidInstanceReason);
@@ -619,18 +647,29 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             object effect,
             out string reason)
         {
-            VanillaItemEffectMetadata metadata;
-            return TryValidateEffectInstance(runtime, declaredType, effect, out metadata, out reason);
+            VanillaItemEffectMetadata ignoredMetadata;
+            VanillaItemEffectMetadataBaseline ignoredBaseline;
+            return TryValidateEffectInstance(
+                runtime,
+                declaredType,
+                effect,
+                null,
+                out ignoredMetadata,
+                out ignoredBaseline,
+                out reason);
         }
 
         internal static bool TryValidateEffectInstance(
             IVanillaItemEffectRuntimeHost runtime,
             Type declaredType,
             object effect,
+            VanillaItemEffectMetadataBaseline expectedBaseline,
             out VanillaItemEffectMetadata metadata,
+            out VanillaItemEffectMetadataBaseline acceptedBaseline,
             out string reason)
         {
             metadata = null;
+            acceptedBaseline = null;
             if (effect == null)
             {
                 reason = "factory returned null; a non-null effect instance is required.";
@@ -668,13 +707,18 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
             }
 
             VanillaItemEffectTrigger trigger = (VanillaItemEffectTrigger)triggerIndex;
-            if (trigger != VanillaItemEffectTrigger.OnEquip && trigger != VanillaItemEffectTrigger.OnAcquire)
+            if (trigger != VanillaItemEffectTrigger.OnEquip
+                && trigger != VanillaItemEffectTrigger.OnPrayerUse
+                && trigger != VanillaItemEffectTrigger.OnAcquire)
             {
                 reason = "factory result runtime trigger '" + TriggerName(trigger)
-                    + "' is not enabled; enabled triggers are OnEquip and OnAcquire, so the instance was discarded.";
+                    + "' is not enabled; enabled triggers are OnEquip, OnPrayerUse and OnAcquire, so the instance was discarded.";
                 return false;
             }
 
+            // The registration keeps both accepted baselines because their metadata is
+            // trigger-specific. Each applicable author getter is read once for this validation;
+            // Items independently reads its own configuration values when a host is mounted.
             bool? activateOnce = null;
             if (trigger == VanillaItemEffectTrigger.OnAcquire)
             {
@@ -702,10 +746,88 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 activateOnce = value;
             }
 
-            // The baseline keeps the verified trigger lineage, the accepted family validity
-            // mask, and each applicable instance-dependent value. OnEquip has no metadata
-            // getter in the pinned Items contract.
             metadata = new VanillaItemEffectMetadata(trigger, ValidityMaskFor(trigger), activateOnce);
+            if (expectedBaseline != null)
+            {
+                if (!expectedBaseline.IsValid || expectedBaseline.Trigger != trigger)
+                {
+                    reason = "fresh instance runtime trigger '" + TriggerName(trigger)
+                        + "' did not reproduce the accepted baseline trigger '"
+                        + TriggerName(expectedBaseline.Trigger) + "'.";
+                    return false;
+                }
+            }
+
+            if (trigger == VanillaItemEffectTrigger.OnEquip)
+            {
+                // OnEquip has no author-supplied instance metadata getters in the pinned Items
+                // contract. Its baseline validity is the verified public trigger base and the
+                // runtime-type checks above; there is no extra authored metadata to read here.
+                acceptedBaseline = expectedBaseline ?? VanillaItemEffectMetadataBaseline.ForEquip();
+                reason = null;
+                return true;
+            }
+
+            if (trigger == VanillaItemEffectTrigger.OnAcquire)
+            {
+                acceptedBaseline = expectedBaseline ?? VanillaItemEffectMetadataBaseline.ForAcquire();
+                reason = null;
+                return true;
+            }
+
+            float effectTime;
+            bool usePrayerDurationModifier;
+            string metadataFailure;
+            try
+            {
+                if (!runtime.TryReadPrayerUseMetadata(
+                    effect,
+                    out effectTime,
+                    out usePrayerDurationModifier,
+                    out metadataFailure))
+                {
+                    reason = "author prayer-use metadata could not be read: "
+                        + (metadataFailure ?? "the runtime returned no diagnostic") + ".";
+                    return false;
+                }
+            }
+            catch (Exception ex)
+            {
+                reason = "reading author prayer-use metadata threw " + DescribeException(ex) + ".";
+                return false;
+            }
+
+            if (float.IsNaN(effectTime) || float.IsInfinity(effectTime) || effectTime <= 0f)
+            {
+                reason = "author prayer-use metadata EffectTime must be finite and strictly greater than zero; got '"
+                    + FormatFloat(effectTime) + "'.";
+                return false;
+            }
+
+            if (expectedBaseline != null)
+            {
+                if (!expectedBaseline.HasPrayerUseMetadata)
+                {
+                    reason = "the accepted registration has no prayer-use metadata baseline for remount validation.";
+                    return false;
+                }
+
+                if (effectTime != expectedBaseline.EffectTime
+                    || usePrayerDurationModifier != expectedBaseline.UsePrayerDurationModifier)
+                {
+                    reason = "fresh instance prayer-use metadata did not reproduce the accepted baseline: EffectTime expected '"
+                        + FormatFloat(expectedBaseline.EffectTime) + "' but got '" + FormatFloat(effectTime)
+                        + "', UsePrayerDurationModifier expected '" + expectedBaseline.UsePrayerDurationModifier
+                        + "' but got '" + usePrayerDurationModifier + "'.";
+                    return false;
+                }
+
+                acceptedBaseline = expectedBaseline;
+                reason = null;
+                return true;
+            }
+
+            acceptedBaseline = VanillaItemEffectMetadataBaseline.ForPrayerUse(effectTime, usePrayerDurationModifier);
             reason = null;
             return true;
         }
@@ -723,6 +845,11 @@ namespace Blasphemous.Framework.Stats.ItemExtensions
                 default:
                     return VanillaItemValidityMask.None;
             }
+        }
+
+        private static string FormatFloat(float value)
+        {
+            return value.ToString("R", CultureInfo.InvariantCulture);
         }
 
         private static bool TryClassifyTrigger(

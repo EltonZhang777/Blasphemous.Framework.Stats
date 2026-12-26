@@ -228,7 +228,7 @@ namespace Blasphemous.Framework.Stats.Tests
         internal List<FakeItemComponent> Components { get; } = [];
     }
 
-    internal sealed class FakeItemComponent
+    internal class FakeItemComponent
     {
         internal FakeItemComponent(Type scriptType)
         {

@@ -17,15 +17,53 @@ internal sealed class TestModCommand : AutoModCommand
     private const string SignalNote = "classification=test-only-probe-signal-not-gameplay-pass";
     private readonly TestMod _mod;
     private readonly ProbeLedger _ledger;
+    private readonly CommandOutput _output;
     private Dictionary<long, ProbeInstanceSnapshot>? _jsonBaseline;
 
     internal TestModCommand(TestMod mod)
     {
         _mod = mod;
         _ledger = ProbeJournal.Shared;
+        _output = new CommandOutput(line => ModLog.Info(line, _mod));
     }
 
     protected override string CommandName { get { return "statstest"; } }
+
+    protected override Dictionary<string, Action<string[]>> AddSubCommands()
+    {
+        Dictionary<string, Action<string[]>> actions = base.AddSubCommands();
+        foreach (string name in new List<string>(actions.Keys))
+        {
+            Action<string[]> action = actions[name];
+            actions[name] = parameters =>
+            {
+                _output.Begin();
+                try
+                {
+                    action(parameters);
+                }
+                finally
+                {
+                    string reply = _output.Complete();
+                    if (reply.Length != 0) Write(reply);
+                }
+            };
+        }
+        return actions;
+    }
+
+    protected override Dictionary<string, Action<string[]>> AddCustomSubCommands()
+    {
+        return new Dictionary<string, Action<string[]>>(StringComparer.Ordinal)
+        {
+            { "help", SubCommand_Help }
+        };
+    }
+
+    private void SubCommand_Help(string[] parameters)
+    {
+        _output.Signal("[statstest] help: status | probes | events | registrations | scenarios | prepare <id> | check <id> | equip/unequip/add/remove <RB|PR|HE|RE> | full guidance: BepInEx log");
+    }
 
     [ModSubCommand("status", "compact registration, lifecycle, and host-marker overview", null, 0)]
     private void SubCommand_Status(string[] parameters)
@@ -35,13 +73,17 @@ internal sealed class TestModCommand : AutoModCommand
         WriteLine("Shared read-only probe helpers: EffectProbe, ProbeLedger, ProbeInspector, ProbeJournal.Shared.");
         WriteLine("Use `statstest probes`, `statstest events`, `statstest registrations`, `statstest scenarios`.");
         WriteLine("No command enables, disables, replaces, or persists Stats effects or writes game flags; prepare/equip/unequip request public inventory APIs for test-only setup.");
+        _output.Signal("[statstest] status: owner=" + ModInfo.ModId + " identity=" + _mod.Name + " author=" + _mod.Author
+            + " version=" + _mod.Version + " | probe signals only, not gameplay pass | details: BepInEx log");
     }
 
     [ModSubCommand("probes", "list every probe instance, including disposed instances", null, 0)]
     private void SubCommand_Probes(string[] parameters)
     {
+        int instances = 0;
         foreach (ProbeInstanceSnapshot s in _ledger.ReadInstances())
         {
+            instances++;
             WriteLine("instance=" + s.InstanceId.ToString("D6", CultureInfo.InvariantCulture)
                 + " owner=\"" + s.Owner + "\" probe=\"" + s.Probe + "\" effect=" + s.Effect
                 + " item=" + s.ItemId + " trigger=" + s.Trigger
@@ -52,10 +94,14 @@ internal sealed class TestModCommand : AutoModCommand
                 + " lastApplyDuration=" + Number(s.LastApplyDurationSeconds)
                 + " metadata=\"" + s.Metadata + "\"");
         }
+        int summaries = 0;
         foreach (ProbeLifecycleSummary summary in ProbeInspector.Summarize(_ledger, ModInfo.ModId))
         {
+            summaries++;
             WriteLine(summary.ToSummaryLine());
         }
+        _output.Signal("[statstest] probes: logged " + instances + " instances and " + summaries
+            + " summaries to BepInEx log (probe signals only, not gameplay pass).");
     }
 
     [ModSubCommand("events", "show the most recent 120 structured probe and host markers", null, 0)]
@@ -64,14 +110,20 @@ internal sealed class TestModCommand : AutoModCommand
         List<ProbeEvent> events = new List<ProbeEvent>(_ledger.ReadEvents());
         int first = Math.Max(0, events.Count - 120);
         if (first > 0) WriteLine("... " + first + " earlier probe markers omitted; see BepInEx log.");
+        int loggedEvents = 0;
         for (int index = first; index < events.Count; index++)
         {
             WriteLine(events[index].ToLogLine());
+            loggedEvents++;
         }
+        int hostMarkers = 0;
         foreach (HostMarker marker in _mod.HostEvents.ReadMarkers())
         {
             WriteLine(marker.Line);
+            hostMarkers++;
         }
+        _output.Signal("[statstest] events: logged recent=" + loggedEvents + " omittedEarlier=" + first
+            + " hostMarkers=" + hostMarkers + " to BepInEx log (signals only, not gameplay pass).");
     }
 
     [ModSubCommand("registrations", "report accepted expectations and rejected no-factory diagnostics", null, 0)]
@@ -83,10 +135,13 @@ internal sealed class TestModCommand : AutoModCommand
     [ModSubCommand("scenarios", "list scenario ids accepted by prepare and check", null, 0)]
     private void SubCommand_Scenarios(string[] parameters)
     {
+        List<string> ids = new List<string>();
         foreach (ScenarioInfo scenario in Scenarios)
         {
             WriteLine(scenario.Id + " : " + scenario.Description);
+            ids.Add(scenario.Id);
         }
+        _output.Signal("[statstest] scenarios: " + string.Join(" ", ids.ToArray()) + " | full descriptions: BepInEx log");
     }
 
     [ModSubCommand("prepare", "prepare a scenario or print its required player actions", "<scenario-id>", 2)]
@@ -101,71 +156,82 @@ internal sealed class TestModCommand : AutoModCommand
         switch (scenario)
         {
             case "registrations":
-                Emit("[StatsCheck] scenario=registrations action=prepare status=OBSERVE_STARTUP " + SignalNote);
+                Show("[StatsCheck] scenario=registrations action=prepare status=OBSERVE_STARTUP " + SignalNote,
+                    "[statstest] prepare registrations: observe startup, run registrations + check registrations; inspect Reject warnings in BepInEx log.");
                 WriteLine("Startup markers are already in the BepInEx log. Run `statstest registrations` and `statstest check registrations`.");
                 WriteLine("For each A.Reject.* entry, inspect the Stats warning: [Stats][VanillaItemEffect] Rejected: owner='...', itemId='...', declaredType='...', trigger='...', reason=...");
                 WriteLine("No Reject Factory marker may exist. Expected accepted probes have exactly one Factory marker each at startup.");
                 break;
             case "acquire":
-                Emit("[StatsCheck] scenario=acquire action=prepare " + RemoveFamily("RB") + " " + InventoryState("RB")
-                    + " sharedFlag=" + ReadSharedFlag() + " " + SignalNote);
+                Show("[StatsCheck] scenario=acquire action=prepare " + RemoveFamily("RB") + " " + InventoryState("RB")
+                    + " sharedFlag=" + ReadSharedFlag() + " " + SignalNote,
+                    "[statstest] prepare acquire: RB01 prepared; acquire naturally, remove RB and reacquire, then check acquire. Full steps + flag boundary: BepInEx log.");
                 WriteLine("Acquire RB01 naturally on a state where the Items-owned RB01_EFFECT flag is absent for a first-acquire observation.");
                 WriteLine("Observe A.Acquire.RB01.Once and A.Acquire.RB01.Persistent ApplyEffect/RemoveEffect markers.");
                 WriteLine("Then unown/remove RB01 (statstest remove RB) and acquire it again. Persistent should apply again on the SAME instance ID; Once must be suppressed by the shared flag and must not be written by TestMod.");
                 WriteLine("TestMod never calls Core.Events.SetFlag or edits the flag. Run `statstest check acquire` and inspect sharedFlag before/after save reload or new game.");
                 break;
             case "equip":
-                Emit("[StatsCheck] scenario=equip action=prepare " + EquipAll() + " " + SignalNote);
+                Show("[StatsCheck] scenario=equip action=prepare " + EquipAll() + " " + SignalNote,
+                    "[statstest] prepare equip: RB/PR/HE/RE prepared; cycle unequip/equip, then check equip. Full steps: BepInEx log.");
                 WriteLine("Each family now has its public-API ownership/equip preparation. Observe ApplyEffect and Update markers.");
                 WriteLine("Cycle with `statstest unequip RB|PR|HE|RE`, `statstest equip RB|PR|HE|RE`, or normal game UI.");
                 WriteLine("Run `statstest check equip` after unequip/re-equip; same instance ID should accumulate applies/removes/updates.");
                 break;
             case "ability":
-                Emit("[StatsCheck] scenario=ability action=prepare " + EnsureEquipped("RB") + " " + ObserveHealing()
-                    + " " + SignalNote);
+                Show("[StatsCheck] scenario=ability action=prepare " + EnsureEquipped("RB") + " " + ObserveHealing()
+                    + " " + SignalNote,
+                    "[statstest] prepare ability: RB01 prepared; use the real Healing ability, then check ability. Full steps: BepInEx log.");
                 WriteLine("RB01 is prepared. A real ability becoming available is a game condition; TestMod does not unlock or invoke an ability.");
                 WriteLine("Use the real Healing ability while RB01 is equipped and inspect both zero and positive EffectTime probes.");
                 WriteLine("`check ability` reports the live Healing object/state and both probe summaries; zero means ability-duration-only, positive arms the Items timer.");
                 break;
             case "prayer":
-                Emit("[StatsCheck] scenario=prayer action=prepare " + EnsureEquipped("PR") + " " + ObservePrayer()
-                    + " " + SignalNote);
+                Show("[StatsCheck] scenario=prayer action=prepare " + EnsureEquipped("PR") + " " + ObservePrayer()
+                    + " " + SignalNote,
+                    "[statstest] prepare prayer: PR01 equipped; use the real prayer, then check prayer. Full steps + metadata: BepInEx log.");
                 WriteLine("Use the real equipped prayer PR01 in game. TestMod does not force-cast it.");
                 WriteLine("Compare A.PrayerUse.PR01.Modified (usePrayerDurationModifier=true, EffectTime=3) and Unmodified (false, EffectTime=2).");
                 WriteLine("The Items host owns cast timing and duration addition. Run `statstest check prayer` for observed Apply/Remove sinceApply timing and metadata.");
                 break;
             case "premount":
-                Emit("[StatsCheck] scenario=premount action=prepare status=MANUAL_STARTUP_ORDER " + InventoryState("RB")
-                    + " " + InventoryState("PR") + " " + InventoryState("HE") + " " + InventoryState("RE") + " " + SignalNote);
+                Show("[StatsCheck] scenario=premount action=prepare status=MANUAL_STARTUP_ORDER " + InventoryState("RB")
+                    + " " + InventoryState("PR") + " " + InventoryState("HE") + " " + InventoryState("RE") + " " + SignalNote,
+                    "[statstest] prepare premount: manual startup-order case; requires launch with targets already owned/equipped. Run check premount after loading. Full steps: BepInEx log.");
                 WriteLine("This cannot be fabricated from a console command: launch TestMod A on a disposable verification save where the targets are already owned/equipped BEFORE the mod's message pass.");
                 WriteLine("Do not use statstest equip for this observation. Confirm in startup log that Initialize/ApplyEffect precedes any manual equip message; run `statstest check premount` after loading.");
                 WriteLine("The check reports markers and current inventory state, but console timing alone never proves before-message attachment.");
                 break;
             case "repeated":
-                Emit("[StatsCheck] scenario=repeated action=prepare " + EquipAll() + " " + SignalNote);
+                Show("[StatsCheck] scenario=repeated action=prepare " + EquipAll() + " " + SignalNote,
+                    "[statstest] prepare repeated: targets prepared; repeat triggers on hosted items, then check repeated. Full steps: BepInEx log.");
                 WriteLine("Repeat triggers on the SAME hosted item: unequip/equip each family, cast Healing repeatedly, cast PR01 repeatedly, or remove/re-add RB01.");
                 WriteLine("Run `statstest check repeated`. Counters must grow on one instance ID; a fresh ID with Initialize would indicate a different host lifetime.");
                 break;
             case "rebuild":
-                Emit("[StatsCheck] scenario=rebuild action=prepare " + EquipAll() + " " + SignalNote);
+                Show("[StatsCheck] scenario=rebuild action=prepare " + EquipAll() + " " + SignalNote,
+                    "[statstest] prepare rebuild: record baseline IDs, cause scoped inventory recreation, then check rebuild. Full steps: BepInEx log.");
                 WriteLine("Record baseline IDs with `statstest probes`. Cause the scoped inventory recreation that destroys the live item (for example reset/new game/save reload only when that path actually rebuilds inventory).");
                 WriteLine("Expected structured causal sequence: Dispose on old ID, then Factory and Initialize on a new ID for the same probe; the old ID must never be reused.");
                 WriteLine("If the game preserves the live object instead, that is the preservation/reload observation, not a rebuild. Run `statstest check rebuild`.");
                 break;
             case "scene":
-                Emit("[StatsCheck] scenario=scene action=prepare " + EquipAll() + " " + SignalNote);
+                Show("[StatsCheck] scenario=scene action=prepare " + EquipAll() + " " + SignalNote,
+                    "[statstest] prepare scene: targets prepared; make an ordinary scene transition, then check scene. Full steps: BepInEx log.");
                 WriteLine("Make an ordinary in-game scene transition that keeps persistent inventory objects alive. Do not start a new game or reload.");
                 WriteLine("Correlate [StatsHost] event=LevelLoaded with unchanged instance IDs, no intervening Dispose, and continuing Update counters.");
                 WriteLine("Run `statstest check scene`; [StatsHost] is only a ModdingAPI lifecycle marker, not gameplay proof.");
                 break;
             case "reload":
-                Emit("[StatsCheck] scenario=reload action=prepare " + EquipAll() + " sharedFlag=" + ReadSharedFlag() + " " + SignalNote);
+                Show("[StatsCheck] scenario=reload action=prepare " + EquipAll() + " sharedFlag=" + ReadSharedFlag() + " " + SignalNote,
+                    "[statstest] prepare reload: record IDs/flag, save and reload normally, then check reload. Full steps: BepInEx log.");
                 WriteLine("Record current IDs and shared RB01_EFFECT flag. Save and reload the same verification slot normally.");
                 WriteLine("Inspect [StatsHost] event=LoadGame plus Dispose/Factory/Initialize. Reused live objects keep IDs; only a real reconstruction gets a fresh ID.");
                 WriteLine("Run `statstest check reload`; report separately whether the save replay preserved or rebuilt hosts and the flag state you observed.");
                 break;
             case "newgame":
-                Emit("[StatsCheck] scenario=newgame action=prepare " + EquipAll() + " sharedFlag=" + ReadSharedFlag() + " " + SignalNote);
+                Show("[StatsCheck] scenario=newgame action=prepare " + EquipAll() + " sharedFlag=" + ReadSharedFlag() + " " + SignalNote,
+                    "[statstest] prepare newgame: record IDs/flag, start a new game normally, then check newgame. Full steps: BepInEx log.");
                 WriteLine("Record current IDs and shared RB01_EFFECT flag. Start a new game normally through the game menu.");
                 WriteLine("Inspect [StatsHost] event=NewGame and old Dispose/fresh Factory/Initialize IDs. Report shared RB01_EFFECT flag and Once/Persistent applies after new game.");
                 WriteLine("TestMod only reports Items/game-owned flag state read-only; it does not implement or alter persistence. Run `statstest check newgame`.");
@@ -265,7 +331,7 @@ internal sealed class TestModCommand : AutoModCommand
             .Append(" rejectedFactorySilent=").Append(CountSilentDiagnostics())
             .Append('/').Append(_mod.Registrations.Diagnostics.Count)
             .Append(" rejectedDiagnosticsVisibility=external-BepInEx-log acceptanceProof=public-void-no-accepted-log ").Append(SignalNote);
-        Write(detail.ToString());
+        _output.Detail(detail.ToString());
         return builder.ToString();
     }
 
@@ -500,10 +566,13 @@ internal sealed class TestModCommand : AutoModCommand
         int baseline = _jsonBaseline == null ? 0 : _jsonBaseline.Count;
         string status = !_mod.JsonPatch.RegistrationCallReturned ? "PENDING_PUBLIC_REGISTRATION_CALL_RETURN"
             : baseline > 0 ? "PUBLIC_CALL_RETURNED_AND_BASELINE_CAPTURED" : "PENDING_HOSTED_REGISTERED_RB01";
-        Emit(Line("jsonpatch", "prepare", status,
+        Show(Line("jsonpatch", "prepare", status,
             "patch=\"" + TestModJsonPatch.PatchName + "\" publicRegisterCallReturned=" + Lower(_mod.JsonPatch.RegistrationCallReturned)
             + (string.IsNullOrEmpty(_mod.JsonPatch.FailureReason) ? string.Empty : " registrationFailure=\"" + _mod.JsonPatch.FailureReason + "\"")
-            + " baselineHostedInstances=" + baseline + " " + prep + " " + SignalNote));
+            + " baselineHostedInstances=" + baseline + " " + prep + " " + SignalNote),
+            baseline > 0
+                ? "[statstest] prepare jsonpatch: baseline captured; run statspatch activate/deactivate for testmod_a_rb01_patch, then check jsonpatch. Steps/limits: BepInEx log."
+                : "[statstest] prepare jsonpatch: baseline pending (" + status + "). Full state, setup and limits: BepInEx log.");
         WriteLine("The test-only JSON patch targets RB01 and has activeType=Manually. It requests deletion of RB01's vanilla NormalDmgReduction Bonus/Value 0.1/1 effect and addition of an OnEquip NormalDmgReduction Bonus/Value 0.25/1 stat effect. The public registration call returning is not proof Stats accepted it. The patch is embedded in TestMod A and materialized only into its own content folder; no production resource is changed.");
         WriteLine("Patch content and the model JSON mapping are statically checked; actual matching, apply success and restoration/revert behavior are not proven until run in game. The baseline includes only currently hosted registered RB01 external probes.");
         WriteLine("With RB01 externally hosted, run existing Stats console commands: `statspatch activate " + TestModJsonPatch.PatchName + "`, follow its immediate/next-level-load message, then `statspatch deactivate " + TestModJsonPatch.PatchName + "` and follow its message.");
@@ -565,13 +634,17 @@ internal sealed class TestModCommand : AutoModCommand
 
     private void Emit(string line)
     {
-        WriteLine(line);
-        ModLog.Info(line, _mod);
+        _output.Signal(line);
+    }
+
+    private void Show(string fullLine, string consoleLine)
+    {
+        _output.Signal(fullLine, consoleLine);
     }
 
     private void WriteLine(string line)
     {
-        Write(line);
+        _output.Detail(line);
     }
 
     private string Line(string scenario, string action, string status, string facts)

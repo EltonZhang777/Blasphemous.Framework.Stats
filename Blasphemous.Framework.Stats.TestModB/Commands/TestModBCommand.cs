@@ -3,6 +3,8 @@ using Blasphemous.Framework.Stats.TestModB.Effects;
 using Blasphemous.Framework.Stats.TestModB.Verification;
 using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.CheatConsole;
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 namespace Blasphemous.Framework.Stats.TestModB.Commands;
@@ -12,23 +14,63 @@ internal sealed class TestModBCommand : AutoModCommand
     private const string SignalNote = "classification=test-only-probe-signal-not-gameplay-pass";
     private readonly TestModB _mod;
     private readonly ProbeLedger _ledger;
+    private readonly CommandOutput _output;
 
     internal TestModBCommand(TestModB mod)
     {
         _mod = mod;
         _ledger = ProbeJournal.Shared;
+        _output = new CommandOutput(line => ModLog.Info(line, _mod));
     }
 
     protected override string CommandName { get { return "statstestb"; } }
 
+    protected override Dictionary<string, Action<string[]>> AddSubCommands()
+    {
+        Dictionary<string, Action<string[]>> actions = base.AddSubCommands();
+        foreach (string name in new List<string>(actions.Keys))
+        {
+            Action<string[]> action = actions[name];
+            actions[name] = parameters =>
+            {
+                _output.Begin();
+                try
+                {
+                    action(parameters);
+                }
+                finally
+                {
+                    string reply = _output.Complete();
+                    if (reply.Length != 0) Write(reply);
+                }
+            };
+        }
+        return actions;
+    }
+
+    protected override Dictionary<string, Action<string[]>> AddCustomSubCommands()
+    {
+        return new Dictionary<string, Action<string[]>>(StringComparer.Ordinal)
+        {
+            { "help", SubCommand_Help }
+        };
+    }
+
+    private void SubCommand_Help(string[] parameters)
+    {
+        _output.Signal("[statstestb] help: status | registrations | additive | conflict | checks | full details: BepInEx log");
+    }
+
     [ModSubCommand("status", "TestMod B identity, declared dependencies, and evidence boundary", null, 0)]
     private void SubCommand_Status(string[] parameters)
     {
-        Emit("[StatsBCheck] check=status ownerB=\"" + ModInfo.ModId + "\" identity=\"" + _mod.Name
+        string full = "[StatsBCheck] check=status ownerB=\"" + ModInfo.ModId + "\" identity=\"" + _mod.Name
             + "\" author=\"" + _mod.Author + "\" version=\"" + _mod.Version
             + "\" declaredDependencyA=\"" + ModInfo.DependencyAModId
             + "\" declaredDependencyAVersion=\"" + ModInfo.DependencyAVersion
-            + "\" declaredModdingApiDependency=\"3.0.1\" " + SignalNote);
+            + "\" declaredModdingApiDependency=\"3.0.1\" " + SignalNote;
+        _output.Signal(full, "[statstestb] status: B identity=\"" + _mod.Name + "\" version=" + _mod.Version
+            + " | probe signals only, not gameplay pass | commands: registrations additive conflict checks | details: BepInEx log");
         WriteLine("Shared read-only probes: supplied by TestMod A Probing; this mod only reads the shared ledger through that public helper surface.");
         WriteLine("Use `statstestb registrations`, `statstestb additive`, `statstestb conflict`, `statstestb checks`. These commands do not mutate game state, inventory, saves, Stats registration state, or the probe ledger.");
         WriteLine("A probe callback, void registration return, and this test console output do not prove acceptance, player-visible effect behavior, or gameplay pass. Retain external BepInEx/Stats diagnostics and player observations.");
@@ -62,13 +104,16 @@ internal sealed class TestModBCommand : AutoModCommand
     private void ReportRegistrations()
     {
         TestModBRegistrationReport report = _mod.Registrations;
-        Emit("[StatsBCheck] check=registrations ownerB=\"" + ModInfo.ModId
+        string full = "[StatsBCheck] check=registrations ownerB=\"" + ModInfo.ModId
             + "\" additiveCandidateCalls=" + report.Additive.Count
             + " conflictClaimCalls=" + (report.Conflict == null ? 0 : 1)
-            + " classification=\"registration-call-signals-only-not-acceptance-or-rejection-proof\"");
+            + " classification=\"registration-call-signals-only-not-acceptance-or-rejection-proof\"";
+        _output.Signal(full, "[statstestb] registrations: additiveCandidateCalls=" + report.Additive.Count
+            + " conflictClaimCalls=" + (report.Conflict == null ? 0 : 1)
+            + " | call signals only, not acceptance/rejection proof | details: BepInEx log");
         foreach (AdditiveRegistrationRecord record in report.Additive)
         {
-            Emit("[StatsBCheck] check=registration-line ownerB=\"" + ModInfo.ModId
+            Detail("[StatsBCheck] check=registration-line ownerB=\"" + ModInfo.ModId
                 + "\" role=AdditiveCandidate item=" + record.ItemId + " trigger=" + record.Trigger
                 + " declaredType=\"" + record.DeclaredType + "\" probe=\"" + record.Probe
                 + "\" peerOwner=\"" + record.PeerOwner + "\" peerProbe=\"" + record.PeerProbe
@@ -81,7 +126,7 @@ internal sealed class TestModBCommand : AutoModCommand
         if (report.Conflict != null)
         {
             ConflictRegistrationRecord record = report.Conflict;
-            Emit("[StatsBCheck] check=registration-line ownerB=\"" + ModInfo.ModId
+            Detail("[StatsBCheck] check=registration-line ownerB=\"" + ModInfo.ModId
                 + "\" role=CompetingOnceClaim item=" + record.ItemId + " trigger=" + record.Trigger
                 + " declaredType=\"" + record.DeclaredType + "\" probe=\"" + record.Probe
                 + "\" peerOwner=\"" + record.PeerOwner + "\" peerProbe=\"" + record.PeerProbe
@@ -89,7 +134,7 @@ internal sealed class TestModBCommand : AutoModCommand
                 + " returnedByPublicCall=" + Lower(record.PublicCallReturned)
                 + " threw=\"" + record.ExceptionType
                 + "\" callEvidence=\"not-acceptance-or-rejection-proof-use-statstestb-conflict-and-external-log\"");
-            Emit("[StatsBCheck] check=expected-external-diagnostic ownerB=\"" + ModInfo.ModId
+            Detail("[StatsBCheck] check=expected-external-diagnostic ownerB=\"" + ModInfo.ModId
                 + "\" visibility=\"Tests-do-not-prove-emission-requires-player-inspection-of-BepInEx-log\""
                 + " expected=\"" + record.ExpectedDiagnostic + "\"");
         }
@@ -106,7 +151,7 @@ internal sealed class TestModBCommand : AutoModCommand
             CoexistencePairObservation observation = CoexistenceInspector.InspectAdditive(
                 _ledger, ModInfo.ModId, record.Probe, record.PeerOwner, record.PeerProbe,
                 record.ItemId, record.Trigger);
-            Emit(observation.ToLogLine());
+            Detail(observation.ToLogLine());
             if (observation.BothApplyMarkersObserved)
             {
                 both++;
@@ -131,9 +176,10 @@ internal sealed class TestModBCommand : AutoModCommand
             overall = "ADDITIVE_APPLY_MARKERS_PENDING";
         }
 
-        Emit("[StatsBCheck] check=additive ownerB=\"" + ModInfo.ModId
+        string full = "[StatsBCheck] check=additive ownerB=\"" + ModInfo.ModId
             + "\" candidates=" + candidates + " bothApplyObserved=" + both
-            + " overall=\"" + overall + "\" " + SignalNote);
+            + " overall=\"" + overall + "\" " + SignalNote;
+        _output.Signal(full, "[statstestb] additive " + both + "/" + candidates + " " + overall + " (not gameplay pass)");
         WriteLine("Additive success requires each side to have at least one Initialize event followed later in ledger order by an ApplyEffect event on the same probe instance, with exact owner, probe, item, and trigger. Aggregate counts alone never qualify: ApplyEffect before Initialize on its instance (even when Initialize and ApplyEffect were both counted), an apply-only or initialize-only instance, and Initialize/ApplyEffect split across different instances remain pending. When neither side qualifies and at least one ApplyEffect lacked an earlier Initialize on that instance, the status is APPLY_BEFORE_INITIALIZE_MARKERS_UNORDERED. A later qualifying Initialize-then-ApplyEffect pair can still qualify even if an unordered ApplyEffect occurred earlier; historical qualifying markers remain observed after Dispose. These are author callbacks only. They do not prove host acceptance, visible damage, timing, inventory state, persistence, or gameplay pass; retain player observations for those claims.");
     }
 
@@ -149,11 +195,14 @@ internal sealed class TestModBCommand : AutoModCommand
         ConflictCoexistenceObservation observation = CoexistenceInspector.InspectConflict(
             _ledger, ModInfo.ModId, record.Probe, record.PeerOwner, record.PeerProbe,
             record.ItemId, record.Trigger);
-        Emit(observation.ToLogLine());
-        Emit("[StatsBCheck] check=conflict ownerB=\"" + ModInfo.ModId + "\" status=\"" + observation.Status
+        Detail(observation.ToLogLine());
+        string full = "[StatsBCheck] check=conflict ownerB=\"" + ModInfo.ModId + "\" status=\"" + observation.Status
             + "\" competitorOnlyFactoryDiscarded=" + Lower(observation.CompetitorOnlyFactoryDiscarded)
             + "\" acceptedOnceIntactObserved=" + Lower(observation.AcceptedOnceIntactObserved)
-            + "\" statsRejectionDiagnosticVisibility=\"external-BepInEx-log-only\" " + SignalNote);
+            + "\" statsRejectionDiagnosticVisibility=\"external-BepInEx-log-only\" " + SignalNote;
+        _output.Signal(full, "[statstestb] conflict " + observation.Status
+            + " factoryDiscard=" + Lower(observation.CompetitorOnlyFactoryDiscarded)
+            + " AIntact=" + Lower(observation.AcceptedOnceIntactObserved) + " (not gameplay pass)");
         WriteLine("Expected Stats rejection diagnostic (Stats owns emission; B only records the expected text):");
         WriteLine(record.ExpectedDiagnostic);
         WriteLine("B registration public call: returnedByPublicCall=" + Lower(record.PublicCallReturned)
@@ -164,13 +213,17 @@ internal sealed class TestModBCommand : AutoModCommand
 
     private void Emit(string line)
     {
-        WriteLine(line);
-        ModLog.Info(line, _mod);
+        _output.Signal(line);
+    }
+
+    private void Detail(string line)
+    {
+        _output.Detail(line);
     }
 
     private void WriteLine(string line)
     {
-        Write(line);
+        _output.Detail(line);
     }
 
     private static string Lower(bool value)

@@ -1,10 +1,10 @@
+using Blasphemous.Framework.Stats.ItemExtensions;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
-using Blasphemous.Framework.Stats.ItemExtensions;
 using Xunit;
 
 namespace Blasphemous.Framework.Stats.Tests

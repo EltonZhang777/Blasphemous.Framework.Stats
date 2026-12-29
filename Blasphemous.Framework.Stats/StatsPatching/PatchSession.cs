@@ -56,8 +56,14 @@ internal sealed class PatchSession
     internal IRelicBellMechanicsHost RelicBellMechanicsHost { get; set; } = UnityRelicMechanicsHost.Instance;
 
     /// <summary>
-    /// Reports a rejected item patch, a losing Relic gate claim, or a malformed Relic rule. Tests
-    /// capture the diagnostics instead of reading the mod log.
+    /// The loaded-scene port used by the Relic authored-field pass. Tests substitute a plain-data
+    /// host holding fake field values.
+    /// </summary>
+    internal IRelicFieldHost RelicFieldHost { get; set; } = UnityRelicFieldHost.Instance;
+
+    /// <summary>
+    /// Reports a rejected item patch, a losing Relic gate, bell, or field claim, or a malformed Relic
+    /// rule. Tests capture the diagnostics instead of reading the mod log.
     /// </summary>
     internal Action<string> ReportConflict { get; set; } = message => ModLog.Warn(message);
     /// <summary>
@@ -156,8 +162,8 @@ internal sealed class PatchSession
 
     /// <summary>
     /// Activates a patch. While a game scene is loaded the item and Relic mechanics passes run
-    /// immediately, so applied effects, bound Relic gates, and the prayer spec match the reported
-    /// state instead of waiting for a level load.
+    /// immediately, so applied effects, bound Relic gates, overridden Relic consumer fields, and the
+    /// prayer spec match the reported state instead of waiting for a level load.
     /// </summary>
     /// <returns><c>true</c> when the live passes ran immediately.</returns>
     internal bool Activate(BaseStatsPatch patch)
@@ -176,9 +182,10 @@ internal sealed class PatchSession
     }
     /// <summary>
     /// Deactivates a patch. While a game scene is loaded the item and Relic mechanics passes run
-    /// immediately, so no interval leaves hits disabled while item effects remain applied and a
-    /// deactivated Relic gate returns to vanilla evaluation; outside a scene the new activation state
-    /// is only recorded and the next level load reconciles it.
+    /// immediately, so no interval leaves hits disabled while item effects remain applied, a
+    /// deactivated Relic gate returns to vanilla evaluation, and overridden Relic consumer fields are
+    /// restored to their captured authored values; outside a scene the new activation state is only
+    /// recorded and the next level load reconciles it.
     /// </summary>
     /// <returns><c>true</c> when the live passes ran immediately.</returns>
     internal bool Deactivate(BaseStatsPatch patch)
@@ -279,12 +286,17 @@ internal sealed class PatchSession
     /// <summary>
     /// Runs one Relic mechanics pass over the current registration snapshot. Activation is refreshed
     /// for every registered Relic mechanics patch, rule ownership is resolved by first active
-    /// registration, and bound gate results are reconciled with the live targets supplied by
-    /// <see cref="RelicMechanicsHost"/>.
+    /// registration, and all three rule kinds are reconciled: bound gate results with the live targets
+    /// supplied by <see cref="RelicMechanicsHost"/>, bell timing and intensity plans with the live
+    /// targets supplied by <see cref="RelicBellMechanicsHost"/>, and authored FaithPlatform and
+    /// MudAreaEffect field overrides with the loaded components supplied by
+    /// <see cref="RelicFieldHost"/>.
     /// </summary>
     /// <remarks>
-    /// The pass never writes a target. Removing or replacing a binding makes the next named call
-    /// evaluate through the vanilla action again, including after a scene load or deactivation.
+    /// Gate and bell rules are read-only. Field rules write only the captured authored fields of
+    /// loaded, eligible authored components and restore them on deactivation or revert; removing or
+    /// replacing a gate or bell binding makes the next named call or computation evaluate through the
+    /// vanilla path again, including after a scene load or deactivation.
     /// </remarks>
     internal void RunRelicMechanicsPass()
     {
@@ -339,7 +351,8 @@ internal sealed class PatchSession
     private RelicMechanicsRuntime RelicMechanics =>
         _relicMechanics ??= new RelicMechanicsRuntime(
             new RelicGateOverridePass(() => RelicMechanicsHost),
-            new RelicBellOverridePass(() => RelicBellMechanicsHost));
+            new RelicBellOverridePass(() => RelicBellMechanicsHost),
+            new RelicFieldOverridePass(() => RelicFieldHost));
 
     /// <summary>
     /// Assigns every item targeted by an active patch to the first active patch that reaches it in

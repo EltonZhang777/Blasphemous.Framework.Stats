@@ -4,14 +4,18 @@ using System.Collections.Generic;
 namespace Blasphemous.Framework.Stats.StatsPatching.RelicMechanics;
 
 /// <summary>
-/// A stats patch that authors named Relic gameplay gates and computed bell mechanics while active.
+/// A stats patch that authors named Relic gameplay gates, computed bell mechanics, and Relic
+/// consumer fields while active.
 /// </summary>
 /// <remarks>
 /// The patch participates in the normal stats-patch registration, activation, conflict, and pass
-/// lifecycle. Gate rules never equip or grant a Relic: only the evaluation result of a listed named
-/// PlayMaker call site is redirected. Bell rules feed the real bell's detection timing and intensity
-/// computation without serializing or rewriting presentation, audio, or debug state. Real Relic slots,
-/// the owned Relic list, save data, UI, and other inventory callers are unaffected.
+/// lifecycle. It never equips or grants a Relic: gate rules redirect only the evaluation result of a
+/// listed named PlayMaker call site, bell rules feed the real bell's detection timing and intensity
+/// computation without rewriting presentation, audio, or debug state, and field rules override only
+/// the listed authored fields of loaded <c>FaithPlatform</c> and <c>MudAreaEffect</c> components.
+/// Real Relic slots, the owned Relic list, save data, UI, and other inventory callers are unaffected.
+/// The three rule lists are optional and additive: a patch may carry any combination of gate, bell,
+/// and field rules.
 /// </remarks>
 public class RelicMechanicsPatch : BaseStatsPatch
 {
@@ -19,9 +23,9 @@ public class RelicMechanicsPatch : BaseStatsPatch
     /// Named Relic gate rules checked during each Relic mechanics pass.
     /// </summary>
     /// <remarks>
-    /// A missing, null, or empty list is diagnosed when the patch authors no bell rules. A bell-only
-    /// patch may omit this list without a diagnostic. An invalid rule is diagnosed and skipped without
-    /// preventing other valid rules in the same patch from taking effect.
+    /// A missing, null, or empty list is diagnosed when the patch authors no bell or field rules. A
+    /// bell-only or field-only patch may omit this list without a diagnostic. An invalid rule is
+    /// diagnosed and skipped without preventing other valid rules in the same patch from taking effect.
     /// </remarks>
     public List<RelicGateRule> gateRules = [];
 
@@ -34,6 +38,16 @@ public class RelicMechanicsPatch : BaseStatsPatch
     /// retain their vanilla values. Invalid rules are diagnosed and skipped as a whole.
     /// </remarks>
     public List<RelicBellRule> bellRules = [];
+
+    /// <summary>
+    /// Authored consumer field rules checked during each Relic mechanics pass.
+    /// </summary>
+    /// <remarks>
+    /// A missing or null list is diagnosed by the pass. An empty list is allowed so gate-only and
+    /// bell-only patches produced before field rules existed stay valid. An invalid rule is diagnosed
+    /// and skipped without preventing other valid rules in the same patch from taking effect.
+    /// </remarks>
+    public List<RelicFieldRule> fieldRules = [];
 }
 
 /// <summary>

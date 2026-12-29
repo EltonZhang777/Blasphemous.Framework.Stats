@@ -74,7 +74,8 @@ internal static class PatchController
     }
 
     /// <summary>
-    /// Reconciles active Relic mechanics rules with the live named gameplay gates in this scene.
+    /// Reconciles active Relic mechanics rules with this scene: named gameplay gates, computed bell
+    /// mechanics, and authored consumer fields (with captured-value restoration).
     /// </summary>
     internal static void PatchRelicMechanics()
     {

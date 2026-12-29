@@ -79,19 +79,21 @@ internal static class RelicGateResolver
             if (patch == null)
                 continue;
 
-            // A patch that authors only bell mechanics is not a malformed gate patch. Keep the
-            // original missing-gate diagnostics for every patch without bell rules.
+            // A patch that authors only bell mechanics or consumer field rules is not a malformed
+            // gate patch. Keep the original missing-gate diagnostics for every patch without either.
             bool authorsBellRules = patch.bellRules != null && patch.bellRules.Count > 0;
+            bool authorsFieldRules = patch.fieldRules != null && patch.fieldRules.Count > 0;
+            bool authorsOtherRules = authorsBellRules || authorsFieldRules;
             if (patch.gateRules == null)
             {
-                if (!authorsBellRules)
+                if (!authorsOtherRules)
                     reportDiagnostic($"Relic mechanics patch `{patch.name}` has no gateRules list; no Relic gates applied");
                 continue;
             }
 
             if (patch.gateRules.Count == 0)
             {
-                if (!authorsBellRules)
+                if (!authorsOtherRules)
                     reportDiagnostic($"Relic mechanics patch `{patch.name}` has no gateRules; no Relic gates applied");
                 continue;
             }

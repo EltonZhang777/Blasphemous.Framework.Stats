@@ -50,6 +50,12 @@ internal sealed class PatchSession
     internal IRelicMechanicsHost RelicMechanicsHost { get; set; } = UnityRelicMechanicsHost.Instance;
 
     /// <summary>
+    /// The read-only bell mechanics port used by the independent bell pass. Tests substitute a
+    /// plain-data host; production uses the same Unity read-only host as the gate pass.
+    /// </summary>
+    internal IRelicBellMechanicsHost RelicBellMechanicsHost { get; set; } = UnityRelicMechanicsHost.Instance;
+
+    /// <summary>
     /// Reports a rejected item patch, a losing Relic gate claim, or a malformed Relic rule. Tests
     /// capture the diagnostics instead of reading the mod log.
     /// </summary>
@@ -306,8 +312,34 @@ internal sealed class PatchSession
         return RelicMechanics.TryOverrideRelicGate(target, observation, out forcedResult);
     }
 
+    /// <summary>
+    /// Returns the reconciled effective bell plan for one live handle, or <c>false</c> when the
+    /// handle is not owned by an active bell rule. Harmony adapters use this to feed the game's own
+    /// timing and intensity computation; no game state is written.
+    /// </summary>
+    internal bool TryGetRelicBellPlan(object target, out RelicBellPlan plan)
+    {
+        return RelicMechanics.TryGetRelicBellPlan(target, out plan);
+    }
+
+    /// <summary>
+    /// Completes an intensity level computed by the real game arithmetic for a bound bell handle.
+    /// An unbound handle returns the computed level unchanged. The return value reports whether a
+    /// bell rule claimed the handle.
+    /// </summary>
+    internal bool CompleteRelicBellIntensity(
+        object target,
+        int computedLevel,
+        float normalizedProgress,
+        out int effectiveLevel)
+    {
+        return RelicMechanics.TryCompleteRelicBellIntensity(target, computedLevel, normalizedProgress, out effectiveLevel);
+    }
+
     private RelicMechanicsRuntime RelicMechanics =>
-        _relicMechanics ??= new RelicMechanicsRuntime(new RelicGateOverridePass(() => RelicMechanicsHost));
+        _relicMechanics ??= new RelicMechanicsRuntime(
+            new RelicGateOverridePass(() => RelicMechanicsHost),
+            new RelicBellOverridePass(() => RelicBellMechanicsHost));
 
     /// <summary>
     /// Assigns every item targeted by an active patch to the first active patch that reaches it in

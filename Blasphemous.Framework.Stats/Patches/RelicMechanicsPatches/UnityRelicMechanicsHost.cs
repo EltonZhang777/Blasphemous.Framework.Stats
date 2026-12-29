@@ -5,6 +5,7 @@ using HutongGames.PlayMaker;
 using System.Collections.Generic;
 using Tools.Playmaker2;
 using Tools.Playmaker2.Condition;
+using Tools.Items;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -15,7 +16,7 @@ namespace Blasphemous.Framework.Stats.Patches.RelicMechanicsPatches;
 /// them as plain observations for the pure core. It never invokes an FSM action, changes a
 /// condition's fields, or writes inventory, save, UI, or camera state.
 /// </summary>
-internal sealed class UnityRelicMechanicsHost : IRelicMechanicsHost
+internal sealed class UnityRelicMechanicsHost : IRelicMechanicsHost, IRelicBellMechanicsHost
 {
     internal static UnityRelicMechanicsHost Instance { get; } = new UnityRelicMechanicsHost();
 
@@ -83,6 +84,26 @@ internal sealed class UnityRelicMechanicsHost : IRelicMechanicsHost
                     targets.Add(new RelicGateLiveTarget(action, observation));
                 }
             }
+        }
+
+        return targets;
+    }
+
+    /// <summary>
+    /// Enumerates all bell components belonging to loaded scenes, including inactive objects and
+    /// components on prefab instances. Assets without a valid scene are excluded. The components are
+    /// never modified; their timing and intensity fields remain owned by the game's own update flow.
+    /// </summary>
+    public IEnumerable<RelicBellLiveTarget> FindLiveBellTargets()
+    {
+        var targets = new List<RelicBellLiveTarget>();
+        IncorruptHandBell[] bells = Resources.FindObjectsOfTypeAll<IncorruptHandBell>();
+        foreach (IncorruptHandBell bell in bells)
+        {
+            if (bell == null || bell.gameObject == null || !bell.gameObject.scene.IsValid())
+                continue;
+
+            targets.Add(new RelicBellLiveTarget(bell, RelicBellIds.IncorruptHandBell));
         }
 
         return targets;

@@ -79,15 +79,20 @@ internal static class RelicGateResolver
             if (patch == null)
                 continue;
 
+            // A patch that authors only bell mechanics is not a malformed gate patch. Keep the
+            // original missing-gate diagnostics for every patch without bell rules.
+            bool authorsBellRules = patch.bellRules != null && patch.bellRules.Count > 0;
             if (patch.gateRules == null)
             {
-                reportDiagnostic($"Relic mechanics patch `{patch.name}` has no gateRules list; no Relic gates applied");
+                if (!authorsBellRules)
+                    reportDiagnostic($"Relic mechanics patch `{patch.name}` has no gateRules list; no Relic gates applied");
                 continue;
             }
 
             if (patch.gateRules.Count == 0)
             {
-                reportDiagnostic($"Relic mechanics patch `{patch.name}` has no gateRules; no Relic gates applied");
+                if (!authorsBellRules)
+                    reportDiagnostic($"Relic mechanics patch `{patch.name}` has no gateRules; no Relic gates applied");
                 continue;
             }
 
@@ -338,6 +343,37 @@ internal sealed class RelicMechanicsRuntime
         }
 
         forcedResult = false;
+        return false;
+    }
+
+    internal bool TryGetRelicBellPlan(object target, out RelicBellPlan plan)
+    {
+        foreach (IRelicMechanicsRulePass pass in _passes)
+        {
+            if (pass is IRelicBellPlanSource source && source.TryGetPlan(target, out plan))
+                return true;
+        }
+
+        plan = null;
+        return false;
+    }
+
+    internal bool TryCompleteRelicBellIntensity(
+        object target,
+        int computedLevel,
+        float normalizedProgress,
+        out int effectiveLevel)
+    {
+        foreach (IRelicMechanicsRulePass pass in _passes)
+        {
+            if (pass is IRelicBellIntensitySource source
+                && source.TryCompleteIntensity(target, computedLevel, normalizedProgress, out effectiveLevel))
+            {
+                return true;
+            }
+        }
+
+        effectiveLevel = computedLevel;
         return false;
     }
 }

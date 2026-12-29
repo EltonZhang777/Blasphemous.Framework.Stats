@@ -4,13 +4,14 @@ using System.Collections.Generic;
 namespace Blasphemous.Framework.Stats.StatsPatching.RelicMechanics;
 
 /// <summary>
-/// A stats patch that changes the result of named Relic gameplay gates while it is active.
+/// A stats patch that authors named Relic gameplay gates and computed bell mechanics while active.
 /// </summary>
 /// <remarks>
 /// The patch participates in the normal stats-patch registration, activation, conflict, and pass
-/// lifecycle. It never equips or grants a Relic: only the evaluation result of a listed named
-/// PlayMaker call site is redirected. Real Relic slots, the owned Relic list, save data, UI, and
-/// other inventory callers are unaffected.
+/// lifecycle. Gate rules never equip or grant a Relic: only the evaluation result of a listed named
+/// PlayMaker call site is redirected. Bell rules feed the real bell's detection timing and intensity
+/// computation without serializing or rewriting presentation, audio, or debug state. Real Relic slots,
+/// the owned Relic list, save data, UI, and other inventory callers are unaffected.
 /// </remarks>
 public class RelicMechanicsPatch : BaseStatsPatch
 {
@@ -18,10 +19,21 @@ public class RelicMechanicsPatch : BaseStatsPatch
     /// Named Relic gate rules checked during each Relic mechanics pass.
     /// </summary>
     /// <remarks>
-    /// A missing, null, or empty list is diagnosed by the pass. An invalid rule is diagnosed and
-    /// skipped without preventing other valid rules in the same patch from taking effect.
+    /// A missing, null, or empty list is diagnosed when the patch authors no bell rules. A bell-only
+    /// patch may omit this list without a diagnostic. An invalid rule is diagnosed and skipped without
+    /// preventing other valid rules in the same patch from taking effect.
     /// </remarks>
     public List<RelicGateRule> gateRules = [];
+
+    /// <summary>
+    /// Authored bell mechanics rules checked during each Relic mechanics pass.
+    /// </summary>
+    /// <remarks>
+    /// This list is optional and independent of <see cref="gateRules"/>. A missing, null, or empty list
+    /// contributes no bell claims. Each rule replaces only the bell fields it authors; omitted fields
+    /// retain their vanilla values. Invalid rules are diagnosed and skipped as a whole.
+    /// </remarks>
+    public List<RelicBellRule> bellRules = [];
 }
 
 /// <summary>

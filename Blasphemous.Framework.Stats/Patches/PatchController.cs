@@ -55,6 +55,10 @@ internal static class PatchController
                 patch.statsPatches.ForEach(x => x.SetValueToAllTargets());
             }
         }
+
+        // Legacy writes above keep their original sequential behavior. The separate owned reach
+        // pass resolves first-registered ownership and consumer-boundary overrides.
+        session.ReconcilePenitentReach();
     }
 
     /// <summary>

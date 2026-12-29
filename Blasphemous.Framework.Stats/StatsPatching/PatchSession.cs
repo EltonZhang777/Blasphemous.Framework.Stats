@@ -1,7 +1,9 @@
 using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.Patches;
+using Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.PenitentStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Blasphemous.Framework.Stats.StatsPatching.PenitentReach;
 using Blasphemous.ModdingAPI;
 using Blasphemous.ModdingAPI.Helpers;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
@@ -30,11 +32,31 @@ internal sealed class PatchSession
     private readonly List<BaseStatsPatch> _registrations = [];
     private readonly Dictionary<BaseStatsPatch, PatchRuntimeState> _runtimeStates = [];
     private readonly Dictionary<InventoryItemData, ItemPatchApplier> _appliers = [];
+    private IPenitentReachHost _reachHost = UnityPenitentReachHost.Instance;
+    private PenitentReachCoordinator _reach;
 
     /// <summary>
     /// The game port the appliers and the item pass drive. Tests substitute a fake host.
     /// </summary>
     internal IItemPatchHost Host { get; set; } = UnityItemPatchHost.Instance;
+
+    /// <summary>
+    /// The Penitent reach host. Tests substitute a fake host at the same narrow port.
+    /// </summary>
+    internal IPenitentReachHost ReachHost
+    {
+        get => _reachHost;
+        set
+        {
+            _reachHost = value ?? UnityPenitentReachHost.Instance;
+            _reach = null;
+        }
+    }
+
+    /// <summary>
+    /// The single Penitent reach coordinator owned by this session.
+    /// </summary>
+    internal PenitentReachCoordinator Reach => _reach ?? (_reach = new PenitentReachCoordinator(_reachHost));
 
     /// <summary>
     /// Whether a game scene is loaded, which decides if a deactivation can update item stats right away.
@@ -116,7 +138,21 @@ internal sealed class PatchSession
     /// <summary>
     /// Sets the activation state directly, as manual control does.
     /// </summary>
-    internal void SetActive(BaseStatsPatch patch, bool active) => GetState(patch).IsActive = active;
+    internal void SetActive(BaseStatsPatch patch, bool active)
+    {
+        GetState(patch).IsActive = active;
+        if (patch is PenitentStatsPatch)
+            ReconcilePenitentReach();
+    }
+
+    /// <summary>
+    /// Reconciles Penitent-owned reach claims after the legacy Penitent write pass. Legacy writes are
+    /// not inspected or changed here; only active owned sections flow through the coordinator.
+    /// </summary>
+    internal void ReconcilePenitentReach()
+    {
+        Reach.Reconcile(CreateSnapshot(), IsActive);
+    }
 
     /// <summary>
     /// Whether the patch holds applied state that a later pass has to revert.

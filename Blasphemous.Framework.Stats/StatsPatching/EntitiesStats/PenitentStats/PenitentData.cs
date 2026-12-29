@@ -13,6 +13,10 @@ public class PenitentData : IValueAccessor<Penitent>, IStatsPatchable
 {
     [JsonProperty] public EntityStatsValues_Penitent entityStats = new();
     [JsonProperty] public PlatformCharacterControllerValues_Penitent platformCharacterController = new();
+    /// <summary>
+    /// Gets or sets the optional typed live overrides, separate from the legacy attribute snapshots.
+    /// </summary>
+    [JsonProperty] public PenitentOwnedValues owned = new();
 
     /// <inheritdoc/>
     public void GetValueFrom(Penitent obj)

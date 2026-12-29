@@ -35,6 +35,26 @@
     ]
   },
   {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents.PenitentOwnedAttributeValues",
+    "fields": [
+      {
+        "name": "criticalChance",
+        "type": "System.Single?",
+        "jsonName": "criticalChance"
+      }
+    ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents.PenitentOwnedValues",
+    "fields": [
+      {
+        "name": "attributes",
+        "type": "Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.SubComponents.PenitentOwnedAttributeValues",
+        "jsonName": "attributes"
+      }
+    ]
+  },
+  {
     "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.BaseInventoryObjectValues",
     "fields": [
       {

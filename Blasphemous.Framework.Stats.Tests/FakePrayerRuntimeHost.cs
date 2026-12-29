@@ -21,6 +21,14 @@ namespace Blasphemous.Framework.Stats.Tests
         private FakePR09StormController _pr09Controller = null!;
         private readonly List<PR08ShieldSystemFields> _pr08WriteMasks = [];
         private readonly List<PR08ShieldSystemFields> _pr08RestoreMasks = [];
+        private readonly List<PR101GuardianFields> _pr101WriteMasks = [];
+        private readonly List<PR101GuardianFields> _pr101RestoreMasks = [];
+
+        /// <summary>
+        /// Simulated shared Penitent DamageMultiplier.Final read by the native guardian hit
+        /// formula. It is deliberately read-only: no host operation can write it.
+        /// </summary>
+        internal const float SharedPenitentDamageMultiplier = 1.5f;
 
         internal IReadOnlyList<string> Calls => _calls;
         internal IReadOnlyList<string> RouteCalls => _routeCalls;
@@ -31,6 +39,9 @@ namespace Blasphemous.Framework.Stats.Tests
         internal IReadOnlyList<PR08ShieldSystemFields> PR08WriteMasks => _pr08WriteMasks;
         internal IReadOnlyList<PR08ShieldSystemFields> PR08RestoreMasks => _pr08RestoreMasks;
         internal int PR08ReadCount { get; private set; }
+        internal IReadOnlyList<PR101GuardianFields> PR101WriteMasks => _pr101WriteMasks;
+        internal IReadOnlyList<PR101GuardianFields> PR101RestoreMasks => _pr101RestoreMasks;
+        internal int PR101ReadCount { get; private set; }
         internal int ReadCount { get; private set; }
 
         internal FakeSwordController InstallSwordController(float lifeDrain = 0.25f)
@@ -115,6 +126,29 @@ namespace Blasphemous.Framework.Stats.Tests
         {
             if (shieldSystem != null)
                 shieldSystem.Alive = false;
+        }
+
+        internal FakePR101Guardian InstallPR101Guardian(
+            object ownerTarget,
+            float baseStrength = 180f,
+            float actionCooldown = 0.7f,
+            float attackDistance = 2f,
+            float followDistanceMin = 2f,
+            float followDistanceMax = 5f)
+        {
+            return new FakePR101Guardian(
+                ownerTarget,
+                baseStrength,
+                actionCooldown,
+                attackDistance,
+                followDistanceMin,
+                followDistanceMax);
+        }
+
+        internal void DestroyPR101Guardian(FakePR101Guardian guardian)
+        {
+            if (guardian != null)
+                guardian.Alive = false;
         }
 
         internal void ClearRouteCalls()
@@ -349,6 +383,87 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.DeployTime = original.DeployTime;
         }
 
+        public bool IsPR101GuardianAlive(object generatedOwner)
+        {
+            return generatedOwner is FakePR101Guardian guardian
+                && guardian.Alive;
+        }
+
+        public bool IsPR101GuardianOwnedBy(object generatedOwner, object publishedTarget)
+        {
+            return generatedOwner is FakePR101Guardian guardian
+                && guardian.Alive
+                && ReferenceEquals(guardian.OwnerTarget, publishedTarget);
+        }
+
+        public PR101GuardianState ReadPR101GuardianState(object generatedOwner)
+        {
+            FakePR101Guardian fake = ExpectLivePR101(generatedOwner);
+            PR101ReadCount++;
+            _routeCalls.Add(
+                "read-pr101:" + Format(fake.BaseStrength) + ":" + Format(fake.ActionCooldown) + ":" +
+                Format(fake.AttackDistance) + ":" + Format(fake.FollowDistanceMin) + ":" +
+                Format(fake.FollowDistanceMax));
+            return new PR101GuardianState
+            {
+                BaseStrength = fake.BaseStrength,
+                ActionCooldown = fake.ActionCooldown,
+                AttackDistance = fake.AttackDistance,
+                FollowDistanceMin = fake.FollowDistanceMin,
+                FollowDistanceMax = fake.FollowDistanceMax,
+            };
+        }
+
+        public void WritePR101GuardianState(
+            object generatedOwner,
+            PR101GuardianState state,
+            PR101GuardianFields fields)
+        {
+            FakePR101Guardian fake = ExpectLivePR101(generatedOwner);
+            _pr101WriteMasks.Add(fields);
+            _routeCalls.Add(
+                "write-pr101:" + fields + ":" +
+                Format(state.BaseStrength) + ":" + Format(state.ActionCooldown) + ":" +
+                Format(state.AttackDistance) + ":" + Format(state.FollowDistanceMin) + ":" +
+                Format(state.FollowDistanceMax));
+
+            if ((fields & PR101GuardianFields.BaseStrength) != 0)
+                fake.BaseStrength = state.BaseStrength;
+            if ((fields & PR101GuardianFields.ActionCooldown) != 0)
+                fake.ActionCooldown = state.ActionCooldown;
+            if ((fields & PR101GuardianFields.AttackDistance) != 0)
+                fake.AttackDistance = state.AttackDistance;
+            if ((fields & PR101GuardianFields.FollowDistanceMin) != 0)
+                fake.FollowDistanceMin = state.FollowDistanceMin;
+            if ((fields & PR101GuardianFields.FollowDistanceMax) != 0)
+                fake.FollowDistanceMax = state.FollowDistanceMax;
+        }
+
+        public void RestorePR101GuardianState(
+            object generatedOwner,
+            PR101GuardianState original,
+            PR101GuardianFields fields)
+        {
+            FakePR101Guardian fake = ExpectLivePR101(generatedOwner);
+            _pr101RestoreMasks.Add(fields);
+            _routeCalls.Add(
+                "restore-pr101:" + fields + ":" +
+                Format(original.BaseStrength) + ":" + Format(original.ActionCooldown) + ":" +
+                Format(original.AttackDistance) + ":" + Format(original.FollowDistanceMin) + ":" +
+                Format(original.FollowDistanceMax));
+
+            if ((fields & PR101GuardianFields.BaseStrength) != 0)
+                fake.BaseStrength = original.BaseStrength;
+            if ((fields & PR101GuardianFields.ActionCooldown) != 0)
+                fake.ActionCooldown = original.ActionCooldown;
+            if ((fields & PR101GuardianFields.AttackDistance) != 0)
+                fake.AttackDistance = original.AttackDistance;
+            if ((fields & PR101GuardianFields.FollowDistanceMin) != 0)
+                fake.FollowDistanceMin = original.FollowDistanceMin;
+            if ((fields & PR101GuardianFields.FollowDistanceMax) != 0)
+                fake.FollowDistanceMax = original.FollowDistanceMax;
+        }
+
         public void ReportDiagnostic(string message)
         {
             if (!string.IsNullOrEmpty(message))
@@ -381,6 +496,13 @@ namespace Blasphemous.Framework.Stats.Tests
             if (!IsPR08ShieldSystemAlive(generatedOwner))
                 throw new InvalidOperationException("The fake PR08 shield system is stale.");
             return (FakePR08ShieldSystem)generatedOwner;
+        }
+
+        private FakePR101Guardian ExpectLivePR101(object generatedOwner)
+        {
+            if (!IsPR101GuardianAlive(generatedOwner))
+                throw new InvalidOperationException("The fake PR101 guardian is stale.");
+            return (FakePR101Guardian)generatedOwner;
         }
 
         private static string Format(float value)
@@ -464,5 +586,78 @@ namespace Blasphemous.Framework.Stats.Tests
         internal float FollowSpeed { get; set; }
         internal float DeployTime { get; set; }
         internal bool Alive { get; set; } = true;
+    }
+
+    /// <summary>
+    /// Plain-data stand-in for one generated PR101 <c>GuardianPrayer</c>. The owner target
+    /// models the <c>PrayerGhostGuardian</c> effect reference: only the PR101 Prayer target that
+    /// spawned it owns it. <see cref="EmitNativeAttack"/> mirrors the native
+    /// <c>CreateHit</c> formula (<c>Stats.Strength.Final * Penitent.Stats.DamageMultiplier.Final</c>)
+    /// with no bonuses on the base strength, and counts emitted hits.
+    /// </summary>
+    internal sealed class FakePR101Guardian
+    {
+        internal FakePR101Guardian(
+            object ownerTarget,
+            float baseStrength,
+            float actionCooldown,
+            float attackDistance,
+            float followDistanceMin,
+            float followDistanceMax)
+        {
+            OwnerTarget = ownerTarget;
+            BaseStrength = baseStrength;
+            ActionCooldown = actionCooldown;
+            AttackDistance = attackDistance;
+            FollowDistanceMin = followDistanceMin;
+            FollowDistanceMax = followDistanceMax;
+        }
+
+        internal object OwnerTarget { get; set; }
+        internal float BaseStrength { get; set; }
+        internal float ActionCooldown { get; set; }
+        internal float AttackDistance { get; set; }
+        internal float FollowDistanceMin { get; set; }
+        internal float FollowDistanceMax { get; set; }
+        internal bool Alive { get; set; } = true;
+        internal int AttacksEmitted { get; private set; }
+        internal float LastHitDamage { get; private set; }
+
+        /// <summary>
+        /// Native guardian hit construction: raw guardian base strength (no bonus attributes in
+        /// the fake) times the shared Penitent DamageMultiplier.Final.
+        /// </summary>
+        internal float EmitNativeAttack(float sharedPenitentDamageMultiplier)
+        {
+            LastHitDamage = BaseStrength * sharedPenitentDamageMultiplier;
+            AttacksEmitted++;
+            return LastHitDamage;
+        }
+
+        /// <summary>
+        /// Native action gate: <c>_currentActionCooldown &gt;= ActionCooldown</c>.
+        /// </summary>
+        internal bool CanConsumeActionCooldown(float currentActionCooldown)
+        {
+            return currentActionCooldown >= ActionCooldown;
+        }
+
+        /// <summary>
+        /// Native attack-state displacement: <c>Clamp(AttackDistance, 0, maxDisplacement)</c>.
+        /// </summary>
+        internal float GetActionDisplacement(float maxDisplacement)
+        {
+            return Math.Max(0f, Math.Min(AttackDistance, maxDisplacement));
+        }
+
+        /// <summary>
+        /// Native follow-speed factor: <c>Clamp01((masterDistance - FollowDistance.x) /
+        /// (FollowDistance.y - FollowDistance.x))</c>.
+        /// </summary>
+        internal float GetFollowSpeedFactor(float masterDistance)
+        {
+            float value = (masterDistance - FollowDistanceMin) / (FollowDistanceMax - FollowDistanceMin);
+            return Math.Max(0f, Math.Min(1f, value));
+        }
     }
 }

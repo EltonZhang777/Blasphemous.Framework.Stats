@@ -136,6 +136,42 @@ internal interface IPrayerRuntimeHost
         PR08ShieldSystemFields fields);
 
     /// <summary>
+    /// Whether a captured PR101 generated guardian handle still reaches the same live
+    /// <c>GuardianPrayer</c> instance created by PR101's native <c>PrayerGhostGuardian</c> path.
+    /// </summary>
+    bool IsPR101GuardianAlive(object generatedOwner);
+
+    /// <summary>
+    /// Whether a live PR101 generated guardian is owned by the published native PR101 Prayer
+    /// target. The guardian must be the current <c>GhostGuardianInstantiation</c> of a
+    /// <c>PrayerGhostGuardian</c> effect attached to that target; every other guardian is
+    /// ignored and never written.
+    /// </summary>
+    bool IsPR101GuardianOwnedBy(object generatedOwner, object publishedTarget);
+
+    /// <summary>
+    /// Reads the original PR101 generated guardian inputs before the binding's first write.
+    /// </summary>
+    PR101GuardianState ReadPR101GuardianState(object generatedOwner);
+
+    /// <summary>
+    /// Writes only the supplied PR101 generated guardian inputs. Fields outside
+    /// <paramref name="fields"/> keep their native values.
+    /// </summary>
+    void WritePR101GuardianState(
+        object generatedOwner,
+        PR101GuardianState state,
+        PR101GuardianFields fields);
+
+    /// <summary>
+    /// Restores the captured original PR101 generated guardian inputs on a live owner.
+    /// </summary>
+    void RestorePR101GuardianState(
+        object generatedOwner,
+        PR101GuardianState original,
+        PR101GuardianFields fields);
+
+    /// <summary>
     /// Whether an effect handle belongs to a tracked external C# host. Tracked hosts are never
     /// captured, cleared, or restored by Prayer residue reconciliation.
     /// </summary>
@@ -299,4 +335,90 @@ internal enum PR08ShieldSystemFields
     FollowSpeed = 4,
     DeployTime = 8,
     All = Radius | Frequency | FollowSpeed | DeployTime,
+}
+
+/// <summary>
+/// The five numeric inputs carried by one generated PR101 <c>GuardianPrayer</c> instance.
+/// Instances are identified by reference, never by prefab or item identity.
+/// </summary>
+internal sealed class PR101GuardianState
+{
+    internal float BaseStrength;
+    internal float ActionCooldown;
+    internal float AttackDistance;
+    internal float FollowDistanceMin;
+    internal float FollowDistanceMax;
+
+    /// <summary>
+    /// Port bookkeeping on the captured original state: whether a composed follow-distance
+    /// interval lost the native positive width and was already diagnosed for this instance.
+    /// Not a guardian input and never copied into a write composition.
+    /// </summary>
+    internal bool FollowRangeInvalidDiagnosed;
+
+    internal PR101GuardianState Copy()
+    {
+        return new PR101GuardianState
+        {
+            BaseStrength = BaseStrength,
+            ActionCooldown = ActionCooldown,
+            AttackDistance = AttackDistance,
+            FollowDistanceMin = FollowDistanceMin,
+            FollowDistanceMax = FollowDistanceMax,
+        };
+    }
+}
+
+/// <summary>
+/// Effective PR101 runtime tuning of generated guardian inputs. A <c>null</c> field omits that
+/// override and leaves the native input untouched; an explicit zero is a supplied value. The
+/// shared Penitent <c>DamageMultiplier</c> is not part of this override.
+/// </summary>
+internal sealed class PR101GuardianOverride
+{
+    internal float? BaseStrength;
+    internal float? ActionCooldown;
+    internal float? AttackDistance;
+    internal float? FollowDistanceMin;
+    internal float? FollowDistanceMax;
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return BaseStrength.HasValue
+                || ActionCooldown.HasValue
+                || AttackDistance.HasValue
+                || FollowDistanceMin.HasValue
+                || FollowDistanceMax.HasValue;
+        }
+    }
+
+    internal bool SameAs(PR101GuardianOverride other)
+    {
+        if (other == null)
+            return false;
+
+        return BaseStrength == other.BaseStrength
+            && ActionCooldown == other.ActionCooldown
+            && AttackDistance == other.AttackDistance
+            && FollowDistanceMin == other.FollowDistanceMin
+            && FollowDistanceMax == other.FollowDistanceMax;
+    }
+}
+
+/// <summary>
+/// Bit mask of generated PR101 guardian inputs written or restored by one binding step.
+/// </summary>
+[System.Flags]
+internal enum PR101GuardianFields
+{
+    None = 0,
+    BaseStrength = 1,
+    ActionCooldown = 2,
+    AttackDistance = 4,
+    FollowDistanceMin = 8,
+    FollowDistanceMax = 16,
+    FollowDistance = FollowDistanceMin | FollowDistanceMax,
+    All = BaseStrength | ActionCooldown | AttackDistance | FollowDistance,
 }

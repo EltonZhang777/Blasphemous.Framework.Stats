@@ -6,6 +6,8 @@ using Framework.FrameworkCore.Attributes.Logic;
 using Framework.Managers;
 using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Entities;
+using Gameplay.GameControllers.Entities.Guardian;
+using Gameplay.GameControllers.Entities.Guardian.AI;
 using Gameplay.GameControllers.Effects.Player.Protection;
 using Gameplay.GameControllers.Penitent;
 using Gameplay.GameControllers.Penitent.Abilities;
@@ -263,6 +265,97 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
         PR08ShieldSystemFields fields)
     {
         WritePR08ShieldSystemState(generatedOwner, original, fields);
+    }
+
+    /// <inheritdoc/>
+    public bool IsPR101GuardianAlive(object generatedOwner)
+    {
+        return generatedOwner is GuardianPrayer guardian
+            && IsUnityAlive(guardian)
+            && guardian.Stats != null
+            && guardian.Stats.Strength != null
+            && guardian.Behaviour != null;
+    }
+
+    /// <inheritdoc/>
+    public bool IsPR101GuardianOwnedBy(object generatedOwner, object publishedTarget)
+    {
+        if (!IsPR101GuardianAlive(generatedOwner))
+            return false;
+        if (!(publishedTarget is Prayer prayer) || !IsUnityAlive(prayer))
+            return false;
+        if (!string.Equals(prayer.id, PrayerRuntimeGates.PR101Id, StringComparison.Ordinal))
+            return false;
+
+        GuardianPrayer guardian = (GuardianPrayer)generatedOwner;
+        foreach (PrayerGhostGuardian effect in prayer.GetComponentsInChildren<PrayerGhostGuardian>(true))
+        {
+            if (!IsUnityAlive(effect))
+                continue;
+
+            GameObject instantiation = TraverseUtils.GetValue<GameObject>(
+                effect,
+                "GhostGuardianInstantiation",
+                TraverseUtils.TraverseAccessType.Field);
+            if (IsUnityAlive(instantiation)
+                && guardian.transform.IsChildOf(instantiation.transform))
+                return true;
+        }
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public PR101GuardianState ReadPR101GuardianState(object generatedOwner)
+    {
+        GuardianPrayer guardian = (GuardianPrayer)generatedOwner;
+        GuardianPrayerBehaviour behaviour = guardian.Behaviour;
+        return new PR101GuardianState
+        {
+            BaseStrength = guardian.Stats.Strength.Base,
+            ActionCooldown = behaviour.ActionCooldown,
+            AttackDistance = behaviour.AttackDistance,
+            FollowDistanceMin = behaviour.FollowDistance.x,
+            FollowDistanceMax = behaviour.FollowDistance.y,
+        };
+    }
+
+    /// <inheritdoc/>
+    public void WritePR101GuardianState(
+        object generatedOwner,
+        PR101GuardianState state,
+        PR101GuardianFields fields)
+    {
+        GuardianPrayer guardian = (GuardianPrayer)generatedOwner;
+        if ((fields & PR101GuardianFields.BaseStrength) != 0)
+        {
+            // Only this guardian's own base strength is written; the shared Penitent
+            // DamageMultiplier used by the native hit formula stays native-owned.
+            guardian.Stats.Strength.ConsoleSet(state.BaseStrength);
+        }
+
+        GuardianPrayerBehaviour behaviour = guardian.Behaviour;
+        if ((fields & PR101GuardianFields.ActionCooldown) != 0)
+            behaviour.ActionCooldown = state.ActionCooldown;
+        if ((fields & PR101GuardianFields.AttackDistance) != 0)
+            behaviour.AttackDistance = state.AttackDistance;
+        if ((fields & (PR101GuardianFields.FollowDistanceMin | PR101GuardianFields.FollowDistanceMax)) != 0)
+        {
+            Vector2 followDistance = behaviour.FollowDistance;
+            if ((fields & PR101GuardianFields.FollowDistanceMin) != 0)
+                followDistance.x = state.FollowDistanceMin;
+            if ((fields & PR101GuardianFields.FollowDistanceMax) != 0)
+                followDistance.y = state.FollowDistanceMax;
+            behaviour.FollowDistance = followDistance;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void RestorePR101GuardianState(
+        object generatedOwner,
+        PR101GuardianState original,
+        PR101GuardianFields fields)
+    {
+        WritePR101GuardianState(generatedOwner, original, fields);
     }
 
     /// <inheritdoc/>

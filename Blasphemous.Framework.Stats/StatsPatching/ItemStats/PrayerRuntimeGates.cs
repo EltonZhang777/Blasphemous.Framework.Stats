@@ -21,6 +21,9 @@ internal static class PrayerRuntimeGates
     internal const string PR08Id = "PR08";
     internal const string PR08ShieldSystemState =
         "shield-system radius, frequency, follow speed and deploy time";
+    internal const string PR101Id = "PR101";
+    internal const string PR101GuardianState =
+        "guardian base strength, action cooldown, attack distance and follow-distance inputs";
 
     /// <summary>
     /// Resolves the coefficient used by PR04's native equipped-sword Life-drain branch.
@@ -75,6 +78,41 @@ internal static class PrayerRuntimeGates
     /// Formats a PR08 shield-system input invariantly for diagnostics.
     /// </summary>
     internal static string FormatPR08ShieldSystemInput(float value)
+    {
+        return value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Whether one PR101 generated guardian input satisfies the native finite, non-negative
+    /// invariant shared by base strength, action cooldown, attack distance and both follow-distance
+    /// bounds. Zero is a supplied value and no balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR101GuardianInput(float value)
+    {
+        return !float.IsNaN(value)
+            && !float.IsInfinity(value)
+            && value >= 0f;
+    }
+
+    /// <summary>
+    /// Whether the two supplied PR101 follow-distance bounds keep the native positive-width
+    /// interval: the native follow-speed factor divides by <c>max - min</c>, so a supplied pair
+    /// must keep the minimum strictly below the maximum. When either bound is omitted the
+    /// captured native bound applies and the pair is checked against it at the next native read.
+    /// </summary>
+    internal static bool IsValidPR101FollowDistanceRange(
+        float? followDistanceMin,
+        float? followDistanceMax)
+    {
+        return !followDistanceMin.HasValue
+            || !followDistanceMax.HasValue
+            || followDistanceMin.Value < followDistanceMax.Value;
+    }
+
+    /// <summary>
+    /// Formats a PR101 generated guardian input invariantly for diagnostics.
+    /// </summary>
+    internal static string FormatPR101GuardianInput(float value)
     {
         return value.ToString("R", CultureInfo.InvariantCulture);
     }

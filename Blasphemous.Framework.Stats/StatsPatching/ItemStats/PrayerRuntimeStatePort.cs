@@ -38,6 +38,8 @@ internal sealed class PrayerRuntimeStatePort
     private PR09Binding _pr09Binding;
     private readonly GeneratedOwnerLedger<PR08ShieldSystemState> _pr08ShieldSystemOwners =
         new GeneratedOwnerLedger<PR08ShieldSystemState>();
+    private readonly GeneratedOwnerLedger<PR101GuardianState> _pr101GuardianOwners =
+        new GeneratedOwnerLedger<PR101GuardianState>();
     private readonly Dictionary<object, EffectCleanupRecord> _effectCleanups =
         new Dictionary<object, EffectCleanupRecord>(ReferenceComparer.Instance);
 
@@ -304,6 +306,26 @@ internal sealed class PrayerRuntimeStatePort
     /// published PR08 override.
     /// </summary>
     internal int PR08ShieldSystemOwnerCount => _pr08ShieldSystemOwners.Count;
+
+    /// <summary>
+    /// The currently published PR101 generated guardian inputs, or <c>null</c> when inactive.
+    /// </summary>
+    internal PR101GuardianOverride PR101GuardianOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR101Id, out Binding binding)
+                && binding.Gate == GateKind.PR101Guardian
+                    ? binding.PR101GuardianOverride
+                    : null;
+        }
+    }
+
+    /// <summary>
+    /// Number of live-or-captured PR101 generated guardian instances currently bound to the
+    /// published PR101 override.
+    /// </summary>
+    internal int PR101GuardianOwnerCount => _pr101GuardianOwners.Count;
 
     /// <summary>
     /// The controller captured for the published PR07 multishot route, or <c>null</c> when no
@@ -850,6 +872,30 @@ internal sealed class PrayerRuntimeStatePort
             return AcquirePR08ShieldSystem(owner, target, nativeId, tuning.pr08);
         }
 
+        if (tuning.pr101 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR101Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR101 " +
+                $"{PrayerRuntimeGates.PR101GuardianState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR101Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr101 != null && tuning.pr101.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR101 runtime " +
+                $"tuning field(s) `{tuning.pr101.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR101-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr101 != null && tuning.pr101.HasAnyValue)
+        {
+            return AcquirePR101Guardian(owner, target, nativeId, tuning.pr101);
+        }
+
         if (tuning.pr201 != null && tuning.pr201.unequipPortalDisposalEnabled.HasValue)
         {
             return AcquireBooleanGate(
@@ -1183,6 +1229,289 @@ internal sealed class PrayerRuntimeStatePort
         return dirtyFields;
     }
 
+    private PrayerRuntimeApplyResult AcquirePR101Guardian(
+        object owner,
+        object target,
+        string nativeId,
+        PR101PrayerRuntimeTuning tuning)
+    {
+        if (!ValidatePR101GuardianInput(nativeId, "baseStrength", tuning.baseStrength)
+            || !ValidatePR101GuardianInput(nativeId, "actionCooldown", tuning.actionCooldown)
+            || !ValidatePR101GuardianInput(nativeId, "attackDistance", tuning.attackDistance)
+            || !ValidatePR101GuardianInput(nativeId, "followDistanceMin", tuning.followDistanceMin)
+            || !ValidatePR101GuardianInput(nativeId, "followDistanceMax", tuning.followDistanceMax))
+        {
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (!PrayerRuntimeGates.IsValidPR101FollowDistanceRange(
+                tuning.followDistanceMin,
+                tuning.followDistanceMax))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                $"{PrayerRuntimeGates.PR101GuardianState} `followDistanceMin` value " +
+                $"`{PrayerRuntimeGates.FormatPR101GuardianInput(tuning.followDistanceMin.Value)}` " +
+                "must be smaller than `followDistanceMax` value " +
+                $"`{PrayerRuntimeGates.FormatPR101GuardianInput(tuning.followDistanceMax.Value)}` " +
+                "because the native follow-speed factor divides by their difference.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        var overrides = new PR101GuardianOverride
+        {
+            BaseStrength = tuning.baseStrength,
+            ActionCooldown = tuning.actionCooldown,
+            AttackDistance = tuning.attackDistance,
+            FollowDistanceMin = tuning.followDistanceMin,
+            FollowDistanceMax = tuning.followDistanceMax,
+        };
+
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner) || existing.Gate != GateKind.PR101Guardian)
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{PrayerRuntimeGates.PR101GuardianState} is already owned by another active patch; " +
+                    "the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    string lostDiagnostic =
+                        $"Prayer runtime state for `{nativeId}` ({PrayerRuntimeGates.PR101GuardianState}) " +
+                        "could not be kept active: the patched Prayer target is destroyed or " +
+                        "replaced; runtime result is pending.";
+                    RecordPending(nativeId, PrayerRuntimeGates.PR101GuardianState, lostDiagnostic);
+                    return PrayerRuntimeApplyResult.RuntimePendingResult;
+                }
+
+                if (existing.PR101GuardianOverride.SameAs(overrides))
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+
+                // Bound guardians keep their previously applied values until the next native
+                // guardian read passes through SynchronizePR101Guardian.
+                existing.PR101GuardianOverride = overrides;
+                return PrayerRuntimeApplyResult.PublishedResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        // No state is captured here: the guardian is created outside item components by the
+        // native PR101 PrayerGhostGuardian path, so each instance is captured on its first native
+        // spawn or read while this publication is active.
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            GateKind.PR101Guardian,
+            null,
+            0f,
+            null,
+            null,
+            null,
+            null,
+            overrides);
+        return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private bool ValidatePR101GuardianInput(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR101GuardianInput(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR101GuardianState} `{fieldName}` value " +
+            $"`{PrayerRuntimeGates.FormatPR101GuardianInput(value.Value)}` " +
+            "must be a finite, non-negative number.");
+        return false;
+    }
+
+    /// <summary>
+    /// Native PR101 hook for either a guardian spawn/activation
+    /// (<c>PrayerGhostGuardian.InstantiateGuardian</c>, which makes all inputs eligible before the
+    /// guardian starts) or a native read (behaviour update reads action cooldown, follow-state
+    /// update reads follow distance, attack-state enter reads attack distance, and attack start
+    /// reads base strength when it creates the native hit). <paramref name="eligibleFields"/>
+    /// limits writes to inputs the native path is about to read. Returns whether the PR101
+    /// override is currently published for captured generated owners. The first observation of a
+    /// live guardian owned by the published PR101 target captures its native original fields
+    /// before any write; later observations apply changed published values at the next eligible
+    /// native read or spawn. Other Prayers, guardians owned by another Prayer, and unpatched runs
+    /// leave the call path untouched.
+    /// </summary>
+    internal bool SynchronizePR101Guardian(
+        object generatedOwner,
+        PR101GuardianFields eligibleFields)
+    {
+        if (generatedOwner == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR101Id, out Binding binding)
+            || binding.Gate != GateKind.PR101Guardian)
+        {
+            return false;
+        }
+
+        bool alive = _host.IsPR101GuardianAlive(generatedOwner);
+        bool owned = alive && _host.IsPR101GuardianOwnedBy(generatedOwner, binding.ItemTarget);
+        if (!alive || !owned)
+        {
+            if (_pr101GuardianOwners.Remove(generatedOwner, out GeneratedOwnerLedger<PR101GuardianState>.Entry lost)
+                && ReferenceEquals(lost.Publication, binding))
+            {
+                RecordPending(
+                    PrayerRuntimeGates.PR101Id,
+                    PrayerRuntimeGates.PR101GuardianState,
+                    $"Prayer runtime state for `{PrayerRuntimeGates.PR101Id}` " +
+                    $"({PrayerRuntimeGates.PR101GuardianState}) could not be kept active: " +
+                    "a generated guardian owner is destroyed, replaced, or unreachable; " +
+                    "runtime result is pending.");
+            }
+            return false;
+        }
+
+        if (!_pr101GuardianOwners.TryGet(generatedOwner, out GeneratedOwnerLedger<PR101GuardianState>.Entry entry))
+        {
+            PR101GuardianState original = _host.ReadPR101GuardianState(generatedOwner);
+            entry = _pr101GuardianOwners.Bind(binding, generatedOwner, original);
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            // A publication always releases its generated-owner entries; keep this guard so a
+            // stale capture can never be mistaken for the current publication's original.
+            return false;
+        }
+
+        PR101GuardianOverride overrides = binding.PR101GuardianOverride;
+        PR101GuardianState desired = ComposePR101GuardianState(entry.Original, overrides);
+
+        // A single supplied bound is composed with the captured native counterpart. If the
+        // composed interval loses the native positive width the follow-distance inputs are not
+        // written and the captured originals stay in place; the diagnostic is reported once per
+        // captured instance so per-frame hooks cannot flood the log.
+        PR101GuardianFields allowedFields = eligibleFields;
+        if ((allowedFields & PR101GuardianFields.FollowDistance) != 0
+            && (overrides.FollowDistanceMin.HasValue || overrides.FollowDistanceMax.HasValue)
+            && !(desired.FollowDistanceMin < desired.FollowDistanceMax))
+        {
+            if (!entry.Original.FollowRangeInvalidDiagnosed)
+            {
+                entry.Original.FollowRangeInvalidDiagnosed = true;
+                Reject(
+                    $"Prayer runtime state for `{PrayerRuntimeGates.PR101Id}` " +
+                    $"({PrayerRuntimeGates.PR101GuardianState}): follow-distance inputs " +
+                    $"`{PrayerRuntimeGates.FormatPR101GuardianInput(desired.FollowDistanceMin)}` and " +
+                    $"`{PrayerRuntimeGates.FormatPR101GuardianInput(desired.FollowDistanceMax)}` " +
+                    "must keep `followDistanceMin` smaller than `followDistanceMax`; the original " +
+                    "follow-distance inputs are kept.");
+            }
+            allowedFields &= ~PR101GuardianFields.FollowDistance;
+        }
+
+        PR101GuardianFields fields =
+            DiffPR101GuardianState(entry.Applied, desired) & allowedFields;
+        if (fields != PR101GuardianFields.None)
+        {
+            _host.WritePR101GuardianState(generatedOwner, desired, fields);
+            entry.Applied = MergePR101GuardianState(entry.Applied, desired, fields);
+            entry.DirtyFields = UpdatePR101DirtyFields(
+                entry.DirtyFields,
+                entry.Original,
+                desired,
+                fields);
+        }
+        return true;
+    }
+
+    private static PR101GuardianState MergePR101GuardianState(
+        PR101GuardianState applied,
+        PR101GuardianState desired,
+        PR101GuardianFields fields)
+    {
+        PR101GuardianState merged = applied.Copy();
+        if ((fields & PR101GuardianFields.BaseStrength) != 0)
+            merged.BaseStrength = desired.BaseStrength;
+        if ((fields & PR101GuardianFields.ActionCooldown) != 0)
+            merged.ActionCooldown = desired.ActionCooldown;
+        if ((fields & PR101GuardianFields.AttackDistance) != 0)
+            merged.AttackDistance = desired.AttackDistance;
+        if ((fields & PR101GuardianFields.FollowDistanceMin) != 0)
+            merged.FollowDistanceMin = desired.FollowDistanceMin;
+        if ((fields & PR101GuardianFields.FollowDistanceMax) != 0)
+            merged.FollowDistanceMax = desired.FollowDistanceMax;
+        return merged;
+    }
+
+    private static PR101GuardianState ComposePR101GuardianState(
+        PR101GuardianState original,
+        PR101GuardianOverride overrides)
+    {
+        PR101GuardianState desired = original.Copy();
+        if (overrides.BaseStrength.HasValue)
+            desired.BaseStrength = overrides.BaseStrength.Value;
+        if (overrides.ActionCooldown.HasValue)
+            desired.ActionCooldown = overrides.ActionCooldown.Value;
+        if (overrides.AttackDistance.HasValue)
+            desired.AttackDistance = overrides.AttackDistance.Value;
+        if (overrides.FollowDistanceMin.HasValue)
+            desired.FollowDistanceMin = overrides.FollowDistanceMin.Value;
+        if (overrides.FollowDistanceMax.HasValue)
+            desired.FollowDistanceMax = overrides.FollowDistanceMax.Value;
+        return desired;
+    }
+
+    private static PR101GuardianFields DiffPR101GuardianState(
+        PR101GuardianState applied,
+        PR101GuardianState desired)
+    {
+        PR101GuardianFields fields = PR101GuardianFields.None;
+        if (applied.BaseStrength != desired.BaseStrength)
+            fields |= PR101GuardianFields.BaseStrength;
+        if (applied.ActionCooldown != desired.ActionCooldown)
+            fields |= PR101GuardianFields.ActionCooldown;
+        if (applied.AttackDistance != desired.AttackDistance)
+            fields |= PR101GuardianFields.AttackDistance;
+        if (applied.FollowDistanceMin != desired.FollowDistanceMin)
+            fields |= PR101GuardianFields.FollowDistanceMin;
+        if (applied.FollowDistanceMax != desired.FollowDistanceMax)
+            fields |= PR101GuardianFields.FollowDistanceMax;
+        return fields;
+    }
+
+    private static int UpdatePR101DirtyFields(
+        int dirtyFields,
+        PR101GuardianState original,
+        PR101GuardianState desired,
+        PR101GuardianFields changed)
+    {
+        if ((changed & PR101GuardianFields.BaseStrength) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR101GuardianFields.BaseStrength, original.BaseStrength != desired.BaseStrength);
+        if ((changed & PR101GuardianFields.ActionCooldown) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR101GuardianFields.ActionCooldown, original.ActionCooldown != desired.ActionCooldown);
+        if ((changed & PR101GuardianFields.AttackDistance) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR101GuardianFields.AttackDistance, original.AttackDistance != desired.AttackDistance);
+        if ((changed & PR101GuardianFields.FollowDistanceMin) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR101GuardianFields.FollowDistanceMin, original.FollowDistanceMin != desired.FollowDistanceMin);
+        if ((changed & PR101GuardianFields.FollowDistanceMax) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR101GuardianFields.FollowDistanceMax, original.FollowDistanceMax != desired.FollowDistanceMax);
+        return dirtyFields;
+    }
+
     private static int SetDirtyBit(int dirtyFields, int bit, bool dirty)
     {
         return dirty ? dirtyFields | bit : dirtyFields & ~bit;
@@ -1291,6 +1620,9 @@ internal sealed class PrayerRuntimeStatePort
         if (binding.Gate == GateKind.PR08ShieldSystem)
             return ReleasePR08ShieldSystemOwners(binding, recreatedTarget: false);
 
+        if (binding.Gate == GateKind.PR101Guardian)
+            return ReleasePR101GuardianOwners(binding, recreatedTarget: false);
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return PrayerRuntimeReleaseResult.RestoredResult;
 
@@ -1370,6 +1702,52 @@ internal sealed class PrayerRuntimeStatePort
         RecordPending(
             PrayerRuntimeGates.PR08Id,
             PrayerRuntimeGates.PR08ShieldSystemState,
+            diagnostic);
+        return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
+    }
+
+    private PrayerRuntimeReleaseResult ReleasePR101GuardianOwners(
+        Binding binding,
+        bool recreatedTarget)
+    {
+        List<GeneratedOwnerLedger<PR101GuardianState>.Entry> entries =
+            _pr101GuardianOwners.TakeEntriesFor(binding);
+
+        int lostOwners = 0;
+        foreach (GeneratedOwnerLedger<PR101GuardianState>.Entry entry in entries)
+        {
+            if (!_host.IsPR101GuardianAlive(entry.GeneratedOwner))
+            {
+                lostOwners++;
+                continue;
+            }
+
+            PR101GuardianFields dirtyFields = (PR101GuardianFields)entry.DirtyFields;
+            if (dirtyFields != PR101GuardianFields.None)
+            {
+                _host.RestorePR101GuardianState(
+                    entry.GeneratedOwner,
+                    entry.Original,
+                    dirtyFields);
+            }
+        }
+
+        if (lostOwners == 0)
+            return PrayerRuntimeReleaseResult.RestoredResult;
+
+        string carryPrefix = recreatedTarget
+            ? "could not be carried to a recreated Prayer target"
+            : "could not be fully restored";
+        string lostReason = lostOwners == 1
+            ? "one generated guardian owner is destroyed, replaced, or unreachable"
+            : $"{lostOwners} generated guardian owners are destroyed, replaced, or unreachable";
+        string diagnostic =
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR101Id}` " +
+            $"({PrayerRuntimeGates.PR101GuardianState}) {carryPrefix}: {lostReason}; " +
+            "runtime result is pending.";
+        RecordPending(
+            PrayerRuntimeGates.PR101Id,
+            PrayerRuntimeGates.PR101GuardianState,
             diagnostic);
         return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
     }
@@ -1571,6 +1949,12 @@ internal sealed class PrayerRuntimeStatePort
             return;
         }
 
+        if (binding.Gate == GateKind.PR101Guardian)
+        {
+            ReleasePR101GuardianOwners(binding, recreatedTarget: true);
+            return;
+        }
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return;
 
@@ -1631,6 +2015,8 @@ internal sealed class PrayerRuntimeStatePort
                 return PrayerRuntimeGates.PR202GrabSuppressionState;
             case GateKind.PR08ShieldSystem:
                 return PrayerRuntimeGates.PR08ShieldSystemState;
+            case GateKind.PR101Guardian:
+                return PrayerRuntimeGates.PR101GuardianState;
             default:
                 return PrayerRuntimeGates.PR04DrainState;
         }
@@ -1641,7 +2027,8 @@ internal sealed class PrayerRuntimeStatePort
         PR04EquippedSwordDrain,
         PR201UnequipPortalDisposal,
         PR202GrabSuppression,
-        PR08ShieldSystem
+        PR08ShieldSystem,
+        PR101Guardian
     }
 
     private PrayerEffectReconcileResult RestorePendingParts(
@@ -1761,7 +2148,8 @@ internal sealed class PrayerRuntimeStatePort
             float? pr04EquippedSwordLifeDrainOverride,
             bool? pr201UnequipPortalDisposalOverride,
             bool? pr202GrabSuppressionOverride,
-            PR08ShieldSystemOverride pr08ShieldSystemOverride = null)
+            PR08ShieldSystemOverride pr08ShieldSystemOverride = null,
+            PR101GuardianOverride pr101GuardianOverride = null)
         {
             Owner = owner;
             NativePrayerId = nativePrayerId;
@@ -1773,6 +2161,7 @@ internal sealed class PrayerRuntimeStatePort
             PR201UnequipPortalDisposalOverride = pr201UnequipPortalDisposalOverride;
             PR202GrabSuppressionOverride = pr202GrabSuppressionOverride;
             PR08ShieldSystemOverride = pr08ShieldSystemOverride;
+            PR101GuardianOverride = pr101GuardianOverride;
         }
 
         internal object Owner { get; }
@@ -1785,6 +2174,7 @@ internal sealed class PrayerRuntimeStatePort
         internal bool? PR201UnequipPortalDisposalOverride { get; set; }
         internal bool? PR202GrabSuppressionOverride { get; set; }
         internal PR08ShieldSystemOverride PR08ShieldSystemOverride { get; set; }
+        internal PR101GuardianOverride PR101GuardianOverride { get; set; }
         internal int ScopeDepth { get; set; }
     }
 

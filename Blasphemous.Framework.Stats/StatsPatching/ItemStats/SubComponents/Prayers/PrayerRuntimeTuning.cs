@@ -41,6 +41,12 @@ public sealed class PrayerRuntimeTuning
     public PR08PrayerRuntimeTuning pr08;
 
     /// <summary>
+    /// Runtime tuning owned by the native Prayer <c>PR101</c> (Aubade of the Nameless Guardian).
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public PR101PrayerRuntimeTuning pr101;
+
+    /// <summary>
     /// Unknown sections are retained so the runtime port can reject them with a concrete
     /// diagnostic instead of silently treating a typo as an omission.
     /// </summary>
@@ -239,6 +245,83 @@ public sealed class PR08PrayerRuntimeTuning
                 || frequency.HasValue
                 || followSpeed.HasValue
                 || deployTime.HasValue;
+        }
+    }
+
+    internal string DescribeUnrecognizedMembers()
+    {
+        if (!HasUnrecognizedMembers)
+            return string.Empty;
+
+        var names = new List<string>(UnrecognizedMembers.Keys);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(", ", names.ToArray());
+    }
+}
+
+/// <summary>
+/// Runtime tuning for the native Prayer <c>PR101</c> (Aubade of the Nameless Guardian).
+/// </summary>
+/// <remarks>
+/// Each field is a nullable override for one input of the generated <c>GuardianPrayer</c>
+/// created by PR101's native <c>PrayerGhostGuardian</c> effect. Omission leaves the native input
+/// untouched, while an explicit value (including zero) is an active override. The guardian still
+/// builds its own hit from its base strength and the shared Penitent
+/// <c>DamageMultiplier.Final</c>; that shared multiplier is not tunable here.
+/// </remarks>
+public sealed class PR101PrayerRuntimeTuning
+{
+    /// <summary>
+    /// Optional override for the generated guardian's base <c>Stats.Strength</c> input.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? baseStrength;
+
+    /// <summary>
+    /// Optional override for the generated guardian behaviour's <c>ActionCooldown</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? actionCooldown;
+
+    /// <summary>
+    /// Optional override for the generated guardian behaviour's <c>AttackDistance</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? attackDistance;
+
+    /// <summary>
+    /// Optional override for the generated guardian behaviour's <c>FollowDistance.x</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? followDistanceMin;
+
+    /// <summary>
+    /// Optional override for the generated guardian behaviour's <c>FollowDistance.y</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? followDistanceMax;
+
+    /// <summary>
+    /// Unknown fields are retained so the runtime port can reject them with a concrete
+    /// diagnostic instead of silently treating a typo as an omission.
+    /// </summary>
+    [JsonExtensionData]
+    private IDictionary<string, JToken> UnrecognizedMembers { get; set; }
+
+    internal bool HasUnrecognizedMembers
+    {
+        get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return baseStrength.HasValue
+                || actionCooldown.HasValue
+                || attackDistance.HasValue
+                || followDistanceMin.HasValue
+                || followDistanceMax.HasValue;
         }
     }
 

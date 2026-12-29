@@ -1,13 +1,14 @@
-# Prayer runtime tuning (PR04, PR08, PR201 and PR202): in-game verification (PENDING)
+# Prayer runtime tuning (PR04, PR08, PR101, PR201 and PR202): in-game verification (PENDING)
 
 **Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
-slice (PR04, PR08, PR201 or PR202).** The automated fake-host, pure-gate and synthetic-IL tests
+slice (PR04, PR08, PR101, PR201 or PR202).** The automated fake-host, pure-gate and synthetic-IL tests
 prove the typed sections, validation, owned capture or boolean publication, generated-owner
 identity capture, deferred application, dirty restoration, isolation, recreation and pending
 diagnostics. They do not load Unity, run a Harmony patch, or observe any native PR04, PR08,
-PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence and must not be
+PR101, PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence and must not be
 reported as such, and no runtime claim here extends beyond behavior actually observed on the
-shield instances in PR08 checks below.
+shield instances in PR08 checks below or the guardian instances in PR101 checks below. Runtime
+tuning for other Prayers is not implemented by this slice.
 
 ## What only the live game can establish for PR04
 
@@ -485,6 +486,244 @@ captured, record the live owner's observed behavior and note that the earlier pe
 remains. If this cannot be observed in live play, record `PENDING`; fake-host tests cover
 the branch only.
 
+## PR101 generated guardian inputs (ticket #166)
+
+### Static evidence and scope
+
+Static evidence from the decompiled game source and exported prefab (read outside this
+repository, not executable evidence):
+
+- PR101 is Aubade of the Nameless Guardian. Its `PrayerGhostGuardian` effect calls
+  `InstantiateGuardian()` on apply and `DisposeGuardian()` on remove. `InstantiateGuardian`
+  creates `GhostGuardianInstantiation = Object.Instantiate(GhostGuardianPrefab, ...)` once per
+  effect and, on a later cast, re-activates and repositions that same GameObject;
+  `DisposeGuardian` sets the guardian behaviour's `VanishFlag`, which deactivates the
+  guardian GameObject instead of destroying it. A recreated Prayer or effect therefore creates
+  a new guardian instance, while an ordinary re-cast reuses the deactivated one.
+- The exported `GuardianPrayer.prefab` serializes the guardian entity's `StrengthBase: 180`,
+  the behaviour's `ActionCooldown: 0.7`, `AttackDistance: 2`, and follow-distance bounds
+  (native defaults `2` and `5`). Read the live values before relying on them.
+- `GuardianPrayerAttack.OnStart` calls `CreateHit()` once when the guardian starts:
+  `guardianHit = new Hit { DamageAmount = EntityOwner.Stats.Strength.Final *
+  Core.Logic.Penitent.Stats.DamageMultiplier.Final, AttackingEntity = EntityOwner.gameObject,
+  DamageElement = DamageElement.Normal, DamageType = DamageType.Heavy,
+  DestroysProjectiles = true, HitSoundId = HitSound }`. `CurrentWeaponAttack()` then passes
+  that stored hit to `GuardianPrayerWeapon.Attack(guardianHit)`. `PrayerStrengthMultiplier` is
+  not part of this formula. The shared Penitent `DamageMultiplier.Final` stays native-owned:
+  this slice neither exposes it in JSON nor reads or writes it.
+- `GuardianPrayerBehaviour.Update` advances `_currentActionCooldown` by `Time.deltaTime` and
+  resets it when an attack or guard action runs; `ConsumeActionCooldown => _currentActionCooldown
+  >= ActionCooldown` gates `OnAttack` and `OnShieldCast`. `GuardianPrayerAttackState.OnStateEnter`
+  calls `ForwardMovement`, which reads `Behaviour.AttackDistance` and sends the result through
+  the native `GetActionDirection` maximum-displacement clamp. `GuardianPrayerFollowState.LateUpdate`
+  calls `FollowMaster` and `LookAtMaster`, reading `FollowSpeed` and
+  `GetFollowSpeedFactor = Clamp01((GetMasterDistance - FollowDistance.x) /
+  (FollowDistance.y - FollowDistance.x))`. The native factor divides by `max - min`, so a
+  non-positive width is not a valid tuning result.
+- The production hooks are `PrayerGhostGuardian_InstantiateGuardian_PR101GeneratedOwner_Patch`
+  (postfix after native `InstantiateGuardian`, synchronizing all five inputs before the
+  guardian's `Start`/`CreateHit`), `GuardianPrayerBehaviour_Update_PR101GeneratedOwner_Patch`
+  (prefix before native `Update`, `actionCooldown` only),
+  `GuardianPrayerFollowState_LateUpdate_PR101GeneratedOwner_Patch` (prefix before native
+  `LateUpdate`, the two follow-distance inputs only),
+  `GuardianPrayerAttackState_OnStateEnter_PR101GeneratedOwner_Patch` (prefix before native
+  `OnStateEnter`, `attackDistance` only) and `GuardianPrayerAttack_OnStart_PR101GeneratedOwner_Patch`
+  (prefix before native `OnStart`, base strength only). They call the port's generated-owner
+  synchronization and never suppress the native method. With no active native-PR101 binding,
+  or for a guardian not owned by the published PR101 target, they perform no host read, write,
+  or diagnostic. Unit tests fake the host and call the port directly; they neither execute
+  these Harmony hooks nor spawn a real guardian in Unity. The hooks add no attacks, targets,
+  or projectiles; only the guardian's own native AI, animation, weapon and hit path emit them.
+
+The typed JSON section is owned only by native PR101. The keys are `baseStrength`,
+`actionCooldown`, `attackDistance`, `followDistanceMin` and `followDistanceMax`. Each is a
+nullable finite, non-negative number. Omission or `null` keeps the captured native input; an
+explicit zero is supplied and overrides the native value. The framework intentionally adds no
+balance upper bound. The follow bounds must compose a strictly positive interval: when both
+are supplied, `followDistanceMin` must be smaller than `followDistanceMax` or the section is
+rejected at acquisition; a single supplied bound is allowed and composes with the captured
+native counterpart; if the composed width is non-positive at synchronization, the follow
+bounds remain at their captured originals and one diagnostic per captured instance is logged.
+No tuning value is written at activation: this section affects only native PR101-created
+guardians observed through the production hooks.
+
+### Local PR101 probe
+
+Use the same Release deployment, `ModLog`, local-only uncommitted probe, and no-hot-reload
+rules as the PR04 and PR08 checks above. Example probe document:
+
+```json
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.InventoryItemStatsPatch, StatsFramework",
+  "name": "local_pr101_guardian_probe",
+  "activeType": "Manually",
+  "statsPatches": [
+    {
+      "itemId": "PR101",
+      "runtimeTuning": {
+        "pr101": {
+          "baseStrength": 300,
+          "actionCooldown": 1.5,
+          "attackDistance": 4,
+          "followDistanceMin": 3,
+          "followDistanceMax": 7
+        }
+      }
+    }
+  ]
+}
+```
+
+Keep a save where PR101 (Aubade of the Nameless Guardian) is owned and can be equipped.
+Register, activate, and deactivate with `statspatch activate local_pr101_guardian_probe` and
+`statspatch deactivate local_pr101_guardian_probe` in a level. Create separate local probes
+for omitted, partial, zero, follow-width-collision, and invalid variants; competing active
+claims for PR101 are diagnosed conflicts, not stacked inputs. Never commit or ship a probe.
+Visual and damage observations alone may not isolate every field; when instrumentation is
+unavailable, record that row as not exercised instead of inferring a live result from the
+unit tests. Do not edit saves, profile, or runtime configuration to force a row.
+
+### A1. Omitted section and individual omitted keys remain native
+
+1. Activate a probe with no `runtimeTuning`, one with `pr101` absent, one with
+   `pr101: {}` (or null members), and separately a partial probe such as
+   `"baseStrength": 300` alone or `"followDistanceMin": 4` alone.
+2. Cast PR101 under the same conditions and observe the guardian's damage, action cadence,
+   attack approach distance, and follow spacing relative to an unpatched baseline. Also cast
+   PR101 after a normal vanish/re-cast to observe whether the reused guardian stays on the
+   same behavior. Confirm PR101's cast duration still includes HE01 `PrayerDurationAddition`
+   (`+5`) exactly as before and is not changed by `pr101` tuning.
+3. Confirm no runtime diagnostic is logged. For partial tuning, only the supplied input may
+   differ; every omitted input keeps its captured native value. With no supplied input no
+   binding is published and no guardian is read or written.
+
+### A2. Activation publishes only; values reach the next native spawn or read
+
+1. Activate the full probe while PR101 is not currently summoned, then cast PR101. The main
+   thread must remain responsive and activation itself must not immediately mutate an
+   existing guardian. Observe the newly spawned native guardian.
+2. If an observer/debugger is available, inspect the spawned `GuardianPrayer` before its first
+   hooked read: its captured originals must remain intact, and after the spawn hook runs the
+   entity's base strength, `Behaviour.ActionCooldown`, `Behaviour.AttackDistance` and
+   `Behaviour.FollowDistance` should read as `300 / 1.5 / 4 / 3, 7`. Otherwise record only
+   visible differences in hit damage, attack cadence, attack lunge distance, and follow
+   spacing. The guardian's hit is built once at its native `OnStart`; confirm the first hit
+   reflects the tuned base strength times the game's current shared Penitent
+   `DamageMultiplier.Final`, not `PrayerStrengthMultiplier`, and record the observed values.
+3. Change only `actionCooldown` in a later probe (after activation while the guardian is
+   already summoned) and observe it take effect on the guardian's next native `Update` timing.
+   Changes to `baseStrength` reach the next native hit creation, not an already-created hit;
+   changes to `attackDistance` reach the next native attack-state entry; follow-distance
+   changes reach the next native follow-state update. Confirm the guardian does not start
+   extra attacks, acquire extra targets, or emit extra projectiles from tuning alone.
+
+### A3. Explicit zero and exact-original values
+
+1. Restart with a local probe containing explicit zeros such as
+   `"baseStrength": 0, "actionCooldown": 0, "attackDistance": 0` (numeric zero, not null or
+   omitted). Activate and cast PR101. Observe what the guardian actually does (for example a
+   zero-damage hit, rapid action gating, or no lunge movement) and compare with the omitted
+   probe; confirm zero is accepted without an omission diagnostic. For a follow-bound zero,
+   use a still-valid pair such as `"followDistanceMin": 0, "followDistanceMax": 6`.
+2. In a separate probe, supply values equal to the captured native inputs (for example
+   `"actionCooldown": 0.7, "baseStrength": 180`) alongside one visibly different input.
+   Confirm no behavior change is attributed to the equal inputs and deactivation restores the
+   observed native baseline.
+
+### A4. Multiple live guardian instances remain independent by identity
+
+1. Use gameplay that naturally leaves more than one live generated PR101 guardian at once if
+   the current game state permits it (for example a recreated Prayer/effect producing a new
+   guardian while an older one still exists). If the game never presents simultaneous live
+   guardians in normal play, record this row as not exercised and rely only on the automated
+   fake-host evidence for multiplicity.
+2. With the probe active and, if available, debugger/instrumentation identifying each
+   guardian instance separately, confirm each live guardian shows the supplied inputs, each
+   returns to its own captured original on release, and one instance's values are never
+   copied onto another. Record ordinary re-cast reuse of the same guardian separately from a
+   second distinct instance; do not claim observed multiplicity if it could not be
+   distinguished.
+
+### A5. Deactivate restores still-reachable guardians and stops future injection
+
+1. With the full probe active and a PR101 guardian summoned, confirm the override effects are
+   present and trigger `statspatch deactivate local_pr101_guardian_probe` while the guardian
+   still exists (it need not be active in the scene).
+2. Using behavior and, where possible, field inspection, confirm the still-reachable
+   guardian's dirty captured inputs return to the native baseline. Base strength and inputs
+   already consumed earlier are not expected to rewrite an existing hit; do not claim a
+   visible restoration you could not observe. Confirm the publication is removed and no
+   further override is injected.
+3. Cast PR101 again after deactivation: the native guardian spawn/read behavior must match
+   vanilla, and its damage must again use the unmodified native base strength with the shared
+   Penitent `DamageMultiplier.Final`. Unrelated Prayer behavior and PR101's duration must
+   remain untouched throughout.
+
+### A6. Isolation across Prayers and the zero-patch path
+
+1. Cast PR101 with no probe active and with only a non-PR101 runtime probe active (for
+   example a PR08 probe): observe vanilla guardian behavior and no PR101 diagnostic.
+2. With the PR101 probe active, cast other Prayers that spawn unrelated objects and use their
+   normal effects, and verify generic Values patches on the same or other items still work.
+   Confirm no diagnostic or generated-owner association attaches those objects to PR101 and
+   no behavior there changes. Observe also that a native change to the shared Penitent
+   `DamageMultiplier` (from the game's own stats or another native source) still scales the
+   guardian's next hit; the tuning never writes or bypasses that shared multiplier.
+
+### A7. Revert/reapply idempotence and target recreation
+
+1. Activate and deactivate the probe repeatedly without changing the level. Each active
+   period behaves once as above; each release restores the live guardian's dirty inputs once.
+   No duplicate diagnostics, doubled values, or lingering override appears.
+2. Change level or reload while active. The normal item pass re-establishes PR101 ownership
+   on any recreated Prayer target; cast and confirm the supplied inputs again, with newly
+   created guardian instances captured from their own pre-write originals. If an older
+   guardian is lost during the transition, record the pending diagnostic below rather than
+   expecting restoration across the level boundary.
+3. Activate two local PR101 probes; only the first active claimant may publish and the
+   conflict is logged. Deactivate the winner, then confirm the remaining active probe can
+   publish cleanly.
+
+### A8. Wrong owner, unknown field, and invalid values are diagnosed without writes
+
+Use locally modified probes, stopping the game between variants. Confirm the log names the
+item and reason, no PR101 binding publishes, the guardian stays vanilla, and unrelated
+generic changes on that entry still apply.
+
+1. Mismatch: target `PR09` (or another native Prayer) with a `pr101` section. Expect
+   `Rejecting Prayer runtime tuning on PR09 ... declares the PR101 guardian base strength,
+   action cooldown, attack distance and follow-distance inputs tuning owned only by native
+   Prayer PR101 ... native Prayer ids are never remapped.`
+2. Non-Prayer: target an item such as `RB01` with the same section. Expect
+   `... runtime tuning is valid only on a native Prayer.`
+3. Unknown field: include `"damageMultiplier": 2`, `"prayerStrengthMultiplier": 3` or another
+   untyped member inside `pr101`. Expect an `unsupported PR101 runtime tuning field(s)`
+   diagnostic naming them and `never remapped`; they must not act as aliases, omission, or
+   multiplier overrides.
+4. Invalid typed value: use a negative number such as `actionCooldown: -1` (and any
+   nonfinite JSON value the reader accepts) in each key. Expect a diagnostic naming the PR101
+   state, the field, and a finite, non-negative requirement; no host read or write occurs.
+5. Invalid follow width: use `"followDistanceMin": 5, "followDistanceMax": 2` (or equal
+   values). Expect rejection naming both bounds and the requirement that the minimum be
+   smaller than the maximum because the native factor divides by their difference; no write
+   occurs. Separately, with a valid single bound that collides with the live native
+   counterpart (for example a minimum above the native maximum `5`), expect the follow bounds
+   to stay unchanged with one diagnostic per captured guardian and no repeat on later frames.
+
+### A9. Destroyed, replaced, or unreachable guardian is runtime-pending
+
+Do not manufacture this by editing save data. If a natural transition or debugger-aided
+inspection during ordinary play can show a captured guardian destroyed or no longer owned by
+the published PR101 Prayer before release, deactivate or let the next relevant native hook
+observe it. Expect a diagnostic naming `PR101`, `guardian base strength, action cooldown,
+attack distance and follow-distance inputs`, and `runtime result is pending.` Any still-live
+guardian owned by the target must be restored to its captured dirty inputs, while the overall
+release/result is reported as pending, never as full restoration. The publication must be
+gone and future casts must not receive new injections. If one lost guardian occurs while
+another remains live or a replacement is later captured, record the live guardian's observed
+behavior and note that the earlier pending record remains. If this cannot be observed in live
+play, record `PENDING`; fake-host tests cover the branch only.
+
 ## Evidence record to fill when a player runs this
 
 | Field | Value |
@@ -497,6 +736,7 @@ the branch only.
 | R1-R9 observed results and any deviations | PENDING |
 | G1-G6 observed results and any deviations | PENDING |
 | P1-P9 observed PR08 shield behavior and any deviations | PENDING |
+| A1-A9 observed PR101 guardian behavior and any deviations | PENDING |
 | Screenshots/video or debugger notes | PENDING |
 | Verdict per row (pass / fail / not exercised) | PENDING |
 

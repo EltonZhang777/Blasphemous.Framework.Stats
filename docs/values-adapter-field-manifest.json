@@ -1140,6 +1140,21 @@
     ]
   },
   {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ObjectEffectOverrideValues",
+    "fields": [
+      {
+        "name": "match",
+        "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ObjectEffectValues",
+        "jsonName": "match"
+      },
+      {
+        "name": "values",
+        "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ObjectEffectValues",
+        "jsonName": "values"
+      }
+    ]
+  },
+  {
     "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ObjectEffectValues",
     "fields": [
       {

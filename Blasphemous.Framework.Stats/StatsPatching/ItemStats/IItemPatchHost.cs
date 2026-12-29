@@ -27,6 +27,18 @@ internal interface IItemPatchHost
     bool IsPrayer(object target);
 
     /// <summary>
+    /// Whether the target is a Relic. Relic-only operations, such as in-place effect overrides and
+    /// ItemFlag ownership transitions, must not be applied to other item kinds.
+    /// </summary>
+    bool IsRelic(object target);
+
+    /// <summary>
+    /// Whether a Relic target is currently equipped. Lifecycle hooks are only driven immediately for
+    /// an equipped Relic; an unequipped Relic receives them from the game's later equip broadcast.
+    /// </summary>
+    bool IsRelicEquipped(object target);
+
+    /// <summary>
     /// The components attached to the target, in the game's own order.
     /// </summary>
     IEnumerable<object> GetComponents(object target);
@@ -36,6 +48,12 @@ internal interface IItemPatchHost
     /// instance identity; the component's script type is never used to classify it.
     /// </summary>
     bool IsTrackedEffect(object component);
+
+    /// <summary>
+    /// Whether the component was destroyed earlier in the current item pass and is only waiting for
+    /// Unity's end-of-frame removal. Such a handle is no longer a live override or restore target.
+    /// </summary>
+    bool IsPendingDestruction(object component);
 
     /// <summary>
     /// The runtime script type of a component handle, used to resolve its JSON representation.
@@ -62,6 +80,12 @@ internal interface IItemPatchHost
     /// Runs the component's un-equip hook so a deleted effect stops acting before it is destroyed.
     /// </summary>
     void DisableComponent(object component);
+
+    /// <summary>
+    /// Runs the component's equip hook so an in-place write, addition, or restoration can establish
+    /// the component's effect immediately while the Relic is already equipped.
+    /// </summary>
+    void EnableComponent(object component);
 
     /// <summary>
     /// Serializes a vanilla component into a fresh <see cref="ObjectEffectValues"/> snapshot, or returns

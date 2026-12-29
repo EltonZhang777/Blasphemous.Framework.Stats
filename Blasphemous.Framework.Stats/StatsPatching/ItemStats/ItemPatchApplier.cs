@@ -2,8 +2,11 @@ using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using Tools.Items;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 
@@ -25,6 +28,7 @@ internal sealed class ItemPatchApplier
 
     private readonly List<object> _addedComponents = [];
     private readonly List<DeletedEffect> _deletedEffects = [];
+    private readonly List<OverrideCapture> _overrideCaptures = [];
 
     private object _appliedTarget;
     private InheritanceCapture _inheritance;
@@ -77,6 +81,7 @@ internal sealed class ItemPatchApplier
         WritePrayerValues(target);
         DeleteVanillaEffects(target);
         AddEffects(target);
+        ApplyEffectOverrides(target);
 
         return true;
     }
@@ -102,7 +107,8 @@ internal sealed class ItemPatchApplier
 
         RestoreInheritanceSettings(target);
         RestorePrayerValues(target);
-        RemoveAddedEffects();
+        RestoreEffectOverrides(target);
+        RemoveAddedEffects(target);
         RestoreDeletedEffects(target);
 
         Reset();
@@ -234,7 +240,7 @@ internal sealed class ItemPatchApplier
             // An addition that replaces a deleted vanilla effect inherits the values the JSON model does
             // not carry (layer masks, VFX prefabs, ...) before its own JSON overrides are applied
             addition.InheritVanillaValues(FindDeletedEffect(addition.GetType()));
-            _host.ApplyEffectValues(component, addition);
+            ApplyNewEffectValues(target, component, addition);
             _addedComponents.Add(component);
         }
     }
@@ -252,7 +258,7 @@ internal sealed class ItemPatchApplier
             if (RefuseTracked(component, "recreate a deleted vanilla effect on"))
                 continue;
 
-            _host.ApplyEffectValues(component, deleted.Values);
+            ApplyNewEffectValues(target, component, deleted.Values);
             ModLogExtensions.WarnIfDebugBuild($"Successfully reverted vanilla ObjectEffect `{component}` of type `{component.GetType()}`!");
         }
     }
@@ -274,15 +280,356 @@ internal sealed class ItemPatchApplier
         return component;
     }
 
-    private void RemoveAddedEffects()
+    private void RemoveAddedEffects(object target)
     {
         foreach (object component in _addedComponents)
         {
             if (RefuseTracked(component, "destroy JSON-added effect"))
                 continue;
 
+            // A JSON-added ItemFlag on a Relic owns whatever flag state it established. Clear that
+            // owned state through its un-equip hook before destroying it, otherwise a flag set during
+            // a pass or a later equip would outlive the component.
+            if (IsRelicItemFlag(target, component))
+                _host.DisableComponent(component);
+
             _host.DestroyComponent(component);
         }
+    }
+
+    /// <summary>
+    /// Applies the optional Relic-only in-place overrides after additions. Each valid pair selects
+    /// exactly one live component by exact registered type and registered match semantics, captures
+    /// the original value of each field it will actually change, and writes only those changed
+    /// fields. Invalid, missing, ambiguous, and tracked candidates produce diagnostics and writes
+    /// nothing. The JSON DTO is only read.
+    /// </summary>
+    private void ApplyEffectOverrides(object target)
+    {
+        if (_data.effectOverrides == null || _data.effectOverrides.Count == 0)
+            return;
+
+        if (!_host.IsRelic(target))
+        {
+            _host.ReportDiagnostic(
+                $"Ignoring effectOverrides for `{_data.itemId}`: in-place Relic overrides are only supported on Relic targets; " +
+                "no effect values were read or written.");
+            return;
+        }
+
+        for (int index = 0; index < _data.effectOverrides.Count; index++)
+        {
+            ObjectEffectOverrideValues entry = _data.effectOverrides[index];
+            if (!TryValidateOverride(entry, index, out Type valuesType))
+                continue;
+
+            List<object> matches = [];
+            foreach (object component in _host.GetComponents(target))
+            {
+                if (component == null)
+                    continue;
+
+                // Unity removes a destroyed component at end of frame, so GetComponents can still
+                // surface a component deleted by this same patch. It is not a live override target.
+                if (_host.IsPendingDestruction(component))
+                    continue;
+
+                Type scriptType = _host.GetComponentType(component);
+                if (!EffectTypeRegistry.TryResolveJsonType(scriptType, out Type jsonType, out _)
+                    || jsonType != valuesType)
+                    continue;
+
+                if (RefuseTracked(component, "override values on"))
+                    continue;
+
+                ObjectEffectValues snapshot = _host.ReadEffectValues(component);
+                if (snapshot == null)
+                    continue;
+
+                // Reuse the registered match semantics: same actual type and every non-null condition
+                // field equals the live snapshot. The match DTO is never written.
+                if (EffectTypeRegistry.Matches(snapshot, entry.match))
+                    matches.Add(component);
+            }
+
+            string condition = DescribeCondition(entry.match);
+            if (matches.Count == 0)
+            {
+                _host.ReportDiagnostic(
+                    $"No live components matched effectOverrides[{index}] condition `{condition}` on Relic `{_data.itemId}`; " +
+                    "no values were written.");
+                continue;
+            }
+            if (matches.Count > 1)
+            {
+                _host.ReportDiagnostic(
+                    $"Found {matches.Count} live components matching effectOverrides[{index}] condition `{condition}` on Relic " +
+                    $"`{_data.itemId}`; an override must select exactly one component, so none were written.");
+                continue;
+            }
+
+            object matched = matches[0];
+            ObjectEffectValues live = _host.ReadEffectValues(matched);
+            if (live == null)
+                continue;
+
+            ObjectEffectValues changed = CreateChangedPartial(valuesType, entry.values, live, matched);
+            if (!HasAnyNonNullPublicField(changed))
+                continue;
+
+            WriteExistingEffectValuesInPlace(target, matched, changed);
+        }
+    }
+
+    /// <summary>
+    /// Restores the captured original fields of the live components this patch overrode in place.
+    /// Captures belonging to JSON-added components are intentionally not restored: those components
+    /// are removed by their owner after this step, after their owned flag state is cleared.
+    /// </summary>
+    private void RestoreEffectOverrides(object target)
+    {
+        if (_overrideCaptures.Count == 0)
+            return;
+
+        List<object> liveComponents = _host.GetComponents(target)?.ToList() ?? [];
+        foreach (IGrouping<object, OverrideCapture> group in _overrideCaptures.GroupBy(capture => capture.Component, ReferenceEqualityComparer.Instance))
+        {
+            object component = group.Key;
+            if (_addedComponents.Any(added => ReferenceEquals(added, component)))
+                continue;
+            if (_host.IsPendingDestruction(component))
+                continue;
+            if (!liveComponents.Any(live => ReferenceEquals(live, component)))
+                continue;
+            if (RefuseTracked(component, "restore overridden values on"))
+                continue;
+
+            Type valuesType = group.First().ValuesType;
+            var partial = (ObjectEffectValues)Activator.CreateInstance(valuesType);
+            foreach (OverrideCapture capture in group)
+            {
+                FieldInfo field = valuesType.GetField(capture.FieldName, BindingFlags.Public | BindingFlags.Instance);
+                if (field == null)
+                    continue;
+
+                field.SetValue(partial, capture.OriginalValue);
+                if (capture.OriginalValue == null)
+                    partial.MarkNullRestore(capture.FieldName);
+            }
+
+            if (HasAnyNonNullPublicField(partial) || group.Any(capture => capture.OriginalValue == null))
+                WriteExistingEffectValuesInPlace(target, component, partial);
+        }
+    }
+
+    /// <summary>
+    /// Validates one exact-typed Relic override pair. Diagnostics are reported through the host and
+    /// contain the override index and the relevant reason.
+    /// </summary>
+    private bool TryValidateOverride(ObjectEffectOverrideValues entry, int index, out Type valuesType)
+    {
+        valuesType = null;
+        string prefix = $"Invalid effectOverrides[{index}] for `{_data.itemId}`: ";
+        if (entry == null)
+        {
+            _host.ReportDiagnostic(prefix + "the entry is null.");
+            return false;
+        }
+        if (entry.match == null)
+        {
+            _host.ReportDiagnostic(prefix + "match is null and must name a registered condition type.");
+            return false;
+        }
+        if (entry.values == null)
+        {
+            _host.ReportDiagnostic(prefix + "values is null and must name the registered values type to write.");
+            return false;
+        }
+
+        Type matchType = entry.match.GetType();
+        valuesType = entry.values.GetType();
+        if (matchType != valuesType)
+        {
+            _host.ReportDiagnostic(
+                prefix + $"match and values must have the same exact registered Values type; match is `{matchType.FullName}` " +
+                $"and values is `{valuesType.FullName}`.");
+            valuesType = null;
+            return false;
+        }
+        string typeDiagnostic = null;
+        if (!typeof(ObjectEffectValues).IsAssignableFrom(valuesType)
+            || !EffectTypeRegistry.TryResolveScriptType(valuesType, out _, out typeDiagnostic))
+        {
+            _host.ReportDiagnostic(
+                prefix + $"`{valuesType.FullName}` is not a registered ObjectEffectValues type" +
+                (string.IsNullOrEmpty(typeDiagnostic) ? "." : ": " + typeDiagnostic));
+            valuesType = null;
+            return false;
+        }
+        if (!HasAnyNonNullPublicField(entry.match))
+        {
+            _host.ReportDiagnostic(prefix + "match has no non-null field to use as a condition; an empty condition matches nothing.");
+            return false;
+        }
+        if (!HasAnyNonNullPublicField(entry.values))
+        {
+            _host.ReportDiagnostic(prefix + "values has no non-null field to write; null fields mean leave the field alone.");
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Builds a fresh partial values instance containing only requested non-null fields that differ
+    /// from the live snapshot, capturing the original value of each changed field once per component.
+    /// </summary>
+    private ObjectEffectValues CreateChangedPartial(
+        Type valuesType,
+        ObjectEffectValues requested,
+        ObjectEffectValues live,
+        object component)
+    {
+        var partial = (ObjectEffectValues)Activator.CreateInstance(valuesType);
+        foreach (FieldInfo field in valuesType.GetFields(BindingFlags.Public | BindingFlags.Instance))
+        {
+            object requestedValue = field.GetValue(requested);
+            if (requestedValue == null)
+                continue;
+
+            object originalValue = field.GetValue(live);
+            if (ValuesEqual(requestedValue, originalValue))
+                continue;
+
+            field.SetValue(partial, requestedValue);
+            if (!_overrideCaptures.Any(capture =>
+                ReferenceEquals(capture.Component, component)
+                && string.Equals(capture.FieldName, field.Name, StringComparison.Ordinal)))
+            {
+                _overrideCaptures.Add(new OverrideCapture(component, valuesType, field.Name, originalValue));
+            }
+        }
+        return partial;
+    }
+
+    /// <summary>
+    /// Writes changed fields to an existing component. A Relic ItemFlag is re-run through its own
+    /// un-equip hook before the write and its equip hook afterwards when the Relic is equipped: the
+    /// old flag is cleared while the old name is still live, then the new field values establish the
+    /// new owned flag immediately. Other components and non-Relic items keep plain value writes.
+    /// </summary>
+    private void WriteExistingEffectValuesInPlace(object target, object component, ObjectEffectValues values)
+    {
+        if (!IsRelicItemFlag(target, component))
+        {
+            _host.ApplyEffectValues(component, values);
+            return;
+        }
+
+        bool equipped = _host.IsRelicEquipped(target);
+        _host.DisableComponent(component);
+        _host.ApplyEffectValues(component, values);
+        if (equipped)
+            _host.EnableComponent(component);
+    }
+
+    /// <summary>
+    /// Writes values to a newly created component. A JSON-added or recreated Relic ItemFlag on an
+    /// equipped Relic gets its equip hook immediately, so its flag is established without waiting for
+    /// an unrelated later equip. An unequipped Relic leaves the component for the game's equip path.
+    /// </summary>
+    private void ApplyNewEffectValues(object target, object component, ObjectEffectValues values)
+    {
+        _host.ApplyEffectValues(component, values);
+        if (IsRelicItemFlag(target, component) && _host.IsRelicEquipped(target))
+            _host.EnableComponent(component);
+    }
+
+    private bool IsRelicItemFlag(object target, object component)
+    {
+        if (!_host.IsRelic(target))
+            return false;
+
+        Type scriptType = _host.GetComponentType(component);
+        return scriptType != null && typeof(ItemFlag).IsAssignableFrom(scriptType);
+    }
+
+    private static bool HasAnyNonNullPublicField(object values)
+    {
+        if (values == null)
+            return false;
+
+        return values.GetType()
+            .GetFields(BindingFlags.Public | BindingFlags.Instance)
+            .Any(field => field.GetValue(values) != null);
+    }
+
+    /// <summary>
+    /// Structural equality for DTO values: scalars and strings by value, lists element by element,
+    /// and simple value objects such as <c>ObjectEffect.Condition</c> by their public fields.
+    /// </summary>
+    private static bool ValuesEqual(object left, object right)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+        if (left == null || right == null)
+            return false;
+
+        Type leftType = left.GetType();
+        if (leftType != right.GetType())
+            return false;
+        if (left is string || leftType.IsPrimitive || leftType.IsEnum || left is decimal || left is DateTime || left is Guid)
+            return left.Equals(right);
+        if (left is IEnumerable leftItems && right is IEnumerable rightItems)
+        {
+            IEnumerator leftEnumerator = leftItems.GetEnumerator();
+            IEnumerator rightEnumerator = rightItems.GetEnumerator();
+            while (true)
+            {
+                bool hasLeft = leftEnumerator.MoveNext();
+                bool hasRight = rightEnumerator.MoveNext();
+                if (hasLeft != hasRight)
+                    return false;
+                if (!hasLeft)
+                    return true;
+                if (!ValuesEqual(leftEnumerator.Current, rightEnumerator.Current))
+                    return false;
+            }
+        }
+
+        FieldInfo[] fields = leftType.GetFields(BindingFlags.Public | BindingFlags.Instance);
+        if (fields.Length == 0)
+            return left.Equals(right);
+        foreach (FieldInfo field in fields)
+        {
+            if (!ValuesEqual(field.GetValue(left), field.GetValue(right)))
+                return false;
+        }
+        return true;
+    }
+
+    private static string DescribeCondition(ObjectEffectValues condition)
+    {
+        IEnumerable<string> fields = condition.GetType()
+            .GetFields(BindingFlags.Public | BindingFlags.Instance)
+            .Where(field => field.GetValue(condition) != null)
+            .Select(field => $"{field.Name}={FormatConditionValue(field.GetValue(condition))}");
+        return $"{condition.GetType().Name} {{ {string.Join(", ", fields.ToArray())} }}";
+    }
+
+    private static string FormatConditionValue(object value)
+    {
+        if (value == null)
+            return "null";
+        if (value is string text)
+            return text.Length == 0 ? "\"\"" : text;
+        if (value is IEnumerable items)
+        {
+            List<string> rendered = [];
+            foreach (object item in items)
+                rendered.Add(item?.ToString() ?? "null");
+            return $"[{string.Join(", ", rendered.ToArray())}]";
+        }
+        return value.ToString();
     }
 
     /// <summary>
@@ -311,6 +658,7 @@ internal sealed class ItemPatchApplier
         _prayer = null;
         _addedComponents.Clear();
         _deletedEffects.Clear();
+        _overrideCaptures.Clear();
     }
 
     private bool MatchesAnyDeletion(ObjectEffectValues snapshot)
@@ -354,5 +702,36 @@ internal sealed class ItemPatchApplier
         }
 
         internal ObjectEffectValues Values { get; }
+    }
+
+    /// <summary>
+    /// One original field value captured before the first in-place write to a live component.
+    /// </summary>
+    private sealed class OverrideCapture
+    {
+        internal OverrideCapture(object component, Type valuesType, string fieldName, object originalValue)
+        {
+            Component = component;
+            ValuesType = valuesType;
+            FieldName = fieldName;
+            OriginalValue = originalValue;
+        }
+
+        internal object Component { get; }
+        internal Type ValuesType { get; }
+        internal string FieldName { get; }
+        internal object OriginalValue { get; }
+    }
+
+    /// <summary>
+    /// Groups captures by component instance identity rather than by any overridden Equals.
+    /// </summary>
+    private sealed class ReferenceEqualityComparer : IEqualityComparer<object>
+    {
+        internal static ReferenceEqualityComparer Instance { get; } = new();
+
+        public new bool Equals(object x, object y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(object obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 }

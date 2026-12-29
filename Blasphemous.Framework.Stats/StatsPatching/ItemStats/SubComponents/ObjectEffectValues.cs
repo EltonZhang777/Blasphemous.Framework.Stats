@@ -1,6 +1,7 @@
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
 using Framework.Inventory;
+using System;
 using System.Collections.Generic;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
@@ -26,6 +27,29 @@ public class ObjectEffectValues : ValuesAdapter<ObjectEffect>
     public List<ObjectEffect.Condition> stoppingConditions;
     public string activationFxSound;
 
+    // Internal request flags used only for partial writes: lets revert restore a captured null
+    // reference field without turning every null DTO field into a write. Never serialized and never
+    // populated by the read/export path.
+    private readonly HashSet<string> _nullRestoreFields = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Marks a reference field as an explicit restore-to-null write instead of a "leave untouched"
+    /// null. Used by the Relic override lifecycle with a captured original null value.
+    /// </summary>
+    internal void MarkNullRestore(string fieldName)
+    {
+        if (!string.IsNullOrEmpty(fieldName))
+            _nullRestoreFields.Add(fieldName);
+    }
+
+    /// <summary>
+    /// Whether the field is marked as an explicit restore-to-null write.
+    /// </summary>
+    internal bool IsNullRestoreRequested(string fieldName)
+    {
+        return !string.IsNullOrEmpty(fieldName) && _nullRestoreFields.Contains(fieldName);
+    }
+
     /// <inheritdoc/>
     protected override void Read(ObjectEffect obj)
     {
@@ -49,7 +73,10 @@ public class ObjectEffectValues : ValuesAdapter<ObjectEffect>
     protected override void Write(ObjectEffect obj)
     {
         TraverseUtils.SetValueIfNotNull(ref obj, "effectType", effectType, TraverseUtils.TraverseAccessType.Field);
-        TraverseUtils.SetValueIfNotNull(ref obj, "abilityName", abilityName, TraverseUtils.TraverseAccessType.Field);
+        if (IsNullRestoreRequested(nameof(abilityName)))
+            TraverseUtils.SetValue(ref obj, "abilityName", (string)null, TraverseUtils.TraverseAccessType.Field);
+        else
+            TraverseUtils.SetValueIfNotNull(ref obj, "abilityName", abilityName, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "LimitTime", limitTime, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "EffectTime", effectTime, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "UsePrayerDurationAddition", usePrayerDurationAddition, TraverseUtils.TraverseAccessType.Field);
@@ -59,9 +86,18 @@ public class ObjectEffectValues : ValuesAdapter<ObjectEffect>
         TraverseUtils.SetValueIfNotNull(ref obj, "PingTime", pingTime, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "TimeToWait", timeToWait, TraverseUtils.TraverseAccessType.Field);
         TraverseUtils.SetValueIfNotNull(ref obj, "UseWhenCastingPrayer", useWhenCastingPrayer, TraverseUtils.TraverseAccessType.Field);
-        TraverseUtils.SetValueIfNotNull(ref obj, "Conditions", conditions, TraverseUtils.TraverseAccessType.Field);
-        TraverseUtils.SetValueIfNotNull(ref obj, "StoppingConditions", stoppingConditions, TraverseUtils.TraverseAccessType.Field);
-        TraverseUtils.SetValueIfNotNull(ref obj, "ActivationFxSound", activationFxSound, TraverseUtils.TraverseAccessType.Field);
+        if (IsNullRestoreRequested(nameof(conditions)))
+            TraverseUtils.SetValue(ref obj, "Conditions", (List<ObjectEffect.Condition>)null, TraverseUtils.TraverseAccessType.Field);
+        else
+            TraverseUtils.SetValueIfNotNull(ref obj, "Conditions", conditions, TraverseUtils.TraverseAccessType.Field);
+        if (IsNullRestoreRequested(nameof(stoppingConditions)))
+            TraverseUtils.SetValue(ref obj, "StoppingConditions", (List<ObjectEffect.Condition>)null, TraverseUtils.TraverseAccessType.Field);
+        else
+            TraverseUtils.SetValueIfNotNull(ref obj, "StoppingConditions", stoppingConditions, TraverseUtils.TraverseAccessType.Field);
+        if (IsNullRestoreRequested(nameof(activationFxSound)))
+            TraverseUtils.SetValue(ref obj, "ActivationFxSound", (string)null, TraverseUtils.TraverseAccessType.Field);
+        else
+            TraverseUtils.SetValueIfNotNull(ref obj, "ActivationFxSound", activationFxSound, TraverseUtils.TraverseAccessType.Field);
     }
 
     /// <summary>

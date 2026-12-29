@@ -64,6 +64,14 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
     /// </summary>
     public List<ObjectEffectValues> vanillaEffects = [];
 
+    /// <summary>
+    /// Optional Relic-only in-place overrides. Each entry pairs an exact-typed match condition with
+    /// nullable values to write onto one live effect component without replacing or destroying it.
+    /// Overrides are refused on non-Relic items and never replace <see cref="effectAdditions"/> or
+    /// <see cref="effectDeletions"/>. Applying or reverting them never mutates these values.
+    /// </summary>
+    public List<ObjectEffectOverrideValues> effectOverrides = [];
+
     protected BaseInventoryObject target;
 
     /// <summary>

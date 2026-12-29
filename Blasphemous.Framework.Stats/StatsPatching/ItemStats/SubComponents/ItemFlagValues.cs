@@ -5,8 +5,16 @@ using Tools.Items;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 
+/// <summary>
+/// Values of a vanilla <see cref="ItemFlag"/>: the shared <see cref="ObjectEffect"/> fields plus the
+/// flag name written through <c>EventManager.SetFlag</c>.
+/// </summary>
 public class ItemFlagValues : ObjectEffectValues<ItemFlag>
 {
+    /// <summary>
+    /// The flag key owned by this component. A null or empty name is faithful inert data: the engine
+    /// returns early from <c>SetFlag</c>, while the effect itself still reports as applied.
+    /// </summary>
     public string flagName;
 
     /// <inheritdoc/>
@@ -22,6 +30,9 @@ public class ItemFlagValues : ObjectEffectValues<ItemFlag>
     {
         base.Write((ObjectEffect)obj);
 
-        TraverseUtils.SetValueIfNotNull(ref obj, "flagName", flagName, TraverseUtils.TraverseAccessType.Field);
+        if (IsNullRestoreRequested(nameof(flagName)))
+            TraverseUtils.SetValue(ref obj, "flagName", (string)null, TraverseUtils.TraverseAccessType.Field);
+        else
+            TraverseUtils.SetValueIfNotNull(ref obj, "flagName", flagName, TraverseUtils.TraverseAccessType.Field);
     }
 }

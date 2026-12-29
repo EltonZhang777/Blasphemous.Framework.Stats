@@ -29,6 +29,12 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
     public bool IsPrayer(object target) => target is Prayer;
 
     /// <inheritdoc/>
+    public bool IsRelic(object target) => target is Relic;
+
+    /// <inheritdoc/>
+    public bool IsRelicEquipped(object target) => target is Relic relic && relic.IsEquiped;
+
+    /// <inheritdoc/>
     public IEnumerable<object> GetComponents(object target)
     {
         return ((BaseInventoryObject)target).gameObject.GetComponents<MonoBehaviour>().Cast<object>();
@@ -38,6 +44,12 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
     public bool IsTrackedEffect(object component)
     {
         return component is ObjectEffect effect && TrackedEffectHostRegistry<ObjectEffect>.IsTracked(effect);
+    }
+
+    /// <inheritdoc/>
+    public bool IsPendingDestruction(object component)
+    {
+        return component is MonoBehaviour behaviour && EffectDestructionTracker.IsPendingDestruction(behaviour);
     }
 
     /// <inheritdoc/>
@@ -76,7 +88,28 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
         if (RefuseTracked(component, "disable"))
             return;
 
-        Traverse.Create((MonoBehaviour)component).Method("OnUnEquipInventoryObject").GetValue(null);
+        InvokeLifecycleHook(component, "OnUnEquipInventoryObject");
+    }
+
+    /// <inheritdoc/>
+    public void EnableComponent(object component)
+    {
+        if (RefuseTracked(component, "enable"))
+            return;
+
+        InvokeLifecycleHook(component, "OnEquipInventoryObject");
+    }
+
+    /// <summary>
+    /// Invokes the Unity lifecycle message used by the existing item-patch path. The game's
+    /// <c>ObjectEffect.OnEquipInventoryObject</c> and <c>OnUnEquipInventoryObject</c> are private, and
+    /// the vendored TraverseUtils only exposes field/property access, so this retains the module's
+    /// existing single Traverse invocation pattern rather than reflecting a new private member.
+    /// </summary>
+    private static void InvokeLifecycleHook(object component, string hookName)
+    {
+        if (component is MonoBehaviour behaviour)
+            Traverse.Create(behaviour).Method(hookName).GetValue(null);
     }
 
     /// <inheritdoc/>

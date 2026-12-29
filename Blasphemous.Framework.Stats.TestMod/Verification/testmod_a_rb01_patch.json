@@ -1,0 +1,46 @@
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.InventoryItemStatsPatch, StatsFramework",
+  "name": "testmod_a_rb01_patch",
+  "activeType": "Manually",
+  "statsPatches":
+  [
+    {
+      "itemId": "RB01",
+      "effectAdditions": [
+        {
+          "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ObjectEffect_StatValues, StatsFramework",
+          "useHitAsBaseValue": false,
+          "effectMode": "Bonus",
+          "statType": "NormalDmgReduction",
+          "valueType": "Value",
+          "statValueType": "NormalDmgReduction",
+          "value": 0.25,
+          "multiplier": 1.0,
+          "effectType": "OnEquip",
+          "abilityName": "",
+          "limitTime": false,
+          "effectTime": 0.0,
+          "usePrayerDurationAddition": false,
+          "triggerOnlyOnce": true,
+          "onlyWhenUsingPrayer": false,
+          "percentToExecute": 100,
+          "pingTime": 0.4,
+          "timeToWait": 3.0,
+          "useWhenCastingPrayer": true,
+          "conditions": [],
+          "stoppingConditions": [],
+          "activationFxSound": ""
+        }
+      ],
+      "effectDeletions": [
+        {
+          "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.ObjectEffect_StatValues, StatsFramework",
+          "effectMode": "Bonus",
+          "statType": "NormalDmgReduction",
+          "value": 0.1,
+          "multiplier": 1.0
+        }
+      ]
+    }
+  ]
+}

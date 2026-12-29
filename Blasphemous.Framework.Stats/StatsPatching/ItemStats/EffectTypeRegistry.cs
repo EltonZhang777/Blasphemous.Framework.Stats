@@ -145,6 +145,26 @@ internal static class EffectTypeRegistry
     }
 
     /// <summary>
+    /// Creates the JSON snapshot instance for reading an effect component using the normal type mapping,
+    /// including the nearest-mapped-base fallback for vanilla subclasses the map does not list.
+    /// Provenance is decided by the host before this pure type lookup is called.
+    /// </summary>
+    internal static ObjectEffectValues CreateReadValuesInstance(
+        Type scriptType,
+        out string diagnostic)
+    {
+        object instance = CreateJsonValuesInstance(scriptType, out diagnostic);
+        if (instance == null)
+            return null;
+
+        if (instance is ObjectEffectValues values)
+            return values;
+
+        // Mapped non-effect components (for example the inventory object itself) have no effect snapshot
+        return null;
+    }
+
+    /// <summary>
     /// Creates the vanilla script instance that a JSON type describes.
     /// Returns <c>null</c> and a diagnostic when the JSON type is not mapped.
     /// </summary>

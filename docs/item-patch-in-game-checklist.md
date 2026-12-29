@@ -47,8 +47,10 @@ in game after a Release build, with `ModLog` open.
    second applies on the next pass.
 2. Put an unregistered `$type` in a patch file: the load fails with a diagnostic that names the type
    and lists the registered JSON types. The item is not patched with a base-type fallback.
-3. Put a `$type` that names a deleted type (`IncorruptHandBellValues`, `PrayerAlliedCherubEffectValues`):
-   the load reports the same kind of failure. Remove the entry or re-export the item.
+3. Put a `$type` that names a deleted type (`IncorruptHandBellValues`): the load reports the
+   same kind of failure. Remove the entry or re-export the item. A misspelled PR05 type such
+   as `PrayerAlliedCherubEffectValuess` must also fail instead of falling back to
+   `ObjectEffect_StatValues`.
 
 ## 5. Unchanged behaviour
 

@@ -1,5 +1,8 @@
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 using Blasphemous.NewbieEltonLibs.Serialization;
+using Framework.Inventory;
+using Gameplay.GameControllers.Entities;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
@@ -9,6 +12,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Serialization;
 using Xunit;
 
 namespace Blasphemous.Framework.Stats.Tests
@@ -69,6 +73,106 @@ namespace Blasphemous.Framework.Stats.Tests
             }
 
             Assert.Equal(Normalize(expected), Normalize(File.ReadAllText(path)));
+        }
+
+        [Fact]
+        public void AlliedCherubValuesIsInTheFieldManifestWithItsInheritedEffectAndStatFields()
+        {
+            JArray manifest = JArray.Parse(File.ReadAllText(ManifestPath()));
+            JObject entry = manifest.OfType<JObject>().Single(
+                item => item.Value<string>("type") == typeof(PrayerAlliedCherubEffectValues).FullName);
+
+            string[] manifestFields = entry["fields"]!
+                .Select(field => field.Value<string>("name")!)
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+            string[] inheritedFields = typeof(PrayerAlliedCherubEffectValues)
+                .GetFields(BindingFlags.Public | BindingFlags.Instance)
+                .Select(field => field.Name)
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+
+            Assert.Equal(21, inheritedFields.Length);
+            Assert.Equal(inheritedFields, manifestFields);
+        }
+
+        [Fact]
+        public void AlliedCherubValuesReadsAndWritesInheritedEffectAndStatFields()
+        {
+            var source = (PrayerAlliedCherubEffect)FormatterServices.GetUninitializedObject(typeof(PrayerAlliedCherubEffect));
+            var conditions = new List<ObjectEffect.Condition>();
+            var stoppingConditions = new List<ObjectEffect.Condition>();
+            source.effectType = ObjectEffect.EffectType.OnUse;
+            source.abilityName = "allied-cherub-read";
+            source.LimitTime = true;
+            source.EffectTime = 15f;
+            source.UsePrayerDurationAddition = true;
+            source.TriggerOnlyOnce = true;
+            source.OnlyWhenUsingPrayer = true;
+            source.percentToExecute = 100;
+            source.PingTime = 0.5f;
+            source.TimeToWait = 3f;
+            source.UseWhenCastingPrayer = true;
+            source.Conditions = conditions;
+            source.StoppingConditions = stoppingConditions;
+            source.ActivationFxSound = "allied-cherub-fx";
+            source.UseHitAsBaseValue = true;
+            source.effectMode = ObjectEffect_Stat.EffectMode.Current;
+            source.statType = EntityStats.StatsTypes.AttackSpeed;
+            source.valueType = ObjectEffect_Stat.ValueType.BasedOnCurrentStat;
+            source.statValueType = EntityStats.StatsTypes.Agility;
+            source.value = 2.5f;
+            source.multiplier = 1.75f;
+
+            var values = new PrayerAlliedCherubEffectValues();
+            values.GetValueFrom(source);
+
+            Assert.Equal(ObjectEffect.EffectType.OnUse, values.effectType);
+            Assert.Equal("allied-cherub-read", values.abilityName);
+            Assert.True(values.limitTime.HasValue && values.limitTime.Value);
+            Assert.Equal(15f, values.effectTime);
+            Assert.True(values.usePrayerDurationAddition.HasValue && values.usePrayerDurationAddition.Value);
+            Assert.True(values.triggerOnlyOnce.HasValue && values.triggerOnlyOnce.Value);
+            Assert.True(values.onlyWhenUsingPrayer.HasValue && values.onlyWhenUsingPrayer.Value);
+            Assert.Equal(100, values.percentToExecute);
+            Assert.Equal(0.5f, values.pingTime);
+            Assert.Equal(3f, values.timeToWait);
+            Assert.True(values.useWhenCastingPrayer.HasValue && values.useWhenCastingPrayer.Value);
+            Assert.Same(conditions, values.conditions);
+            Assert.Same(stoppingConditions, values.stoppingConditions);
+            Assert.Equal("allied-cherub-fx", values.activationFxSound);
+            Assert.True(values.useHitAsBaseValue.HasValue && values.useHitAsBaseValue.Value);
+            Assert.Equal(ObjectEffect_Stat.EffectMode.Current, values.effectMode);
+            Assert.Equal(EntityStats.StatsTypes.AttackSpeed, values.statType);
+            Assert.Equal(ObjectEffect_Stat.ValueType.BasedOnCurrentStat, values.valueType);
+            Assert.Equal(EntityStats.StatsTypes.Agility, values.statValueType);
+            Assert.Equal(2.5f, values.value);
+            Assert.Equal(1.75f, values.multiplier);
+
+            var target = (PrayerAlliedCherubEffect)FormatterServices.GetUninitializedObject(typeof(PrayerAlliedCherubEffect));
+            values.SetValueTo(target);
+
+            Assert.Equal(ObjectEffect.EffectType.OnUse, target.effectType);
+            Assert.Equal("allied-cherub-read", target.abilityName);
+            Assert.True(target.LimitTime);
+            Assert.Equal(15f, target.EffectTime);
+            Assert.True(target.UsePrayerDurationAddition);
+            Assert.True(target.TriggerOnlyOnce);
+            Assert.True(target.OnlyWhenUsingPrayer);
+            Assert.Equal(100, target.percentToExecute);
+            Assert.Equal(0.5f, target.PingTime);
+            Assert.Equal(3f, target.TimeToWait);
+            Assert.True(target.UseWhenCastingPrayer);
+            Assert.Same(conditions, target.Conditions);
+            Assert.Same(stoppingConditions, target.StoppingConditions);
+            Assert.Equal("allied-cherub-fx", target.ActivationFxSound);
+            Assert.True(target.UseHitAsBaseValue);
+            Assert.Equal(ObjectEffect_Stat.EffectMode.Current, target.effectMode);
+            Assert.Equal(EntityStats.StatsTypes.AttackSpeed, target.statType);
+            Assert.Equal(ObjectEffect_Stat.ValueType.BasedOnCurrentStat, target.valueType);
+            Assert.Equal(EntityStats.StatsTypes.Agility, target.statValueType);
+            Assert.Equal(2.5f, target.value);
+            Assert.Equal(1.75f, target.multiplier);
         }
 
         [Fact]

@@ -59,6 +59,7 @@ internal static class EffectTypeRegistry
         { typeof(ToxicCloudEffect), typeof(ToxicCloudEffectValues) },
         { typeof(ZambraTearsHarvestEffect), typeof(ZambraTearsHarvestEffectValues) },
         { typeof(PrayerMiriam), typeof(PrayerMiriamValues) },
+        { typeof(PrayerAlliedCherubEffect), typeof(PrayerAlliedCherubEffectValues) },
         { typeof(PenitentTeleportToPriedieu), typeof(PenitentTeleportToPriedieuValues) },
         { typeof(PR203ElmFireLoopEffect), typeof(PR203ElmFireLoopEffectValues) },
 

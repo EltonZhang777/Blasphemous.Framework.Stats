@@ -311,6 +311,107 @@ namespace Blasphemous.Framework.Stats.Tests
         }
 
         [Fact]
+        public void AlliedCherubPatchPreservesTrackedExternalCherubHostAcrossApplyAndRevert()
+        {
+            var host = new FakeItemPatchHost();
+            FakeItemTarget target = host.AddTarget("PR05", isPrayer: true);
+            var trackedValues = new PrayerAlliedCherubEffectValues
+            {
+                effectType = ObjectEffect.EffectType.OnUse,
+                abilityName = "external-cherub",
+                limitTime = true,
+                effectTime = 9f,
+                statType = Gameplay.GameControllers.Entities.EntityStats.StatsTypes.AttackSpeed,
+                value = 3f,
+                multiplier = 1.25f,
+            };
+            FakeItemComponent tracked = host.ProvisionTrackedEffect(
+                target, typeof(PrayerAlliedCherubEffect), trackedValues, effectTime: 9f);
+            var vanillaValues = new PrayerAlliedCherubEffectValues
+            {
+                effectType = ObjectEffect.EffectType.OnUse,
+                abilityName = "vanilla-cherub",
+                limitTime = true,
+                effectTime = 15f,
+                percentToExecute = 100,
+                statType = Gameplay.GameControllers.Entities.EntityStats.StatsTypes.AttackSpeed,
+                value = 0f,
+                multiplier = 1f,
+            };
+            var vanilla = new FakeItemComponent(typeof(PrayerAlliedCherubEffect)) { Values = vanillaValues };
+            target.Components.Add(vanilla);
+
+            var data = new InventoryItemData("PR05")
+            {
+                effectDeletions =
+                [
+                    new PrayerAlliedCherubEffectValues { abilityName = "vanilla-cherub" },
+                ],
+                effectAdditions =
+                [
+                    new PrayerAlliedCherubEffectValues
+                    {
+                        effectType = ObjectEffect.EffectType.OnUse,
+                        abilityName = "added-cherub",
+                        limitTime = true,
+                        effectTime = 12f,
+                        percentToExecute = 100,
+                        statType = Gameplay.GameControllers.Entities.EntityStats.StatsTypes.AttackSpeed,
+                        value = 2f,
+                        multiplier = 1.5f,
+                    },
+                ],
+            };
+            var applier = new ItemPatchApplier(data, host);
+
+            Assert.True(applier.Apply());
+
+            // The tracked cherub host was skipped before any read or destructive operation.
+            Assert.Equal(0, tracked.ReadCount);
+            Assert.True(host.IsTrackedEffect(tracked));
+            Assert.False(tracked.Destroyed);
+            Assert.False(tracked.Disabled);
+            Assert.Null(tracked.AppliedValues);
+            Assert.Same(trackedValues, tracked.Values);
+            Assert.Contains(host.Diagnostics, diagnostic => diagnostic.ToLowerInvariant().Contains("tracked"));
+
+            Assert.True(vanilla.Destroyed);
+            Assert.True(vanilla.Disabled);
+            FakeItemComponent added = Assert.Single(target.Components.Where(component =>
+                !component.Destroyed && !ReferenceEquals(component, tracked)));
+            Assert.Equal(typeof(PrayerAlliedCherubEffect), added.ScriptType);
+            var addedValues = Assert.IsType<PrayerAlliedCherubEffectValues>(added.AppliedValues);
+            Assert.Equal("added-cherub", addedValues.abilityName);
+            Assert.Equal(1, host.Calls.Count(call => call == "add:PrayerAlliedCherubEffect"));
+            Assert.Equal(1, host.Calls.Count(call => call == "apply-values:PrayerAlliedCherubEffect"));
+            Assert.Equal(1, host.Calls.Count(call => call == "disable:PrayerAlliedCherubEffect"));
+            Assert.Equal(1, host.Calls.Count(call => call == "destroy:PrayerAlliedCherubEffect"));
+
+            Assert.True(applier.Revert());
+
+            Assert.Equal(0, tracked.ReadCount);
+            Assert.True(host.IsTrackedEffect(tracked));
+            Assert.False(tracked.Destroyed);
+            Assert.False(tracked.Disabled);
+            Assert.Null(tracked.AppliedValues);
+            Assert.Same(trackedValues, tracked.Values);
+            Assert.Same(tracked, Assert.Single(target.Components.Where(component => ReferenceEquals(component, tracked))));
+            Assert.True(added.Destroyed);
+
+            FakeItemComponent restored = Assert.Single(target.Components.Where(component =>
+                !component.Destroyed && !ReferenceEquals(component, tracked)));
+            Assert.Equal(typeof(PrayerAlliedCherubEffect), restored.ScriptType);
+            Assert.Same(vanillaValues, restored.AppliedValues);
+            Assert.Equal("vanilla-cherub", Assert.IsType<PrayerAlliedCherubEffectValues>(restored.AppliedValues).abilityName);
+
+            // Only the JSON addition was created and only the JSON addition plus the vanilla snapshot were destroyed.
+            Assert.Equal(2, host.Calls.Count(call => call == "add:PrayerAlliedCherubEffect"));
+            Assert.Equal(2, host.Calls.Count(call => call == "apply-values:PrayerAlliedCherubEffect"));
+            Assert.Equal(2, host.Calls.Count(call => call == "destroy:PrayerAlliedCherubEffect"));
+            Assert.DoesNotContain(target.Components, component => ReferenceEquals(component.AppliedValues, trackedValues));
+        }
+
+        [Fact]
         public void PrayerPassMaxIncludesActiveTrackedOnUseLimitTimeHostsAndDropsRetiredOnes()
         {
             var host = new FakeItemPatchHost();

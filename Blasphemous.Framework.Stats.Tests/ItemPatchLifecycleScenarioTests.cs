@@ -4,6 +4,8 @@ using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 using Blasphemous.NewbieEltonLibs.Serialization;
+using Framework.Inventory;
+using Gameplay.GameControllers.Entities;
 using Newtonsoft.Json;
 using System.Collections.Generic;
 using System.Linq;
@@ -72,6 +74,140 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.False(session.PrayerSpec.PR07.IsActive());
             // The deleted vanilla effect is recreated from its serialized values
             Assert.Contains(target.Components, x => !x.Destroyed && x.ScriptType == typeof(PenitentLightBeamEffect));
+        }
+
+        [Fact]
+        public void AlliedCherubPatchAddsDeletesAndRecreatesTheExactCherubScriptAcrossRepeatedCycles()
+        {
+            var host = new FakeItemPatchHost();
+            FakeItemTarget target = host.AddTarget("PR05", isPrayer: true);
+            PrayerAlliedCherubEffectValues vanillaValues = CreateVanillaAlliedCherubValues();
+            var vanilla = new FakeItemComponent(typeof(PrayerAlliedCherubEffect)) { Values = vanillaValues };
+            target.Components.Add(vanilla);
+
+            PrayerAlliedCherubEffectValues addedValues = CreateAddedAlliedCherubValues();
+            InventoryItemData data = SerializeAndReadBack(new InventoryItemData("PR05")
+            {
+                effectAdditions =
+                [
+                    new PrayerAlliedCherubEffectValues
+                    {
+                        effectType = addedValues.effectType,
+                        abilityName = addedValues.abilityName,
+                        limitTime = addedValues.limitTime,
+                        effectTime = addedValues.effectTime,
+                        percentToExecute = addedValues.percentToExecute,
+                        statType = addedValues.statType,
+                        value = addedValues.value,
+                        multiplier = addedValues.multiplier,
+                    },
+                ],
+                effectDeletions =
+                [
+                    new PrayerAlliedCherubEffectValues { abilityName = "allied-cherub-vanilla" },
+                ],
+            });
+            Assert.IsType<PrayerAlliedCherubEffectValues>(Assert.Single(data.effectAdditions));
+            Assert.IsType<PrayerAlliedCherubEffectValues>(Assert.Single(data.effectDeletions));
+
+            var applier = new ItemPatchApplier(data, host);
+            for (int cycle = 0; cycle < 3; cycle++)
+            {
+                Assert.True(applier.Apply());
+
+                FakeItemComponent added = Assert.Single(target.Components.Where(component => !component.Destroyed));
+                Assert.NotSame(vanilla, added);
+                Assert.Equal(typeof(PrayerAlliedCherubEffect), added.ScriptType);
+                var applied = Assert.IsType<PrayerAlliedCherubEffectValues>(added.AppliedValues);
+                Assert.Equal("allied-cherub-added", applied.abilityName);
+                Assert.Equal(12f, applied.effectTime);
+                Assert.Equal(2f, applied.value);
+                Assert.Equal(1.5f, applied.multiplier);
+                Assert.Equal(EntityStats.StatsTypes.AttackSpeed, applied.statType);
+                Assert.True(vanilla.Destroyed);
+                Assert.True(vanilla.Disabled);
+
+                Assert.True(applier.Revert());
+
+                FakeItemComponent restored = Assert.Single(target.Components.Where(component => !component.Destroyed));
+                Assert.NotSame(vanilla, restored);
+                Assert.NotSame(added, restored);
+                Assert.Equal(typeof(PrayerAlliedCherubEffect), restored.ScriptType);
+                Assert.Same(vanillaValues, restored.AppliedValues);
+                var restoredValues = Assert.IsType<PrayerAlliedCherubEffectValues>(restored.AppliedValues);
+                Assert.Equal("allied-cherub-vanilla", restoredValues.abilityName);
+                Assert.Equal(15f, restoredValues.effectTime);
+                Assert.Equal(1f, restoredValues.multiplier);
+                Assert.True(added.Destroyed);
+            }
+
+            // Every creation used the exact Allied Cherub script; no base stat script was substituted.
+            Assert.Equal(6, host.Calls.Count(call => call == "add:PrayerAlliedCherubEffect"));
+            Assert.DoesNotContain(host.Calls, call => call.Contains("ObjectEffect_Stat"));
+        }
+
+        [Fact]
+        public void AlliedCherubPatchRecreatesTheExactCherubScriptOnARecreatedTarget()
+        {
+            var host = new FakeItemPatchHost();
+            FakeItemTarget first = host.AddTarget("PR05", isPrayer: true);
+            var firstVanilla = new FakeItemComponent(typeof(PrayerAlliedCherubEffect)) { Values = CreateVanillaAlliedCherubValues() };
+            first.Components.Add(firstVanilla);
+            InventoryItemData data = new InventoryItemData("PR05")
+            {
+                effectDeletions =
+                [
+                    new PrayerAlliedCherubEffectValues { abilityName = "allied-cherub-vanilla" },
+                ],
+                effectAdditions =
+                [
+                    new PrayerAlliedCherubEffectValues
+                    {
+                        effectType = ObjectEffect.EffectType.OnUse,
+                        abilityName = "allied-cherub-vanilla",
+                        limitTime = true,
+                        effectTime = 12f,
+                        percentToExecute = 100,
+                        statType = EntityStats.StatsTypes.AttackSpeed,
+                        value = 2f,
+                        multiplier = 1.5f,
+                    },
+                ],
+            };
+            var applier = new ItemPatchApplier(data, host);
+
+            Assert.True(applier.Apply());
+            FakeItemComponent firstAdded = Assert.Single(first.Components.Where(component => !component.Destroyed));
+            Assert.Equal(typeof(PrayerAlliedCherubEffect), firstAdded.ScriptType);
+
+            host.RemoveTarget("PR05");
+            FakeItemTarget second = host.AddTarget("PR05", isPrayer: true);
+            PrayerAlliedCherubEffectValues secondVanillaValues = CreateVanillaAlliedCherubValues();
+            secondVanillaValues.effectTime = 14f;
+            var secondVanilla = new FakeItemComponent(typeof(PrayerAlliedCherubEffect)) { Values = secondVanillaValues };
+            second.Components.Add(secondVanilla);
+
+            Assert.True(applier.Apply());
+
+            // The replaced target is left alone; the recreated target gets the exact addition.
+            Assert.False(firstAdded.Destroyed);
+            Assert.True(firstVanilla.Destroyed);
+            Assert.True(secondVanilla.Destroyed);
+            Assert.True(secondVanilla.Disabled);
+            FakeItemComponent secondAdded = Assert.Single(second.Components.Where(component => !component.Destroyed));
+            Assert.Equal(typeof(PrayerAlliedCherubEffect), secondAdded.ScriptType);
+            Assert.Equal(12f, Assert.IsType<PrayerAlliedCherubEffectValues>(secondAdded.AppliedValues).effectTime);
+
+            Assert.True(applier.Revert());
+
+            FakeItemComponent restored = Assert.Single(second.Components.Where(component => !component.Destroyed));
+            Assert.NotSame(secondVanilla, restored);
+            Assert.Equal(typeof(PrayerAlliedCherubEffect), restored.ScriptType);
+            Assert.Same(secondVanillaValues, restored.AppliedValues);
+            var restoredValues = Assert.IsType<PrayerAlliedCherubEffectValues>(restored.AppliedValues);
+            Assert.Equal(14f, restoredValues.effectTime);
+            Assert.Equal(1f, restoredValues.multiplier);
+            Assert.True(secondAdded.Destroyed);
         }
 
         [Fact]
@@ -179,6 +315,36 @@ namespace Blasphemous.Framework.Stats.Tests
         private static int LiveComponentCount(FakeItemTarget target)
         {
             return target.Components.Count(x => !x.Destroyed);
+        }
+
+        private static PrayerAlliedCherubEffectValues CreateVanillaAlliedCherubValues()
+        {
+            return new PrayerAlliedCherubEffectValues
+            {
+                effectType = ObjectEffect.EffectType.OnUse,
+                abilityName = "allied-cherub-vanilla",
+                limitTime = true,
+                effectTime = 15f,
+                percentToExecute = 100,
+                statType = EntityStats.StatsTypes.AttackSpeed,
+                value = 0f,
+                multiplier = 1f,
+            };
+        }
+
+        private static PrayerAlliedCherubEffectValues CreateAddedAlliedCherubValues()
+        {
+            return new PrayerAlliedCherubEffectValues
+            {
+                effectType = ObjectEffect.EffectType.OnUse,
+                abilityName = "allied-cherub-added",
+                limitTime = true,
+                effectTime = 12f,
+                percentToExecute = 100,
+                statType = EntityStats.StatsTypes.AttackSpeed,
+                value = 2f,
+                multiplier = 1.5f,
+            };
         }
 
         private static InventoryItemData SerializeAndReadBack(InventoryItemData data)

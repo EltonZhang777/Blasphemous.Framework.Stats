@@ -142,6 +142,10 @@ namespace Blasphemous.Framework.Stats.Tests
                 return;
 
             fake.AppliedValues = values;
+            // New or recreated components start with no snapshot; native ApplyEffectValues writes
+            // state that a later ReadEffectValues observes. Pre-seeded vanilla snapshots stay intact.
+            if (fake.Values == null)
+                fake.Values = values;
             _calls.Add($"apply-values:{fake.ScriptType.Name}");
         }
 

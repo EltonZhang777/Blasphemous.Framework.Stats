@@ -10,6 +10,10 @@ internal static class PrayerRuntimeGates
 {
     internal const string PR04Id = "PR04";
     internal const string PR04DrainState = "equipped-sword Life-drain coefficient";
+    internal const string PR201Id = "PR201";
+    internal const string PR201UnequipDisposalState = "unequip-time portal-disposal gate";
+    internal const string PR202Id = "PR202";
+    internal const string PR202GrabSuppressionState = "grab-suppression gate";
 
     /// <summary>
     /// Resolves the coefficient used by PR04's native equipped-sword Life-drain branch.
@@ -46,5 +50,55 @@ internal static class PrayerRuntimeGates
     internal static string FormatCoefficient(float coefficient)
     {
         return coefficient.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Resolves the <c>IsPrayerEquipped("PR202")</c> operand used by the native grab branch.
+    /// An omitted override or <c>true</c> keeps the native equipped state; <c>false</c> removes
+    /// only PR202's contribution, so a not-equipped Prayer is never forced to suppress a grab.
+    /// </summary>
+    internal static bool ResolvePR202EquippedForGrab(
+        bool nativeEquipped,
+        bool? publishedOverride)
+    {
+        return nativeEquipped && publishedOverride != false;
+    }
+
+    /// <summary>
+    /// Pure form of the native grab-suppression clause without the separate invulnerability
+    /// check: PR202 suppresses only while natively equipped, casting and not disabled.
+    /// </summary>
+    internal static bool ShouldSuppressPR202Grab(
+        bool nativeEquipped,
+        bool nativeUsingAbility,
+        bool? publishedOverride)
+    {
+        return ResolvePR202EquippedForGrab(nativeEquipped, publishedOverride)
+            && nativeUsingAbility;
+    }
+
+    /// <summary>
+    /// Resolves the <c>IsPrayerEquipped("PR201")</c> operand used by the native unequip check in
+    /// <c>PrayerMiriam.OnUpdate</c>. An omitted override or <c>true</c> keeps the native equipped
+    /// state; <c>false</c> suppresses only that unequip-time disposal by treating PR201 as still
+    /// contributing, whether or not it is natively equipped.
+    /// </summary>
+    internal static bool ResolvePR201EquippedForUnequipCheck(
+        bool nativeEquipped,
+        bool? publishedOverride)
+    {
+        return nativeEquipped || publishedOverride == false;
+    }
+
+    /// <summary>
+    /// Pure form of <c>PrayerMiriam.OnUpdate</c>'s unequip-time portal disposal: disposal runs
+    /// when the resolved equipped operand is false. Omission and <c>true</c> match vanilla;
+    /// <c>false</c> never disposes through this check. Effect-removal disposal is separate.
+    /// </summary>
+    internal static bool ShouldDisposePR201PortalOnUnequipCheck(
+        bool nativeEquipped,
+        bool? publishedOverride)
+    {
+        return !ResolvePR201EquippedForUnequipCheck(nativeEquipped, publishedOverride);
     }
 }

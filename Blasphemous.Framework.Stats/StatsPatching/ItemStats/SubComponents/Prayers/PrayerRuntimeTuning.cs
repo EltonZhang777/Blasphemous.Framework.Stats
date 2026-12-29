@@ -23,6 +23,18 @@ public sealed class PrayerRuntimeTuning
     public PR04PrayerRuntimeTuning pr04;
 
     /// <summary>
+    /// Runtime tuning owned by the native Prayer <c>PR201</c> (Cantiña of the Blue Rose).
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public PR201PrayerRuntimeTuning pr201;
+
+    /// <summary>
+    /// Runtime tuning owned by the native Prayer <c>PR202</c> (PenitentTeleportToPriedieu).
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public PR202PrayerRuntimeTuning pr202;
+
+    /// <summary>
     /// Unknown sections are retained so the runtime port can reject them with a concrete
     /// diagnostic instead of silently treating a typo as an omission.
     /// </summary>
@@ -60,6 +72,88 @@ public sealed class PR04PrayerRuntimeTuning
     /// </remarks>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public float? equippedSwordLifeDrainCoefficient;
+
+    /// <summary>
+    /// Unknown fields are retained so the runtime port can reject them with a concrete
+    /// diagnostic instead of silently treating a typo as an omission.
+    /// </summary>
+    [JsonExtensionData]
+    private IDictionary<string, JToken> UnrecognizedMembers { get; set; }
+
+    internal bool HasUnrecognizedMembers
+    {
+        get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal string DescribeUnrecognizedMembers()
+    {
+        if (!HasUnrecognizedMembers)
+            return string.Empty;
+
+        var names = new List<string>(UnrecognizedMembers.Keys);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(", ", names.ToArray());
+    }
+}
+
+/// <summary>
+/// Runtime tuning for the native Prayer <c>PR201</c> (Cantiña of the Blue Rose).
+/// </summary>
+public sealed class PR201PrayerRuntimeTuning
+{
+    /// <summary>
+    /// Optional override for PR201's contribution to unequip-time portal disposal.
+    /// </summary>
+    /// <remarks>
+    /// Native <c>PrayerMiriam.OnUpdate</c> disposes the portal while PR201 is not equipped.
+    /// A null value leaves that native check unchanged, and <c>true</c> keeps the vanilla
+    /// contribution. <c>false</c> suppresses only this unequip-time disposal while PR201's
+    /// effect is applied; normal effect-removal disposal and the portal's own lifetime rules are
+    /// outside this gate.
+    /// </remarks>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public bool? unequipPortalDisposalEnabled;
+
+    /// <summary>
+    /// Unknown fields are retained so the runtime port can reject them with a concrete
+    /// diagnostic instead of silently treating a typo as an omission.
+    /// </summary>
+    [JsonExtensionData]
+    private IDictionary<string, JToken> UnrecognizedMembers { get; set; }
+
+    internal bool HasUnrecognizedMembers
+    {
+        get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal string DescribeUnrecognizedMembers()
+    {
+        if (!HasUnrecognizedMembers)
+            return string.Empty;
+
+        var names = new List<string>(UnrecognizedMembers.Keys);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(", ", names.ToArray());
+    }
+}
+
+/// <summary>
+/// Runtime tuning for the native Prayer <c>PR202</c> (PenitentTeleportToPriedieu).
+/// </summary>
+public sealed class PR202PrayerRuntimeTuning
+{
+    /// <summary>
+    /// Optional override for PR202's contribution to grab suppression.
+    /// </summary>
+    /// <remarks>
+    /// Native <c>BlindBabyGrabManager.TryGrabPlayer</c> suppresses the grab while PR202 is
+    /// equipped and its ability is being used. A null value leaves that native check unchanged,
+    /// and <c>true</c> keeps the vanilla contribution. <c>false</c> disables only PR202's
+    /// contribution in that branch, so the grab is not suppressed by it; the native
+    /// invulnerability check and unrelated grabs are outside this gate.
+    /// </remarks>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public bool? grabSuppressionEnabled;
 
     /// <summary>
     /// Unknown fields are retained so the runtime port can reject them with a concrete

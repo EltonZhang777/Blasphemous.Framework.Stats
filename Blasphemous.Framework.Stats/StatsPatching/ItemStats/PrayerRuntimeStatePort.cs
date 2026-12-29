@@ -14,7 +14,9 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 /// for the synchronous native formula and restores the captured original before returning.
 /// Revert removes the published override before restoring the field, so subsequent reads are
 /// behavior-neutral. If a target or controller is destroyed, replaced, or unreachable the port
-/// reports a runtime-pending diagnostic instead of claiming an exact restoration.
+/// reports a runtime-pending diagnostic instead of claiming an exact restoration. PR201 and
+/// PR202 publish only their native boolean gate operands; they capture or write no live game
+/// state, so releasing them only removes the published override.
 /// </remarks>
 internal sealed class PrayerRuntimeStatePort
 {
@@ -79,6 +81,56 @@ internal sealed class PrayerRuntimeStatePort
     }
 
     /// <summary>
+    /// The currently published PR201 unequip-time portal-disposal override, or <c>null</c> when
+    /// no active PR201 patch owns one.
+    /// </summary>
+    internal bool? PR201UnequipPortalDisposalOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR201Id, out Binding binding)
+                ? binding.PR201UnequipPortalDisposalOverride
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// The currently published PR202 grab-suppression override, or <c>null</c> when no active
+    /// PR202 patch owns one.
+    /// </summary>
+    internal bool? PR202GrabSuppressionOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR202Id, out Binding binding)
+                ? binding.PR202GrabSuppressionOverride
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// Resolves the native PR201 equipped operand seen by the unequip-time check through the
+    /// pure gate and the currently published override. No binding is behavior-neutral.
+    /// </summary>
+    internal bool ResolvePR201EquippedForUnequipCheck(bool nativeEquipped)
+    {
+        return PrayerRuntimeGates.ResolvePR201EquippedForUnequipCheck(
+            nativeEquipped,
+            PR201UnequipPortalDisposalOverride);
+    }
+
+    /// <summary>
+    /// Resolves the native PR202 equipped operand seen by the grab branch through the pure gate
+    /// and the currently published override. No binding is behavior-neutral.
+    /// </summary>
+    internal bool ResolvePR202EquippedForGrab(bool nativeEquipped)
+    {
+        return PrayerRuntimeGates.ResolvePR202EquippedForGrab(
+            nativeEquipped,
+            PR202GrabSuppressionOverride);
+    }
+
+    /// <summary>
     /// Validates, captures and publishes the runtime tuning requested by an applied item patch.
     /// Repeating the same owner, live target and value is idempotent. A recreated target resets
     /// stale ownership and captures the new target rather than restoring the old one.
@@ -131,6 +183,64 @@ internal sealed class PrayerRuntimeStatePort
                 $"tuning field(s) `{tuning.pr04.DescribeUnrecognizedMembers()}`; only typed " +
                 "PR04-owned fields are accepted and unknown fields are never remapped.");
             return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr201 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR201Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR201 " +
+                $"{PrayerRuntimeGates.PR201UnequipDisposalState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR201Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr201 != null && tuning.pr201.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR201 runtime " +
+                $"tuning field(s) `{tuning.pr201.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR201-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr202 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR202Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR202 " +
+                $"{PrayerRuntimeGates.PR202GrabSuppressionState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR202Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr202 != null && tuning.pr202.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR202 runtime " +
+                $"tuning field(s) `{tuning.pr202.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR202-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr201 != null && tuning.pr201.unequipPortalDisposalEnabled.HasValue)
+        {
+            return AcquireBooleanGate(
+                owner,
+                target,
+                nativeId,
+                GateKind.PR201UnequipPortalDisposal,
+                tuning.pr201.unequipPortalDisposalEnabled.Value);
+        }
+
+        if (tuning.pr202 != null && tuning.pr202.grabSuppressionEnabled.HasValue)
+        {
+            return AcquireBooleanGate(
+                owner,
+                target,
+                nativeId,
+                GateKind.PR202GrabSuppression,
+                tuning.pr202.grabSuppressionEnabled.Value);
         }
 
         if (tuning.pr04 == null
@@ -208,9 +318,82 @@ internal sealed class PrayerRuntimeStatePort
             owner,
             nativeId,
             target,
+            GateKind.PR04EquippedSwordDrain,
             controller,
             original,
-            coefficient);
+            coefficient,
+            null,
+            null);
+        return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private PrayerRuntimeApplyResult AcquireBooleanGate(
+        object owner,
+        object target,
+        string nativeId,
+        GateKind gate,
+        bool value)
+    {
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner))
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{StateName(gate)} is already owned by another active patch; " +
+                    "the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (existing.Gate != gate)
+                    return PrayerRuntimeApplyResult.RejectedResult;
+
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    Reject(
+                        $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                        "destroyed or unreachable.");
+                    return PrayerRuntimeApplyResult.RejectedResult;
+                }
+
+                bool? current = gate == GateKind.PR201UnequipPortalDisposal
+                    ? existing.PR201UnequipPortalDisposalOverride
+                    : existing.PR202GrabSuppressionOverride;
+                if (current == value)
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+
+                if (gate == GateKind.PR201UnequipPortalDisposal)
+                    existing.PR201UnequipPortalDisposalOverride = value;
+                else
+                    existing.PR202GrabSuppressionOverride = value;
+                return PrayerRuntimeApplyResult.PublishedResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        // Boolean gates carry no captured live state: publishing is the whole effect.
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            gate,
+            null,
+            0f,
+            null,
+            gate == GateKind.PR201UnequipPortalDisposal ? (bool?)value : null,
+            gate == GateKind.PR202GrabSuppression ? (bool?)value : null);
         return PrayerRuntimeApplyResult.PublishedResult;
     }
 
@@ -243,6 +426,9 @@ internal sealed class PrayerRuntimeStatePort
         // through the gate first, even if the native field still holds a transient value.
         _bindings.Remove(binding.NativePrayerId);
         binding.ScopeDepth = 0;
+
+        if (binding.Gate != GateKind.PR04EquippedSwordDrain)
+            return PrayerRuntimeReleaseResult.RestoredResult;
 
         bool targetLive = targetReachable && _host.IsTargetAlive(binding.ItemTarget);
         bool controllerLive = _host.IsControllerAlive(binding.Controller);
@@ -365,6 +551,9 @@ internal sealed class PrayerRuntimeStatePort
         bool hadOpenReadScope = binding.ScopeDepth > 0;
         binding.ScopeDepth = 0;
 
+        if (binding.Gate != GateKind.PR04EquippedSwordDrain)
+            return;
+
         if (hadOpenReadScope && _host.IsControllerAlive(binding.Controller))
         {
             _host.WriteEquippedSwordLifeDrain(
@@ -407,30 +596,59 @@ internal sealed class PrayerRuntimeStatePort
         _host.ReportDiagnostic(diagnostic);
     }
 
+    private static string StateName(GateKind gate)
+    {
+        switch (gate)
+        {
+            case GateKind.PR201UnequipPortalDisposal:
+                return PrayerRuntimeGates.PR201UnequipDisposalState;
+            case GateKind.PR202GrabSuppression:
+                return PrayerRuntimeGates.PR202GrabSuppressionState;
+            default:
+                return PrayerRuntimeGates.PR04DrainState;
+        }
+    }
+
+    private enum GateKind
+    {
+        PR04EquippedSwordDrain,
+        PR201UnequipPortalDisposal,
+        PR202GrabSuppression
+    }
+
     private sealed class Binding
     {
         internal Binding(
             object owner,
             string nativePrayerId,
             object itemTarget,
+            GateKind gate,
             object controller,
             float originalPR04EquippedSwordLifeDrain,
-            float pr04EquippedSwordLifeDrainOverride)
+            float? pr04EquippedSwordLifeDrainOverride,
+            bool? pr201UnequipPortalDisposalOverride,
+            bool? pr202GrabSuppressionOverride)
         {
             Owner = owner;
             NativePrayerId = nativePrayerId;
             ItemTarget = itemTarget;
+            Gate = gate;
             Controller = controller;
             OriginalPR04EquippedSwordLifeDrain = originalPR04EquippedSwordLifeDrain;
             PR04EquippedSwordLifeDrainOverride = pr04EquippedSwordLifeDrainOverride;
+            PR201UnequipPortalDisposalOverride = pr201UnequipPortalDisposalOverride;
+            PR202GrabSuppressionOverride = pr202GrabSuppressionOverride;
         }
 
         internal object Owner { get; }
         internal string NativePrayerId { get; }
         internal object ItemTarget { get; }
+        internal GateKind Gate { get; }
         internal object Controller { get; }
         internal float OriginalPR04EquippedSwordLifeDrain { get; }
-        internal float PR04EquippedSwordLifeDrainOverride { get; set; }
+        internal float? PR04EquippedSwordLifeDrainOverride { get; set; }
+        internal bool? PR201UnequipPortalDisposalOverride { get; set; }
+        internal bool? PR202GrabSuppressionOverride { get; set; }
         internal int ScopeDepth { get; set; }
     }
 }

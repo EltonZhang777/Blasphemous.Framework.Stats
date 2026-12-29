@@ -19,6 +19,8 @@ namespace Blasphemous.Framework.Stats.Tests
         private FakeSwordController _controller = null!;
         private FakePR07MultishotController _pr07Controller = null!;
         private FakePR09StormController _pr09Controller = null!;
+        private readonly List<PR08ShieldSystemFields> _pr08WriteMasks = [];
+        private readonly List<PR08ShieldSystemFields> _pr08RestoreMasks = [];
 
         internal IReadOnlyList<string> Calls => _calls;
         internal IReadOnlyList<string> RouteCalls => _routeCalls;
@@ -26,6 +28,9 @@ namespace Blasphemous.Framework.Stats.Tests
         internal FakeSwordController Controller => _controller;
         internal FakePR07MultishotController PR07Controller => _pr07Controller;
         internal FakePR09StormController PR09Controller => _pr09Controller;
+        internal IReadOnlyList<PR08ShieldSystemFields> PR08WriteMasks => _pr08WriteMasks;
+        internal IReadOnlyList<PR08ShieldSystemFields> PR08RestoreMasks => _pr08RestoreMasks;
+        internal int PR08ReadCount { get; private set; }
         internal int ReadCount { get; private set; }
 
         internal FakeSwordController InstallSwordController(float lifeDrain = 0.25f)
@@ -95,6 +100,21 @@ namespace Blasphemous.Framework.Stats.Tests
         {
             if (_pr09Controller != null)
                 _pr09Controller.Alive = false;
+        }
+
+        internal FakePR08ShieldSystem InstallPR08ShieldSystem(
+            float radius = 2f,
+            float frequency = 2f,
+            float followSpeed = 3f,
+            float deployTime = 5f)
+        {
+            return new FakePR08ShieldSystem(radius, frequency, followSpeed, deployTime);
+        }
+
+        internal void DestroyPR08ShieldSystem(FakePR08ShieldSystem shieldSystem)
+        {
+            if (shieldSystem != null)
+                shieldSystem.Alive = false;
         }
 
         internal void ClearRouteCalls()
@@ -263,6 +283,72 @@ namespace Blasphemous.Framework.Stats.Tests
             fake.DistanceBetweenAreas = original.DistanceBetweenAreas;
         }
 
+        public bool IsPR08ShieldSystemAlive(object generatedOwner)
+        {
+            return generatedOwner is FakePR08ShieldSystem shieldSystem
+                && shieldSystem.Alive;
+        }
+
+        public PR08ShieldSystemState ReadPR08ShieldSystemState(object generatedOwner)
+        {
+            FakePR08ShieldSystem fake = ExpectLivePR08(generatedOwner);
+            PR08ReadCount++;
+            _routeCalls.Add(
+                "read-pr08:" + Format(fake.Radius) + ":" + Format(fake.Frequency) + ":" +
+                Format(fake.FollowSpeed) + ":" + Format(fake.DeployTime));
+            return new PR08ShieldSystemState
+            {
+                Radius = fake.Radius,
+                Frequency = fake.Frequency,
+                FollowSpeed = fake.FollowSpeed,
+                DeployTime = fake.DeployTime,
+            };
+        }
+
+        public void WritePR08ShieldSystemState(
+            object generatedOwner,
+            PR08ShieldSystemState state,
+            PR08ShieldSystemFields fields)
+        {
+            FakePR08ShieldSystem fake = ExpectLivePR08(generatedOwner);
+            _pr08WriteMasks.Add(fields);
+            _routeCalls.Add(
+                "write-pr08:" + fields + ":" +
+                Format(state.Radius) + ":" + Format(state.Frequency) + ":" +
+                Format(state.FollowSpeed) + ":" + Format(state.DeployTime));
+
+            if ((fields & PR08ShieldSystemFields.Radius) != 0)
+                fake.Radius = state.Radius;
+            if ((fields & PR08ShieldSystemFields.Frequency) != 0)
+                fake.Frequency = state.Frequency;
+            if ((fields & PR08ShieldSystemFields.FollowSpeed) != 0)
+                fake.FollowSpeed = state.FollowSpeed;
+            if ((fields & PR08ShieldSystemFields.DeployTime) != 0)
+                fake.DeployTime = state.DeployTime;
+        }
+
+        public void RestorePR08ShieldSystemState(
+            object generatedOwner,
+            PR08ShieldSystemState original,
+            PR08ShieldSystemFields fields)
+        {
+            FakePR08ShieldSystem fake = ExpectLivePR08(generatedOwner);
+            _pr08RestoreMasks.Add(fields);
+            _routeCalls.Add(
+                "restore-pr08:" + fields + ":" +
+                Format(original.Radius) + ":" + Format(original.Frequency) + ":" +
+                Format(original.FollowSpeed) + ":" + Format(original.DeployTime));
+
+            if ((fields & PR08ShieldSystemFields.Radius) != 0)
+                fake.Radius = original.Radius;
+            if ((fields & PR08ShieldSystemFields.Frequency) != 0)
+                fake.Frequency = original.Frequency;
+            if ((fields & PR08ShieldSystemFields.FollowSpeed) != 0)
+                fake.FollowSpeed = original.FollowSpeed;
+            if ((fields & PR08ShieldSystemFields.DeployTime) != 0)
+                fake.DeployTime = original.DeployTime;
+        }
+
         public void ReportDiagnostic(string message)
         {
             if (!string.IsNullOrEmpty(message))
@@ -288,6 +374,13 @@ namespace Blasphemous.Framework.Stats.Tests
             if (!IsPR09StormControllerAlive(controller))
                 throw new InvalidOperationException("The fake PR09 storm controller is stale.");
             return (FakePR09StormController)controller;
+        }
+
+        private FakePR08ShieldSystem ExpectLivePR08(object generatedOwner)
+        {
+            if (!IsPR08ShieldSystemAlive(generatedOwner))
+                throw new InvalidOperationException("The fake PR08 shield system is stale.");
+            return (FakePR08ShieldSystem)generatedOwner;
         }
 
         private static string Format(float value)
@@ -349,6 +442,27 @@ namespace Blasphemous.Framework.Stats.Tests
         internal int TotalAreas { get; set; }
         internal float DistanceBetweenAreas { get; set; }
         internal int PoolSize { get; }
+        internal bool Alive { get; set; } = true;
+    }
+
+    internal sealed class FakePR08ShieldSystem
+    {
+        internal FakePR08ShieldSystem(
+            float radius,
+            float frequency,
+            float followSpeed,
+            float deployTime)
+        {
+            Radius = radius;
+            Frequency = frequency;
+            FollowSpeed = followSpeed;
+            DeployTime = deployTime;
+        }
+
+        internal float Radius { get; set; }
+        internal float Frequency { get; set; }
+        internal float FollowSpeed { get; set; }
+        internal float DeployTime { get; set; }
         internal bool Alive { get; set; } = true;
     }
 }

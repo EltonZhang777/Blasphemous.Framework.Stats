@@ -1,11 +1,13 @@
-# Prayer runtime tuning (PR04, PR201 and PR202): in-game verification (PENDING)
+# Prayer runtime tuning (PR04, PR08, PR201 and PR202): in-game verification (PENDING)
 
 **Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
-slice (PR04, PR201 or PR202).** The automated fake-host, pure-gate and synthetic-IL tests prove
-the typed sections, validation, owned capture or boolean publication, scoped read, isolation,
-restoration, recreation and pending diagnostics. They do not load Unity, run a Harmony patch, or
-observe any native PR04, PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence
-and must not be reported as such.
+slice (PR04, PR08, PR201 or PR202).** The automated fake-host, pure-gate and synthetic-IL tests
+prove the typed sections, validation, owned capture or boolean publication, generated-owner
+identity capture, deferred application, dirty restoration, isolation, recreation and pending
+diagnostics. They do not load Unity, run a Harmony patch, or observe any native PR04, PR08,
+PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence and must not be
+reported as such, and no runtime claim here extends beyond behavior actually observed on the
+shield instances in PR08 checks below.
 
 ## What only the live game can establish for PR04
 
@@ -300,6 +302,189 @@ Prayer and reason, no gate override publishes, and the native behavior remains v
    outcomes match vanilla and no PR201/PR202 override is published. Deactivating all probes
    returns both gates to vanilla.
 
+## PR08 generated shield-system inputs (ticket #163)
+
+### Static evidence and scope
+
+Static evidence from the decompiled game source and exported prefab (read outside this
+repository, not executable evidence):
+
+- PR08's `PrayerShieldEffect` creates and removes shield instances through its shield Prayer's
+  native `InstantiateShield` / `DisposeShield` path. The generated owners are
+  `PenitentShieldSystem` instances outside the item's own effect components.
+- `PenitentShieldSystem` declares the public inputs `Radious` (default `2`), `Frequency`
+  (default `2` with inspector `[Range(0.1f, 5f)]`), `FollowSpeed` (default `3`), and
+  `deployTime` (default `5`). The exported PR08 prefab carries its own serialized values.
+  `OnObjectReuse` calls `DeployShields(deployTime)`, which configures the shield's
+  `CircularMovingObjects` and starts deployment toward `Radious`; `LateUpdate` follows the
+  player using `Time.deltaTime * FollowSpeed`. No other read of these four inputs was found.
+- The framework adds no per-shield `Strength` override. Both native shield children retain
+  their Strength behavior in this slice; per-shield Strength tuning is deferred to #164.
+- The production hooks are `PenitentShieldSystem_OnObjectReuse_PR08GeneratedOwner_Patch`
+  (prefix before native `OnObjectReuse`, permitting all four inputs) and
+  `PenitentShieldSystem_LateUpdate_PR08GeneratedOwner_Patch` (prefix before native
+  `LateUpdate`, permitting `FollowSpeed` only). They call the port's generated-owner
+  synchronization and never suppress the native method. With no active native-PR08 binding
+  they perform no host read or write. Unit tests fake the host and call the port directly;
+  they neither execute these Harmony prefixes nor create real shield systems in Unity.
+
+The typed JSON section is owned only by native PR08. `radius` maps to `Radious`; the other
+keys are `frequency`, `followSpeed`, and `deployTime`. Each is a nullable finite,
+non-negative number. Omission or `null` keeps the captured native input; an explicit zero is
+supplied. The framework intentionally adds no balance upper bound here. No tuning value is
+written at activation: this section affects only native PR08-created generated owners
+observed through the production hooks.
+
+### Local PR08 probe
+
+Use the same Release deployment, `ModLog`, local-only uncommitted probe, and no-hot-reload
+rules as the PR04 checks above. Example probe document:
+
+```json
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.InventoryItemStatsPatch, StatsFramework",
+  "name": "local_pr08_shield_probe",
+  "activeType": "Manually",
+  "statsPatches": [
+    {
+      "itemId": "PR08",
+      "runtimeTuning": {
+        "pr08": {
+          "radius": 3.5,
+          "frequency": 1.4,
+          "followSpeed": 9,
+          "deployTime": 0.75
+        }
+      }
+    }
+  ]
+}
+```
+
+Keep a save where PR08 is owned and can be equipped. Register, activate, and deactivate with
+`statspatch activate local_pr08_shield_probe` and
+`statspatch deactivate local_pr08_shield_probe` in a level. Create separate local probes for
+omitted, partial, zero, and invalid variants; competing active claims for PR08 are
+diagnosed conflicts, not stacked inputs. Never commit or ship a probe. Visual observations
+alone may not isolate every field; when instrumentation is unavailable, record that row as
+not exercised instead of inferring a live result from the unit tests.
+
+### P1. Omitted section and individual omitted keys remain native
+
+1. Activate a probe with no `runtimeTuning`, one with `pr08` absent, one with
+   `pr08: {}` (or null members), and separately a partial probe such as `radius: 3.5` alone.
+2. Cast PR08 under the same conditions and observe deployment, orbit radius, orbit frequency,
+   follow responsiveness, and shield Strength relative to an unpatched baseline.
+3. Confirm no runtime diagnostic is logged. For partial tuning, only the supplied input may
+   differ; every omitted input keeps its captured native value. With no supplied input no
+   binding is published and no generated owner is read or written.
+
+### P2. Activation publishes only; values reach the next native deploy or frame read
+
+1. Activate the full probe while PR08 is not currently casting, then cast PR08. The main
+   thread must remain responsive and activation itself must not immediately mutate an
+   existing generated shield. Observe the newly spawned native PR08 shield owner(s).
+2. If an observer/debugger is available, inspect a captured `PenitentShieldSystem` before its
+   first hooked read: its originals must remain intact, and after native `OnObjectReuse`
+   reads it, the four inputs should be `3.5 / 1.4 / 9 / 0.75`. Otherwise record only visible
+   differences in deployment time, orbit radius, orbit frequency, and follow response;
+   Strength must remain vanilla.
+3. Change only `followSpeed` in a later probe (after activation) and inspect/observe that the
+   changed value reaches the live owner on the next native frame read. Changes to `radius`,
+   `frequency`, or `deployTime` are expected from static source to wait for the next native
+   deploy rather than rewriting an in-flight deployment. Record the actual observed timing
+   and do not generalize beyond it.
+
+### P3. Explicit zero and exact-original values
+
+1. Restart with a local probe containing `deployTime: 0` or `followSpeed: 0` (numeric zero,
+   not null or omitted). Activate and cast PR08. Observe what the shield actually does and
+   compare with the omitted probe; confirm zero is accepted without an omission diagnostic.
+2. In a separate probe, supply a value equal to the captured native input (for example the
+   observed native radius) alongside one visibly different input. Confirm no behavior change
+   is attributed to the equal input and deactivation restores the observed native baseline.
+
+### P4. Multiple live owners remain independent by identity
+
+1. Use gameplay that naturally leaves more than one live generated PR08 shield system at
+   once (for example multiple casts/instances if the current game state permits them). If the
+   game never presents simultaneous owners in normal play, record this row as not exercised
+   and rely only on the automated fake-host evidence for multiplicity.
+2. With the probe active and, if available, debugger/instrumentation identifying each
+   instance separately, confirm each live owner shows the supplied inputs, each returns to
+   its own captured original on release, and one owner's value is never copied onto another.
+   Record whether pooled reuse is observable across casts; do not claim observed pooling if
+   it could not be distinguished.
+
+### P5. Deactivate restores still-reachable owners and stops future injection
+
+1. With the full probe active and PR08 cast, confirm the override effects are present and
+   trigger `statspatch deactivate local_pr08_shield_probe` while shield owner(s) still exist.
+2. Using behavior and, where possible, field inspection, confirm the still-live owner's dirty
+   captured inputs return to the native baseline (for follow speed this is expected on the
+   next native frame path). Radius/frequency/deploy time may already have been consumed by
+   the earlier deploy; do not claim a visible restoration you could not observe. Confirm the
+   publication is removed and no further override is injected.
+3. Cast PR08 again after deactivation: new native deploy/read behavior must match vanilla.
+   Shield Strength and unrelated Prayer behavior must remain untouched throughout.
+
+### P6. Isolation across Prayers and the zero-patch path
+
+1. Cast PR08 with no probe active and with only a non-PR08 runtime probe active: observe
+   vanilla shield behavior and no PR08 diagnostic.
+2. With the PR08 probe active, cast other Prayers that generate unrelated objects and use
+   their normal effects. Confirm no diagnostic or generated-owner count associates those
+   objects with PR08, and no behavior there changes. Generic Values patches on the same or
+   other items must continue to work.
+
+### P7. Revert/reapply idempotence and target recreation
+
+1. Activate and deactivate the probe repeatedly without changing the level. Each active
+   period behaves once as above; each release restores the live original once. No duplicate
+   diagnostics, doubled values, or lingering override appears.
+2. Change level or reload while active. The normal item pass re-establishes PR08 ownership
+   on any recreated Prayer target; cast and confirm the supplied inputs again, with newly
+   created shield owners captured from their own pre-write originals. If an older shield
+   owner is lost during the transition, record the pending diagnostic below rather than
+   expecting restoration across the level boundary.
+3. Activate two local PR08 probes; only the first active claimant may publish and the
+   conflict is logged. Deactivate the winner, then confirm the remaining active probe can
+   publish cleanly.
+
+### P8. Wrong owner, unknown field, and invalid values are diagnosed without writes
+
+Use locally modified probes, stopping the game between variants. Confirm the log names the
+item and reason, no PR08 binding publishes, generated shields stay vanilla, and unrelated
+generic changes on that entry still apply.
+
+1. Mismatch: target `PR09` (or another native Prayer) with a `pr08` section. Expect
+   `Rejecting Prayer runtime tuning on PR09 ... declares the PR08 shield-system radius,
+   frequency, follow speed and deploy time tuning owned only by native Prayer PR08 ... native
+   Prayer ids are never remapped.`
+2. Non-Prayer: target an item such as `RB01` with the same section. Expect
+   `... runtime tuning is valid only on a native Prayer.`
+3. Unknown field: include `"shieldStrength": 18` or another untyped member inside `pr08`.
+   Expect an `unsupported PR08 runtime tuning field(s)` diagnostic naming it and `never
+   remapped`; it must not act as an alias, omission, or Strength override. Do not expect a
+   per-shield Strength effect from #163; that tuning belongs to #164.
+4. Invalid typed value: use a negative number such as `radius: -1` (and any nonfinite JSON
+   value the reader accepts). Expect a diagnostic naming the PR08 state/field and a finite,
+   non-negative requirement; no host read or write occurs.
+
+### P9. Destroyed, replaced, or unreachable owner is runtime-pending
+
+Do not manufacture this by editing save data. If a natural transition or debugger-aided
+inspection during ordinary play can show a captured generated owner destroyed or unreachable
+before release, deactivate or let the next relevant native hook observe it. Expect a
+diagnostic naming `PR08`, `shield-system radius, frequency, follow speed and deploy time`,
+the lost owner, and `runtime result is pending.` Any still-live owner must be restored to
+its captured dirty inputs, while the overall release/result is reported as pending, never
+as full restoration. The publication must be gone and future casts must not receive new
+injections. If one lost owner occurs while another remains live or a replacement is later
+captured, record the live owner's observed behavior and note that the earlier pending record
+remains. If this cannot be observed in live play, record `PENDING`; fake-host tests cover
+the branch only.
+
 ## Evidence record to fill when a player runs this
 
 | Field | Value |
@@ -311,6 +496,7 @@ Prayer and reason, no gate override publishes, and the native behavior remains v
 | ModLog path | PENDING |
 | R1-R9 observed results and any deviations | PENDING |
 | G1-G6 observed results and any deviations | PENDING |
+| P1-P9 observed PR08 shield behavior and any deviations | PENDING |
 | Screenshots/video or debugger notes | PENDING |
 | Verdict per row (pass / fail / not exercised) | PENDING |
 

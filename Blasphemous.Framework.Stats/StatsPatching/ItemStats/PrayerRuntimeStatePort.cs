@@ -36,6 +36,8 @@ internal sealed class PrayerRuntimeStatePort
     private readonly List<PR09Binding> _pr09DeferredRestorations = new List<PR09Binding>();
     private PR07Binding _pr07Binding;
     private PR09Binding _pr09Binding;
+    private readonly GeneratedOwnerLedger<PR08ShieldSystemState> _pr08ShieldSystemOwners =
+        new GeneratedOwnerLedger<PR08ShieldSystemState>();
     private readonly Dictionary<object, EffectCleanupRecord> _effectCleanups =
         new Dictionary<object, EffectCleanupRecord>(ReferenceComparer.Instance);
 
@@ -282,6 +284,26 @@ internal sealed class PrayerRuntimeStatePort
     /// The currently published PR09 storm inputs, or <c>null</c> when inactive.
     /// </summary>
     internal PR09StormOverride PR09StormOverride => _pr09Binding?.Overrides;
+
+    /// <summary>
+    /// The currently published PR08 generated shield-system inputs, or <c>null</c> when inactive.
+    /// </summary>
+    internal PR08ShieldSystemOverride PR08ShieldSystemOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR08Id, out Binding binding)
+                && binding.Gate == GateKind.PR08ShieldSystem
+                    ? binding.PR08ShieldSystemOverride
+                    : null;
+        }
+    }
+
+    /// <summary>
+    /// Number of live-or-captured PR08 generated shield-system instances currently bound to the
+    /// published PR08 override.
+    /// </summary>
+    internal int PR08ShieldSystemOwnerCount => _pr08ShieldSystemOwners.Count;
 
     /// <summary>
     /// The controller captured for the published PR07 multishot route, or <c>null</c> when no
@@ -804,6 +826,30 @@ internal sealed class PrayerRuntimeStatePort
             return PrayerRuntimeApplyResult.RejectedResult;
         }
 
+        if (tuning.pr08 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR08Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR08 " +
+                $"{PrayerRuntimeGates.PR08ShieldSystemState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR08Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr08 != null && tuning.pr08.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR08 runtime " +
+                $"tuning field(s) `{tuning.pr08.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR08-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr08 != null && tuning.pr08.HasAnyValue)
+        {
+            return AcquirePR08ShieldSystem(owner, target, nativeId, tuning.pr08);
+        }
+
         if (tuning.pr201 != null && tuning.pr201.unequipPortalDisposalEnabled.HasValue)
         {
             return AcquireBooleanGate(
@@ -908,6 +954,240 @@ internal sealed class PrayerRuntimeStatePort
         return PrayerRuntimeApplyResult.PublishedResult;
     }
 
+    private PrayerRuntimeApplyResult AcquirePR08ShieldSystem(
+        object owner,
+        object target,
+        string nativeId,
+        PR08PrayerRuntimeTuning tuning)
+    {
+        if (!ValidatePR08ShieldSystemInput(nativeId, "radius", tuning.radius)
+            || !ValidatePR08ShieldSystemInput(nativeId, "frequency", tuning.frequency)
+            || !ValidatePR08ShieldSystemInput(nativeId, "followSpeed", tuning.followSpeed)
+            || !ValidatePR08ShieldSystemInput(nativeId, "deployTime", tuning.deployTime))
+        {
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        var overrides = new PR08ShieldSystemOverride
+        {
+            Radius = tuning.radius,
+            Frequency = tuning.frequency,
+            FollowSpeed = tuning.followSpeed,
+            DeployTime = tuning.deployTime,
+        };
+
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner) || existing.Gate != GateKind.PR08ShieldSystem)
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{PrayerRuntimeGates.PR08ShieldSystemState} is already owned by another active patch; " +
+                    "the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    string lostDiagnostic =
+                        $"Prayer runtime state for `{nativeId}` ({PrayerRuntimeGates.PR08ShieldSystemState}) " +
+                        "could not be kept active: the patched Prayer target is destroyed or " +
+                        "replaced; runtime result is pending.";
+                    RecordPending(nativeId, PrayerRuntimeGates.PR08ShieldSystemState, lostDiagnostic);
+                    return PrayerRuntimeApplyResult.RuntimePendingResult;
+                }
+
+                if (existing.PR08ShieldSystemOverride.SameAs(overrides))
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+
+                // Bound instances keep their previously applied values until the next native
+                // OnObjectReuse or LateUpdate read passes through SynchronizePR08ShieldSystem.
+                existing.PR08ShieldSystemOverride = overrides;
+                return PrayerRuntimeApplyResult.PublishedResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        // No state is captured here: PenitentShieldSystem instances are created outside item
+        // components by the native PR08 path, so each instance is captured on its first native
+        // spawn or read while this publication is active.
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            GateKind.PR08ShieldSystem,
+            null,
+            0f,
+            null,
+            null,
+            null,
+            overrides);
+        return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private bool ValidatePR08ShieldSystemInput(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR08ShieldSystemInput(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR08ShieldSystemState} `{fieldName}` value " +
+            $"`{PrayerRuntimeGates.FormatPR08ShieldSystemInput(value.Value)}` " +
+            "must be a finite, non-negative number.");
+        return false;
+    }
+
+    /// <summary>
+    /// Native PR08 hook for either a shield-system spawn (<c>OnObjectReuse</c>, which reads all
+    /// four inputs) or a native per-frame read (<c>LateUpdate</c>, which reads only follow
+    /// speed). <paramref name="eligibleFields"/> limits writes to inputs the native path is about
+    /// to read or spawn. Returns whether the PR08 override is currently published for captured
+    /// generated owners. The first observation of a live instance captures its native original
+    /// fields before any write; later observations apply changed published values at the next
+    /// eligible native read or spawn. Other Prayers and unpatched runs leave the call path
+    /// untouched.
+    /// </summary>
+    internal bool SynchronizePR08ShieldSystem(
+        object generatedOwner,
+        PR08ShieldSystemFields eligibleFields)
+    {
+        if (generatedOwner == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR08Id, out Binding binding)
+            || binding.Gate != GateKind.PR08ShieldSystem)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR08ShieldSystemAlive(generatedOwner))
+        {
+            if (_pr08ShieldSystemOwners.Remove(generatedOwner, out GeneratedOwnerLedger<PR08ShieldSystemState>.Entry lost)
+                && ReferenceEquals(lost.Publication, binding))
+            {
+                RecordPending(
+                    PrayerRuntimeGates.PR08Id,
+                    PrayerRuntimeGates.PR08ShieldSystemState,
+                    $"Prayer runtime state for `{PrayerRuntimeGates.PR08Id}` " +
+                    $"({PrayerRuntimeGates.PR08ShieldSystemState}) could not be kept active: " +
+                    "a generated shield-system owner is destroyed, replaced, or unreachable; " +
+                    "runtime result is pending.");
+            }
+            return false;
+        }
+
+        if (!_pr08ShieldSystemOwners.TryGet(generatedOwner, out GeneratedOwnerLedger<PR08ShieldSystemState>.Entry entry))
+        {
+            PR08ShieldSystemState original = _host.ReadPR08ShieldSystemState(generatedOwner);
+            entry = _pr08ShieldSystemOwners.Bind(binding, generatedOwner, original);
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            // A publication always releases its generated-owner entries; keep this guard so a
+            // stale capture can never be mistaken for the current publication's original.
+            return false;
+        }
+
+        PR08ShieldSystemOverride overrides = binding.PR08ShieldSystemOverride;
+        PR08ShieldSystemState desired = ComposePR08ShieldSystemState(entry.Original, overrides);
+        PR08ShieldSystemFields fields =
+            DiffPR08ShieldSystemState(entry.Applied, desired) & eligibleFields;
+        if (fields != PR08ShieldSystemFields.None)
+        {
+            _host.WritePR08ShieldSystemState(generatedOwner, desired, fields);
+            entry.Applied = MergePR08ShieldSystemState(entry.Applied, desired, fields);
+            entry.DirtyFields = UpdatePR08DirtyFields(
+                entry.DirtyFields,
+                entry.Original,
+                desired,
+                fields);
+        }
+        return true;
+    }
+
+    private static PR08ShieldSystemState MergePR08ShieldSystemState(
+        PR08ShieldSystemState applied,
+        PR08ShieldSystemState desired,
+        PR08ShieldSystemFields fields)
+    {
+        PR08ShieldSystemState merged = applied.Copy();
+        if ((fields & PR08ShieldSystemFields.Radius) != 0)
+            merged.Radius = desired.Radius;
+        if ((fields & PR08ShieldSystemFields.Frequency) != 0)
+            merged.Frequency = desired.Frequency;
+        if ((fields & PR08ShieldSystemFields.FollowSpeed) != 0)
+            merged.FollowSpeed = desired.FollowSpeed;
+        if ((fields & PR08ShieldSystemFields.DeployTime) != 0)
+            merged.DeployTime = desired.DeployTime;
+        return merged;
+    }
+
+    private static PR08ShieldSystemState ComposePR08ShieldSystemState(
+        PR08ShieldSystemState original,
+        PR08ShieldSystemOverride overrides)
+    {
+        PR08ShieldSystemState desired = original.Copy();
+        if (overrides.Radius.HasValue)
+            desired.Radius = overrides.Radius.Value;
+        if (overrides.Frequency.HasValue)
+            desired.Frequency = overrides.Frequency.Value;
+        if (overrides.FollowSpeed.HasValue)
+            desired.FollowSpeed = overrides.FollowSpeed.Value;
+        if (overrides.DeployTime.HasValue)
+            desired.DeployTime = overrides.DeployTime.Value;
+        return desired;
+    }
+
+    private static PR08ShieldSystemFields DiffPR08ShieldSystemState(
+        PR08ShieldSystemState applied,
+        PR08ShieldSystemState desired)
+    {
+        PR08ShieldSystemFields fields = PR08ShieldSystemFields.None;
+        if (applied.Radius != desired.Radius)
+            fields |= PR08ShieldSystemFields.Radius;
+        if (applied.Frequency != desired.Frequency)
+            fields |= PR08ShieldSystemFields.Frequency;
+        if (applied.FollowSpeed != desired.FollowSpeed)
+            fields |= PR08ShieldSystemFields.FollowSpeed;
+        if (applied.DeployTime != desired.DeployTime)
+            fields |= PR08ShieldSystemFields.DeployTime;
+        return fields;
+    }
+
+    private static int UpdatePR08DirtyFields(
+        int dirtyFields,
+        PR08ShieldSystemState original,
+        PR08ShieldSystemState desired,
+        PR08ShieldSystemFields changed)
+    {
+        if ((changed & PR08ShieldSystemFields.Radius) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR08ShieldSystemFields.Radius, original.Radius != desired.Radius);
+        if ((changed & PR08ShieldSystemFields.Frequency) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR08ShieldSystemFields.Frequency, original.Frequency != desired.Frequency);
+        if ((changed & PR08ShieldSystemFields.FollowSpeed) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR08ShieldSystemFields.FollowSpeed, original.FollowSpeed != desired.FollowSpeed);
+        if ((changed & PR08ShieldSystemFields.DeployTime) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR08ShieldSystemFields.DeployTime, original.DeployTime != desired.DeployTime);
+        return dirtyFields;
+    }
+
+    private static int SetDirtyBit(int dirtyFields, int bit, bool dirty)
+    {
+        return dirty ? dirtyFields | bit : dirtyFields & ~bit;
+    }
+
     private PrayerRuntimeApplyResult AcquireBooleanGate(
         object owner,
         object target,
@@ -1008,6 +1288,9 @@ internal sealed class PrayerRuntimeStatePort
         _bindings.Remove(binding.NativePrayerId);
         binding.ScopeDepth = 0;
 
+        if (binding.Gate == GateKind.PR08ShieldSystem)
+            return ReleasePR08ShieldSystemOwners(binding, recreatedTarget: false);
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return PrayerRuntimeReleaseResult.RestoredResult;
 
@@ -1043,6 +1326,52 @@ internal sealed class PrayerRuntimeStatePort
         }
 
         return PrayerRuntimeReleaseResult.RestoredResult;
+    }
+
+    private PrayerRuntimeReleaseResult ReleasePR08ShieldSystemOwners(
+        Binding binding,
+        bool recreatedTarget)
+    {
+        List<GeneratedOwnerLedger<PR08ShieldSystemState>.Entry> entries =
+            _pr08ShieldSystemOwners.TakeEntriesFor(binding);
+
+        int lostOwners = 0;
+        foreach (GeneratedOwnerLedger<PR08ShieldSystemState>.Entry entry in entries)
+        {
+            if (!_host.IsPR08ShieldSystemAlive(entry.GeneratedOwner))
+            {
+                lostOwners++;
+                continue;
+            }
+
+            PR08ShieldSystemFields dirtyFields = (PR08ShieldSystemFields)entry.DirtyFields;
+            if (dirtyFields != PR08ShieldSystemFields.None)
+            {
+                _host.RestorePR08ShieldSystemState(
+                    entry.GeneratedOwner,
+                    entry.Original,
+                    dirtyFields);
+            }
+        }
+
+        if (lostOwners == 0)
+            return PrayerRuntimeReleaseResult.RestoredResult;
+
+        string carryPrefix = recreatedTarget
+            ? "could not be carried to a recreated Prayer target"
+            : "could not be fully restored";
+        string lostReason = lostOwners == 1
+            ? "one generated shield-system owner is destroyed, replaced, or unreachable"
+            : $"{lostOwners} generated shield-system owners are destroyed, replaced, or unreachable";
+        string diagnostic =
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR08Id}` " +
+            $"({PrayerRuntimeGates.PR08ShieldSystemState}) {carryPrefix}: {lostReason}; " +
+            "runtime result is pending.";
+        RecordPending(
+            PrayerRuntimeGates.PR08Id,
+            PrayerRuntimeGates.PR08ShieldSystemState,
+            diagnostic);
+        return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
     }
 
     /// <summary>
@@ -1236,6 +1565,12 @@ internal sealed class PrayerRuntimeStatePort
         bool hadOpenReadScope = binding.ScopeDepth > 0;
         binding.ScopeDepth = 0;
 
+        if (binding.Gate == GateKind.PR08ShieldSystem)
+        {
+            ReleasePR08ShieldSystemOwners(binding, recreatedTarget: true);
+            return;
+        }
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return;
 
@@ -1294,6 +1629,8 @@ internal sealed class PrayerRuntimeStatePort
                 return PrayerRuntimeGates.PR201UnequipDisposalState;
             case GateKind.PR202GrabSuppression:
                 return PrayerRuntimeGates.PR202GrabSuppressionState;
+            case GateKind.PR08ShieldSystem:
+                return PrayerRuntimeGates.PR08ShieldSystemState;
             default:
                 return PrayerRuntimeGates.PR04DrainState;
         }
@@ -1303,7 +1640,8 @@ internal sealed class PrayerRuntimeStatePort
     {
         PR04EquippedSwordDrain,
         PR201UnequipPortalDisposal,
-        PR202GrabSuppression
+        PR202GrabSuppression,
+        PR08ShieldSystem
     }
 
     private PrayerEffectReconcileResult RestorePendingParts(
@@ -1422,7 +1760,8 @@ internal sealed class PrayerRuntimeStatePort
             float originalPR04EquippedSwordLifeDrain,
             float? pr04EquippedSwordLifeDrainOverride,
             bool? pr201UnequipPortalDisposalOverride,
-            bool? pr202GrabSuppressionOverride)
+            bool? pr202GrabSuppressionOverride,
+            PR08ShieldSystemOverride pr08ShieldSystemOverride = null)
         {
             Owner = owner;
             NativePrayerId = nativePrayerId;
@@ -1433,6 +1772,7 @@ internal sealed class PrayerRuntimeStatePort
             PR04EquippedSwordLifeDrainOverride = pr04EquippedSwordLifeDrainOverride;
             PR201UnequipPortalDisposalOverride = pr201UnequipPortalDisposalOverride;
             PR202GrabSuppressionOverride = pr202GrabSuppressionOverride;
+            PR08ShieldSystemOverride = pr08ShieldSystemOverride;
         }
 
         internal object Owner { get; }
@@ -1444,7 +1784,80 @@ internal sealed class PrayerRuntimeStatePort
         internal float? PR04EquippedSwordLifeDrainOverride { get; set; }
         internal bool? PR201UnequipPortalDisposalOverride { get; set; }
         internal bool? PR202GrabSuppressionOverride { get; set; }
+        internal PR08ShieldSystemOverride PR08ShieldSystemOverride { get; set; }
         internal int ScopeDepth { get; set; }
+    }
+
+    /// <summary>
+    /// Identity-keyed captures of generated owners that live outside item components. Entries
+    /// are keyed by the live object reference, never by item id or Unity instance id, so pooled
+    /// reuse and multiple simultaneous instances keep separate originals and dirty masks. The
+    /// same instance keeps one capture for the lifetime of one publication; release removes all
+    /// entries owned by that publication and restores only fields it actually changed.
+    /// </summary>
+    private sealed class GeneratedOwnerLedger<TState> where TState : class
+    {
+        private readonly Dictionary<object, Entry> _entries =
+            new Dictionary<object, Entry>(ReferenceComparer.Instance);
+
+        internal int Count => _entries.Count;
+
+        internal bool TryGet(object generatedOwner, out Entry entry)
+        {
+            return _entries.TryGetValue(generatedOwner, out entry);
+        }
+
+        internal Entry Bind(object publication, object generatedOwner, TState original)
+        {
+            var entry = new Entry(publication, generatedOwner, original);
+            _entries[generatedOwner] = entry;
+            return entry;
+        }
+
+        internal bool Remove(object generatedOwner, out Entry entry)
+        {
+            if (!_entries.TryGetValue(generatedOwner, out entry))
+            {
+                entry = null;
+                return false;
+            }
+
+            _entries.Remove(generatedOwner);
+            return true;
+        }
+
+        internal List<Entry> TakeEntriesFor(object publication)
+        {
+            var taken = new List<Entry>();
+            foreach (KeyValuePair<object, Entry> pair in _entries)
+            {
+                if (ReferenceEquals(pair.Value.Publication, publication))
+                    taken.Add(pair.Value);
+            }
+
+            foreach (Entry entry in taken)
+                _entries.Remove(entry.GeneratedOwner);
+
+            return taken;
+        }
+
+        internal sealed class Entry
+        {
+            internal Entry(object publication, object generatedOwner, TState original)
+            {
+                Publication = publication;
+                GeneratedOwner = generatedOwner;
+                Original = original;
+                Applied = original;
+                DirtyFields = 0;
+            }
+
+            internal object Publication { get; }
+            internal object GeneratedOwner { get; }
+            internal TState Original { get; }
+            internal TState Applied { get; set; }
+            internal int DirtyFields { get; set; }
+        }
     }
 
     private sealed class PR07Binding

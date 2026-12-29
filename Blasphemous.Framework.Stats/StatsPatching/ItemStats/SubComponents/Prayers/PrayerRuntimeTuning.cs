@@ -35,6 +35,12 @@ public sealed class PrayerRuntimeTuning
     public PR202PrayerRuntimeTuning pr202;
 
     /// <summary>
+    /// Runtime tuning owned by the native Prayer <c>PR08</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public PR08PrayerRuntimeTuning pr08;
+
+    /// <summary>
     /// Unknown sections are retained so the runtime port can reject them with a concrete
     /// diagnostic instead of silently treating a typo as an omission.
     /// </summary>
@@ -165,6 +171,75 @@ public sealed class PR202PrayerRuntimeTuning
     internal bool HasUnrecognizedMembers
     {
         get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal string DescribeUnrecognizedMembers()
+    {
+        if (!HasUnrecognizedMembers)
+            return string.Empty;
+
+        var names = new List<string>(UnrecognizedMembers.Keys);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(", ", names.ToArray());
+    }
+}
+
+/// <summary>
+/// Runtime tuning for the native Prayer <c>PR08</c>.
+/// </summary>
+/// <remarks>
+/// Each field is a nullable override for one input of the generated
+/// <c>PenitentShieldSystem</c> created by PR08's native shield path. Omission leaves the native
+/// input untouched, while an explicit value (including zero) is an active override. Per-shield
+/// Strength values belong to a separate slice and are not part of this section.
+/// </remarks>
+public sealed class PR08PrayerRuntimeTuning
+{
+    /// <summary>
+    /// Optional override for the generated shield system's <c>Radious</c> deployment radius.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? radius;
+
+    /// <summary>
+    /// Optional override for the generated shield system's orbit <c>Frequency</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? frequency;
+
+    /// <summary>
+    /// Optional override for the generated shield system's <c>FollowSpeed</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? followSpeed;
+
+    /// <summary>
+    /// Optional override for the generated shield system's <c>deployTime</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? deployTime;
+
+    /// <summary>
+    /// Unknown fields are retained so the runtime port can reject them with a concrete
+    /// diagnostic instead of silently treating a typo as an omission.
+    /// </summary>
+    [JsonExtensionData]
+    private IDictionary<string, JToken> UnrecognizedMembers { get; set; }
+
+    internal bool HasUnrecognizedMembers
+    {
+        get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return radius.HasValue
+                || frequency.HasValue
+                || followSpeed.HasValue
+                || deployTime.HasValue;
+        }
     }
 
     internal string DescribeUnrecognizedMembers()

@@ -106,6 +106,35 @@ internal interface IPrayerRuntimeHost
     /// Restores the captured PR09 storm inputs after the native storm frame.
     /// </summary>
     void RestorePR09StormController(object controller, PR09StormControllerState original);
+
+    /// <summary>
+    /// Whether a captured PR08 generated shield-system handle still reaches the same live
+    /// <c>PenitentShieldSystem</c> instance created by PR08's native spawn path.
+    /// </summary>
+    bool IsPR08ShieldSystemAlive(object generatedOwner);
+
+    /// <summary>
+    /// Reads the original PR08 generated shield-system inputs before the binding's first write.
+    /// </summary>
+    PR08ShieldSystemState ReadPR08ShieldSystemState(object generatedOwner);
+
+    /// <summary>
+    /// Writes only the supplied PR08 generated shield-system inputs. Fields outside
+    /// <paramref name="fields"/> keep their native values.
+    /// </summary>
+    void WritePR08ShieldSystemState(
+        object generatedOwner,
+        PR08ShieldSystemState state,
+        PR08ShieldSystemFields fields);
+
+    /// <summary>
+    /// Restores the captured original PR08 generated shield-system inputs on a live owner.
+    /// </summary>
+    void RestorePR08ShieldSystemState(
+        object generatedOwner,
+        PR08ShieldSystemState original,
+        PR08ShieldSystemFields fields);
+
     /// <summary>
     /// Whether an effect handle belongs to a tracked external C# host. Tracked hosts are never
     /// captured, cleared, or restored by Prayer residue reconciliation.
@@ -198,4 +227,76 @@ internal sealed class PR09StormOverride
     internal float? DistanceBetweenAreas;
     internal HitPatchData HitData;
     internal int DerivedPoolSize;
+}
+
+/// <summary>
+/// The four numeric inputs carried by one generated PR08 <c>PenitentShieldSystem</c> instance.
+/// Instances are identified by reference, never by pooled prefab identity.
+/// </summary>
+internal sealed class PR08ShieldSystemState
+{
+    internal float Radius;
+    internal float Frequency;
+    internal float FollowSpeed;
+    internal float DeployTime;
+
+    internal PR08ShieldSystemState Copy()
+    {
+        return new PR08ShieldSystemState
+        {
+            Radius = Radius,
+            Frequency = Frequency,
+            FollowSpeed = FollowSpeed,
+            DeployTime = DeployTime,
+        };
+    }
+}
+
+/// <summary>
+/// Effective PR08 runtime tuning of generated shield-system inputs. A <c>null</c> field omits
+/// that override and leaves the native input untouched; an explicit zero is a supplied value.
+/// Per-shield Strength values are not part of this slice.
+/// </summary>
+internal sealed class PR08ShieldSystemOverride
+{
+    internal float? Radius;
+    internal float? Frequency;
+    internal float? FollowSpeed;
+    internal float? DeployTime;
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return Radius.HasValue
+                || Frequency.HasValue
+                || FollowSpeed.HasValue
+                || DeployTime.HasValue;
+        }
+    }
+
+    internal bool SameAs(PR08ShieldSystemOverride other)
+    {
+        if (other == null)
+            return false;
+
+        return Radius == other.Radius
+            && Frequency == other.Frequency
+            && FollowSpeed == other.FollowSpeed
+            && DeployTime == other.DeployTime;
+    }
+}
+
+/// <summary>
+/// Bit mask of generated PR08 shield-system inputs written or restored by one binding step.
+/// </summary>
+[System.Flags]
+internal enum PR08ShieldSystemFields
+{
+    None = 0,
+    Radius = 1,
+    Frequency = 2,
+    FollowSpeed = 4,
+    DeployTime = 8,
+    All = Radius | Frequency | FollowSpeed | DeployTime,
 }

@@ -18,6 +18,9 @@ internal static class PrayerRuntimeGates
     internal const string PR07MultishotState = "multishot slow-time and attack inputs";
     internal const string PR09Id = "PR09";
     internal const string PR09StormState = "storm timing, placement and attack inputs";
+    internal const string PR08Id = "PR08";
+    internal const string PR08ShieldSystemState =
+        "shield-system radius, frequency, follow speed and deploy time";
 
     /// <summary>
     /// Resolves the coefficient used by PR04's native equipped-sword Life-drain branch.
@@ -54,6 +57,26 @@ internal static class PrayerRuntimeGates
     internal static string FormatCoefficient(float coefficient)
     {
         return coefficient.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Whether one PR08 generated shield-system input satisfies the native finite, non-negative
+    /// invariant shared by radius, frequency, follow speed and deploy time. Zero is a supplied
+    /// value and no balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR08ShieldSystemInput(float value)
+    {
+        return !float.IsNaN(value)
+            && !float.IsInfinity(value)
+            && value >= 0f;
+    }
+
+    /// <summary>
+    /// Formats a PR08 shield-system input invariantly for diagnostics.
+    /// </summary>
+    internal static string FormatPR08ShieldSystemInput(float value)
+    {
+        return value.ToString("R", CultureInfo.InvariantCulture);
     }
 
     /// <summary>

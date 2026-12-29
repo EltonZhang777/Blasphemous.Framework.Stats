@@ -6,6 +6,7 @@ using Framework.FrameworkCore.Attributes.Logic;
 using Framework.Managers;
 using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Entities;
+using Gameplay.GameControllers.Effects.Player.Protection;
 using Gameplay.GameControllers.Penitent;
 using Gameplay.GameControllers.Penitent.Abilities;
 using Gameplay.GameControllers.Penitent.Attack;
@@ -216,6 +217,52 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
         attack.offset = original.Offset;
         attack.totalAreas = original.TotalAreas;
         attack.distanceBetweenAreas = original.DistanceBetweenAreas;
+    }
+
+    /// <inheritdoc/>
+    public bool IsPR08ShieldSystemAlive(object generatedOwner)
+    {
+        return generatedOwner is PenitentShieldSystem shieldSystem
+            && IsUnityAlive(shieldSystem);
+    }
+
+    /// <inheritdoc/>
+    public PR08ShieldSystemState ReadPR08ShieldSystemState(object generatedOwner)
+    {
+        PenitentShieldSystem shieldSystem = (PenitentShieldSystem)generatedOwner;
+        return new PR08ShieldSystemState
+        {
+            Radius = shieldSystem.Radious,
+            Frequency = shieldSystem.Frequency,
+            FollowSpeed = shieldSystem.FollowSpeed,
+            DeployTime = shieldSystem.deployTime,
+        };
+    }
+
+    /// <inheritdoc/>
+    public void WritePR08ShieldSystemState(
+        object generatedOwner,
+        PR08ShieldSystemState state,
+        PR08ShieldSystemFields fields)
+    {
+        PenitentShieldSystem shieldSystem = (PenitentShieldSystem)generatedOwner;
+        if ((fields & PR08ShieldSystemFields.Radius) != 0)
+            shieldSystem.Radious = state.Radius;
+        if ((fields & PR08ShieldSystemFields.Frequency) != 0)
+            shieldSystem.Frequency = state.Frequency;
+        if ((fields & PR08ShieldSystemFields.FollowSpeed) != 0)
+            shieldSystem.FollowSpeed = state.FollowSpeed;
+        if ((fields & PR08ShieldSystemFields.DeployTime) != 0)
+            shieldSystem.deployTime = state.DeployTime;
+    }
+
+    /// <inheritdoc/>
+    public void RestorePR08ShieldSystemState(
+        object generatedOwner,
+        PR08ShieldSystemState original,
+        PR08ShieldSystemFields fields)
+    {
+        WritePR08ShieldSystemState(generatedOwner, original, fields);
     }
 
     /// <inheritdoc/>

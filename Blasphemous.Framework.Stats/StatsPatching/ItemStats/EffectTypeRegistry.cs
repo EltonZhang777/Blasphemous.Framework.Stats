@@ -67,6 +67,7 @@ internal static class EffectTypeRegistry
         { typeof(PowerSlashesSwordHeartEffect), typeof(PowerSlashesSwordHeartEffectValues) },
 
         // relics and quest items
+        { typeof(IncorruptHandBell), typeof(IncorruptHandBellValues) },
         { typeof(ChaliceEffect), typeof(ChaliceEffectValues) },
     };
 

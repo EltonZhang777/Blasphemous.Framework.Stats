@@ -1,4 +1,5 @@
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Relics;
 using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using System;
@@ -453,6 +454,22 @@ internal sealed class ItemPatchApplier
             _host.ReportDiagnostic(
                 prefix + $"match and values must have the same exact registered Values type; match is `{matchType.FullName}` " +
                 $"and values is `{valuesType.FullName}`.");
+            valuesType = null;
+            return false;
+        }
+        if (entry.match is IncorruptHandBellValues bellMatch && bellMatch.TryGetUnmodeledJsonMemberNames(out string[] matchUnmodeled))
+        {
+            _host.ReportDiagnostic(
+                prefix + $"refusing to match on unsupported fields in `match` ({string.Join(", ", matchUnmodeled)}); " +
+                "they are not part of the modeled data contract and no component was modified.");
+            valuesType = null;
+            return false;
+        }
+        if (entry.values is IncorruptHandBellValues bellValues && bellValues.TryGetUnmodeledJsonMemberNames(out string[] valuesUnmodeled))
+        {
+            _host.ReportDiagnostic(
+                prefix + $"refusing to write unsupported fields in `values` ({string.Join(", ", valuesUnmodeled)}); " +
+                "they are not part of the modeled data contract and no component was modified.");
             valuesType = null;
             return false;
         }

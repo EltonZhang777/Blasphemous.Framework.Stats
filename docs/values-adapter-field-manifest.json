@@ -2755,6 +2755,86 @@
     ]
   },
   {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Relics.IncorruptHandBellValues",
+    "fields": [
+      {
+        "name": "interactionDistance",
+        "type": "System.Single?",
+        "jsonName": "interactionDistance"
+      },
+      {
+        "name": "effectType",
+        "type": "Framework.Inventory.ObjectEffect+EffectType?",
+        "jsonName": "effectType"
+      },
+      {
+        "name": "abilityName",
+        "type": "System.String",
+        "jsonName": "abilityName"
+      },
+      {
+        "name": "limitTime",
+        "type": "System.Boolean?",
+        "jsonName": "limitTime"
+      },
+      {
+        "name": "effectTime",
+        "type": "System.Single?",
+        "jsonName": "effectTime"
+      },
+      {
+        "name": "usePrayerDurationAddition",
+        "type": "System.Boolean?",
+        "jsonName": "usePrayerDurationAddition"
+      },
+      {
+        "name": "triggerOnlyOnce",
+        "type": "System.Boolean?",
+        "jsonName": "triggerOnlyOnce"
+      },
+      {
+        "name": "onlyWhenUsingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "onlyWhenUsingPrayer"
+      },
+      {
+        "name": "percentToExecute",
+        "type": "System.Int32?",
+        "jsonName": "percentToExecute"
+      },
+      {
+        "name": "pingTime",
+        "type": "System.Single?",
+        "jsonName": "pingTime"
+      },
+      {
+        "name": "timeToWait",
+        "type": "System.Single?",
+        "jsonName": "timeToWait"
+      },
+      {
+        "name": "useWhenCastingPrayer",
+        "type": "System.Boolean?",
+        "jsonName": "useWhenCastingPrayer"
+      },
+      {
+        "name": "conditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "conditions"
+      },
+      {
+        "name": "stoppingConditions",
+        "type": "System.Collections.Generic.List<Framework.Inventory.ObjectEffect+Condition>",
+        "jsonName": "stoppingConditions"
+      },
+      {
+        "name": "activationFxSound",
+        "type": "System.String",
+        "jsonName": "activationFxSound"
+      }
+    ]
+  },
+  {
     "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts.IncreaseSpeedSwordHeartEffectValues",
     "fields": [
       {

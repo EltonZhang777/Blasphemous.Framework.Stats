@@ -230,13 +230,21 @@ namespace Blasphemous.Framework.Stats.Tests
 
             fake.AppliedValues = values;
             _calls.Add($"apply-values:{fake.ScriptType.Name}");
-            if (IsRelicItemFlag(fake))
-                fake.Values = MergeLiveRelicItemFlagValues(fake.Values, values);
+            if (IsRelicItemFlag(fake) || IsRelicBell(fake))
+                fake.Values = MergeLiveRelicInPlaceValues(fake.Values, values);
         }
 
         private bool IsRelicItemFlag(FakeItemComponent component)
         {
             if (!typeof(ItemFlag).IsAssignableFrom(component.ScriptType))
+                return false;
+
+            return _targets.Values.Any(target => target.IsRelic && target.Components.Contains(component));
+        }
+
+        private bool IsRelicBell(FakeItemComponent component)
+        {
+            if (component.ScriptType != typeof(Tools.Items.IncorruptHandBell))
                 return false;
 
             return _targets.Values.Any(target => target.IsRelic && target.Components.Contains(component));
@@ -249,11 +257,12 @@ namespace Blasphemous.Framework.Stats.Tests
 
         /// <summary>
         /// Merges the non-null nullable fields of an applied snapshot into a fresh copy of the live
-        /// Relic ItemFlag state. The fresh copy keeps earlier snapshots immutable for the applier's
-        /// captured originals; fields explicitly marked by the applier as null restores are written as
-        /// null. Nulls without a restore marker mean "leave the live field alone".
+        /// Relic in-place state (ItemFlag or the RE02 IncorruptHandBell). The fresh copy keeps earlier
+        /// snapshots immutable for the applier's captured originals; fields explicitly marked by the
+        /// applier as null restores are written as null. Nulls without a restore marker mean "leave the
+        /// live field alone".
         /// </summary>
-        private static ObjectEffectValues MergeLiveRelicItemFlagValues(
+        private static ObjectEffectValues MergeLiveRelicInPlaceValues(
             ObjectEffectValues current,
             ObjectEffectValues applied)
         {

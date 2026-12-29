@@ -12,10 +12,11 @@ namespace Blasphemous.Framework.Stats.StatsPatching.RelicMechanics;
 /// lifecycle. It never equips or grants a Relic: gate rules redirect only the evaluation result of a
 /// listed named PlayMaker call site, bell rules feed the real bell's detection timing and intensity
 /// computation without rewriting presentation, audio, or debug state, and field rules override only
-/// the listed authored fields of loaded <c>FaithPlatform</c> and <c>MudAreaEffect</c> components.
-/// Real Relic slots, the owned Relic list, save data, UI, and other inventory callers are unaffected.
-/// The three rule lists are optional and additive: a patch may carry any combination of gate, bell,
-/// and field rules.
+/// the listed authored fields of loaded <c>FaithPlatform</c>, <c>MudAreaEffect</c>, and
+/// <c>TileableGeo</c> components. A TileableGeo rule may also supply the runtime-only effective RE10
+/// equip outcome consumed by its distance gate. Real Relic slots, the owned Relic list, save data, UI,
+/// and other inventory callers are unaffected. The three rule lists are optional and additive: a
+/// patch may carry any combination of gate, bell, and field rules.
 /// </remarks>
 public class RelicMechanicsPatch : BaseStatsPatch
 {
@@ -40,12 +41,14 @@ public class RelicMechanicsPatch : BaseStatsPatch
     public List<RelicBellRule> bellRules = [];
 
     /// <summary>
-    /// Authored consumer field rules checked during each Relic mechanics pass.
+    /// Consumer field rules checked during each Relic mechanics pass.
     /// </summary>
     /// <remarks>
     /// A missing or null list is diagnosed by the pass. An empty list is allowed so gate-only and
-    /// bell-only patches produced before field rules existed stay valid. An invalid rule is diagnosed
-    /// and skipped without preventing other valid rules in the same patch from taking effect.
+    /// bell-only patches produced before field rules existed stay valid. Each rule targets an authored
+    /// field in <c>FaithPlatform</c>, <c>MudAreaEffect</c>, or <c>TileableGeo</c>, except the
+    /// runtime-only <see cref="RelicFieldIds.RelicEquipped"/> input for TileableGeo. An invalid rule is
+    /// diagnosed and skipped without preventing other valid rules in the same patch from taking effect.
     /// </remarks>
     public List<RelicFieldRule> fieldRules = [];
 }

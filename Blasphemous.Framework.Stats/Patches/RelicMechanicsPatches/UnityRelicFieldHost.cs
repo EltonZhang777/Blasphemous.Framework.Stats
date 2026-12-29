@@ -13,10 +13,12 @@ using UnityEngine.SceneManagement;
 namespace Blasphemous.Framework.Stats.Patches.RelicMechanicsPatches;
 
 /// <summary>
-/// Production port for the authored Relic consumer fields. It describes loaded
-/// <see cref="FaithPlatform"/> and <see cref="MudAreaEffect"/> components with a plain-data authored
-/// identity and reads or writes only the supported fields on those components. It never touches scene
-/// assets, <c>swichTime</c>, colors, tweens, animators, colliders, or area effects' enabled state.
+/// Production port for the Relic consumer fields. It describes loaded <see cref="FaithPlatform"/>,
+/// <see cref="MudAreaEffect"/>, and <see cref="TileableGeo"/> components with a plain-data authored
+/// identity and reads or writes only the supported authored fields on those components. TileableGeo
+/// candidates are enumerated only from valid loaded scenes; its runtime-only equip input never
+/// reaches this host. The adapter never touches scene assets, <c>swichTime</c>, colors, tweens,
+/// animators, colliders, tile geometry, show/hide state, or area effects' enabled state.
 /// </summary>
 /// <remarks>
 /// Authored identity is normalized scene name, exact hierarchy path, exact component type, and a
@@ -62,6 +64,11 @@ internal sealed class UnityRelicFieldHost : IRelicFieldHost
         var candidates = new List<Candidate>();
         AddCandidates(candidates, Resources.FindObjectsOfTypeAll<FaithPlatform>(), RelicFieldIds.FaithPlatformComponentType);
         AddCandidates(candidates, Resources.FindObjectsOfTypeAll<MudAreaEffect>(), RelicFieldIds.MudAreaEffectComponentType);
+        AddCandidates(
+            candidates,
+            Resources.FindObjectsOfTypeAll<TileableGeo>(),
+            RelicFieldIds.TileableGeoComponentType,
+            requireLoaded: true);
 
         // Snapshot each scene independently so a newly loaded additive scene gets authored recognition
         // and a reloaded scene whose old handles are all gone starts over without disturbing other scenes.
@@ -164,6 +171,10 @@ internal sealed class UnityRelicFieldHost : IRelicFieldHost
         if (mudArea != null)
             return ReadMudAreaEffect(mudArea, field);
 
+        TileableGeo tileable = target as TileableGeo;
+        if (tileable != null)
+            return ReadTileableGeo(tileable, field);
+
         throw new NotSupportedException("Unsupported Relic authored field target.");
     }
 
@@ -180,6 +191,13 @@ internal sealed class UnityRelicFieldHost : IRelicFieldHost
         if (mudArea != null)
         {
             WriteMudAreaEffect(mudArea, field, value);
+            return;
+        }
+
+        TileableGeo tileable = target as TileableGeo;
+        if (tileable != null)
+        {
+            WriteTileableGeo(ref tileable, field, value);
             return;
         }
 
@@ -254,6 +272,52 @@ internal sealed class UnityRelicFieldHost : IRelicFieldHost
         mudArea.unafectedByRelic = value.BoolValue;
     }
 
+    private static RelicFieldValue ReadTileableGeo(TileableGeo tileable, RelicFieldDefinition field)
+    {
+        if (!ReferenceEquals(field.Family, RelicFieldCatalog.TileableGeo) || !field.IsAuthored)
+            throw new NotSupportedException($"Field `{field.QualifiedName}` is not an authored TileableGeo field.");
+
+        switch (field.Name)
+        {
+            case RelicFieldIds.AffectedByRelic:
+                return RelicFieldValue.FromBool(
+                    TraverseUtils.GetValue<bool>(tileable, RelicFieldIds.AffectedByRelic, TraverseUtils.TraverseAccessType.Field));
+            case RelicFieldIds.RelicEffectiveRadius:
+                return RelicFieldValue.FromFloat(
+                    TraverseUtils.GetValue<float>(tileable, RelicFieldIds.RelicEffectiveRadius, TraverseUtils.TraverseAccessType.Field));
+            default:
+                throw new NotSupportedException($"Unsupported TileableGeo Relic field `{field.Name}`.");
+        }
+    }
+
+    private static void WriteTileableGeo(ref TileableGeo tileable, RelicFieldDefinition field, RelicFieldValue value)
+    {
+        if (!ReferenceEquals(field.Family, RelicFieldCatalog.TileableGeo) || !field.IsAuthored)
+            throw new NotSupportedException($"Field `{field.QualifiedName}` is not an authored TileableGeo field.");
+
+        switch (field.Name)
+        {
+            case RelicFieldIds.AffectedByRelic:
+                RequireBool(field, value);
+                TraverseUtils.SetValue(
+                    ref tileable,
+                    RelicFieldIds.AffectedByRelic,
+                    value.BoolValue,
+                    TraverseUtils.TraverseAccessType.Field);
+                return;
+            case RelicFieldIds.RelicEffectiveRadius:
+                RequireFloat(field, value);
+                TraverseUtils.SetValue(
+                    ref tileable,
+                    RelicFieldIds.RelicEffectiveRadius,
+                    value.FloatValue,
+                    TraverseUtils.TraverseAccessType.Field);
+                return;
+            default:
+                throw new NotSupportedException($"Unsupported TileableGeo Relic field `{field.Name}`.");
+        }
+    }
+
     private static void RequireBool(RelicFieldDefinition field, RelicFieldValue value)
     {
         if (value.IsFloat)
@@ -266,7 +330,11 @@ internal sealed class UnityRelicFieldHost : IRelicFieldHost
             throw new ArgumentException($"Field `{field.QualifiedName}` requires a numeric value.", nameof(value));
     }
 
-    private static void AddCandidates<T>(List<Candidate> candidates, T[] components, string componentType)
+    private static void AddCandidates<T>(
+        List<Candidate> candidates,
+        T[] components,
+        string componentType,
+        bool requireLoaded = false)
         where T : Component
     {
         if (components == null)
@@ -287,6 +355,8 @@ internal sealed class UnityRelicFieldHost : IRelicFieldHost
 
             string sceneName = scene.name ?? string.Empty;
             if (sceneName.Length == 0)
+                continue;
+            if (requireLoaded && !scene.isLoaded)
                 continue;
 
             string path = BuildHierarchyPath(component.transform);

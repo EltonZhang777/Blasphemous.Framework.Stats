@@ -64,21 +64,27 @@ internal struct RelicFieldValue : IEquatable<RelicFieldValue>
 }
 
 /// <summary>
-/// One supported authored field in a Relic field family.
+/// One supported authored or runtime-only field in a Relic field family.
 /// </summary>
 internal sealed class RelicFieldDefinition
 {
-    internal RelicFieldDefinition(RelicFieldFamily family, string name, RelicFieldValueKind kind)
+    internal RelicFieldDefinition(
+        RelicFieldFamily family,
+        string name,
+        RelicFieldValueKind kind,
+        bool isAuthored)
     {
         Family = family;
         Name = name;
         Kind = kind;
+        IsAuthored = isAuthored;
         QualifiedName = family.Key + "." + name;
     }
 
     internal RelicFieldFamily Family { get; }
     internal string Name { get; }
     internal RelicFieldValueKind Kind { get; }
+    internal bool IsAuthored { get; }
     internal string QualifiedName { get; }
 }
 
@@ -90,10 +96,17 @@ internal sealed class RelicFieldFamily
     private readonly RelicFieldDefinition[] _fields;
     private readonly Dictionary<string, RelicFieldDefinition> _fieldsByName;
 
-    internal RelicFieldFamily(string key, string componentType, string[] fieldNames, RelicFieldValueKind[] kinds)
+    internal RelicFieldFamily(
+        string key,
+        string componentType,
+        string[] fieldNames,
+        RelicFieldValueKind[] kinds,
+        bool[] authoredFields = null)
     {
         if (fieldNames == null || kinds == null || fieldNames.Length != kinds.Length)
             throw new ArgumentException("Relic field family names and kinds must have the same length.");
+        if (authoredFields != null && authoredFields.Length != fieldNames.Length)
+            throw new ArgumentException("Relic field family authored flags must match the field count.");
 
         Key = key;
         ComponentType = componentType;
@@ -101,7 +114,8 @@ internal sealed class RelicFieldFamily
         _fieldsByName = new Dictionary<string, RelicFieldDefinition>(fieldNames.Length, StringComparer.Ordinal);
         for (int index = 0; index < fieldNames.Length; index++)
         {
-            var field = new RelicFieldDefinition(this, fieldNames[index], kinds[index]);
+            bool isAuthored = authoredFields == null || authoredFields[index];
+            var field = new RelicFieldDefinition(this, fieldNames[index], kinds[index], isAuthored);
             _fields[index] = field;
             _fieldsByName.Add(fieldNames[index], field);
         }
@@ -151,7 +165,24 @@ internal static class RelicFieldCatalog
         new[] { RelicFieldIds.UnafectedByRelic },
         new[] { RelicFieldValueKind.Boolean });
 
-    internal static readonly RelicFieldFamily[] Families = { FaithPlatform, MudAreaEffect };
+    internal static readonly RelicFieldFamily TileableGeo = new RelicFieldFamily(
+        RelicFieldIds.TileableGeo,
+        RelicFieldIds.TileableGeoComponentType,
+        new[]
+        {
+            RelicFieldIds.AffectedByRelic,
+            RelicFieldIds.RelicEffectiveRadius,
+            RelicFieldIds.RelicEquipped,
+        },
+        new[]
+        {
+            RelicFieldValueKind.Boolean,
+            RelicFieldValueKind.Single,
+            RelicFieldValueKind.Boolean,
+        },
+        new[] { true, true, false });
+
+    internal static readonly RelicFieldFamily[] Families = { FaithPlatform, MudAreaEffect, TileableGeo };
 
     private static readonly Dictionary<string, RelicFieldFamily> FamiliesByKey = CreateFamiliesByKey();
     private static readonly Dictionary<string, RelicFieldFamily> FamiliesByComponentType = CreateFamiliesByComponentType();

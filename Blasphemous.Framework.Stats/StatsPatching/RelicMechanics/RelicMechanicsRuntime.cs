@@ -378,4 +378,16 @@ internal sealed class RelicMechanicsRuntime
         effectiveLevel = computedLevel;
         return false;
     }
+
+    internal bool TryGetRelicTileableGeoPlan(object target, out RelicTileableGeoPlan plan)
+    {
+        foreach (IRelicMechanicsRulePass pass in _passes)
+        {
+            if (pass is IRelicTileableGeoPlanSource source && source.TryGetPlan(target, out plan))
+                return true;
+        }
+
+        plan = null;
+        return false;
+    }
 }

@@ -288,15 +288,16 @@ internal sealed class PatchSession
     /// for every registered Relic mechanics patch, rule ownership is resolved by first active
     /// registration, and all three rule kinds are reconciled: bound gate results with the live targets
     /// supplied by <see cref="RelicMechanicsHost"/>, bell timing and intensity plans with the live
-    /// targets supplied by <see cref="RelicBellMechanicsHost"/>, and authored FaithPlatform and
-    /// MudAreaEffect field overrides with the loaded components supplied by
+    /// targets supplied by <see cref="RelicBellMechanicsHost"/>, and FaithPlatform, MudAreaEffect,
+    /// and TileableGeo field overrides with the loaded components supplied by
     /// <see cref="RelicFieldHost"/>.
     /// </summary>
     /// <remarks>
     /// Gate and bell rules are read-only. Field rules write only the captured authored fields of
-    /// loaded, eligible authored components and restore them on deactivation or revert; removing or
-    /// replacing a gate or bell binding makes the next named call or computation evaluate through the
-    /// vanilla path again, including after a scene load or deactivation.
+    /// loaded, eligible authored components and restore them on deactivation or revert; runtime-only
+    /// inputs such as TileableGeo's effective equip outcome stay in memory. Removing or replacing a
+    /// gate or bell binding makes the next named call or computation evaluate through the vanilla
+    /// path again, including after a scene load or deactivation.
     /// </remarks>
     internal void RunRelicMechanicsPass()
     {
@@ -346,6 +347,17 @@ internal sealed class PatchSession
         out int effectiveLevel)
     {
         return RelicMechanics.TryCompleteRelicBellIntensity(target, computedLevel, normalizedProgress, out effectiveLevel);
+    }
+
+    /// <summary>
+    /// Returns the reconciled effective <c>TileableGeo</c> gate inputs for one live handle, including
+    /// the optional in-memory effective RE10 equip outcome, or <c>false</c> when the handle has no
+    /// active field assignment. The TileableGeo Harmony adapter uses this plan only to scope the
+    /// equip query made by the game's own distance gate.
+    /// </summary>
+    internal bool TryGetRelicTileableGeoPlan(object target, out RelicTileableGeoPlan plan)
+    {
+        return RelicMechanics.TryGetRelicTileableGeoPlan(target, out plan);
     }
 
     private RelicMechanicsRuntime RelicMechanics =>

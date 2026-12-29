@@ -1,14 +1,15 @@
 namespace Blasphemous.Framework.Stats.StatsPatching.RelicMechanics;
 
 /// <summary>
-/// One authored-field override rule in a <see cref="RelicMechanicsPatch"/>.
+/// One field override rule in a <see cref="RelicMechanicsPatch"/>.
 /// </summary>
 /// <remarks>
 /// A rule without <see cref="instance"/> is a family-wide default for every matching loaded
 /// component. A rule with <see cref="instance"/> is an explicit loaded-instance exception for one
 /// authored occurrence; it replaces the family default for that field only. Unconfigured fields keep
-/// their vanilla value. Values are written to the loaded component's captured authored field and are
-/// restored when the rule no longer applies; scene assets are never rewritten.
+/// their vanilla value. Authored values are captured from the loaded component and restored when the
+/// rule no longer applies; a runtime-only field such as <see cref="RelicFieldIds.RelicEquipped"/> is
+/// never written to the component. Scene assets are never rewritten.
 /// </remarks>
 public sealed class RelicFieldRule
 {
@@ -18,8 +19,9 @@ public sealed class RelicFieldRule
     public string family;
 
     /// <summary>
-    /// Authored field name inside the family. See <see cref="RelicFieldIds"/> for the supported
-    /// values.
+    /// Field name inside the family. See <see cref="RelicFieldIds"/> for the supported values.
+    /// Most fields are authored component inputs; <see cref="RelicFieldIds.RelicEquipped"/> is a
+    /// runtime-only gate input that is never written to the component or saved to an asset.
     /// </summary>
     public string field;
 
@@ -89,6 +91,11 @@ public static class RelicFieldIds
     public const string MudAreaEffect = "MudAreaEffect";
 
     /// <summary>
+    /// Family key of the RE10 <c>TileableGeo</c> inputs that shape its relic-gated visibility.
+    /// </summary>
+    public const string TileableGeo = "TileableGeo";
+
+    /// <summary>
     /// Canonical full type name of the <c>FaithPlatform</c> component.
     /// </summary>
     public const string FaithPlatformComponentType = "Tools.Level.Actionables.FaithPlatform";
@@ -97,6 +104,11 @@ public static class RelicFieldIds
     /// Canonical full type name of the <c>MudAreaEffect</c> component.
     /// </summary>
     public const string MudAreaEffectComponentType = "Gameplay.GameControllers.Environment.AreaEffects.MudAreaEffect";
+
+    /// <summary>
+    /// Canonical full type name of the <c>TileableGeo</c> component.
+    /// </summary>
+    public const string TileableGeoComponentType = "Tools.Level.Actionables.TileableGeo";
 
     /// <summary>
     /// Whether the RE01 FaithPlatform starts revealed and ignores delayed hide requests.
@@ -118,4 +130,22 @@ public static class RelicFieldIds
     /// the vanilla field's misspelling.
     /// </summary>
     public const string UnafectedByRelic = "unafectedByRelic";
+
+    /// <summary>
+    /// Authored <c>TileableGeo.affectedByRelic</c> flag. When <c>false</c>, the vanilla distance
+    /// check is skipped and neither radius nor equipped state controls visibility.
+    /// </summary>
+    public const string AffectedByRelic = "affectedByRelic";
+
+    /// <summary>
+    /// Authored <c>TileableGeo.relicEffectiveRadius</c> distance threshold used by the RE10 gate.
+    /// </summary>
+    public const string RelicEffectiveRadius = "relicEffectiveRadius";
+
+    /// <summary>
+    /// Runtime-only effective result of the <c>IsRelicEquipped("RE10")</c> query made while this
+    /// <c>TileableGeo</c> runs its distance gate. This field is never written to the component; it
+    /// temporarily overrides only that query for the bound gate invocation.
+    /// </summary>
+    public const string RelicEquipped = "relicEquipped";
 }

@@ -46,13 +46,16 @@ internal sealed class RelicFieldTargetObservation
 }
 
 /// <summary>
-/// Pure reconciliation pass for authored Relic consumer fields. It resolves the layered rules,
-/// matches them against loaded targets by authored identity, captures each authored value the first
-/// time a field is overridden, writes only when the effective value differs, and restores exactly the
-/// captured values when a rule stops applying or a layer takes over. No scene asset and no
-/// presentation field is ever written.
+/// Pure reconciliation pass for Relic consumer fields. It resolves the layered rules, matches them
+/// against loaded targets by authored identity, captures each authored value the first time a field
+/// is overridden, writes only when the effective value differs, and restores exactly the captured
+/// values when a rule stops applying or a layer takes over. Runtime-only fields participate in the
+/// same claims but are only held in memory and never read from or written to the component. If a
+/// captured authored field is changed externally after this pass last set it, the later value is
+/// preserved, the conflict is diagnosed, and further writes to that field are released. No scene
+/// asset and no presentation field is ever written.
 /// </summary>
-internal sealed class RelicFieldOverridePass : IRelicMechanicsRulePass
+internal sealed class RelicFieldOverridePass : IRelicMechanicsRulePass, IRelicTileableGeoPlanSource
 {
     private readonly Func<IRelicFieldHost> _hostProvider;
     private readonly Dictionary<object, Dictionary<RelicFieldDefinition, TargetState>> _states =
@@ -122,6 +125,10 @@ internal sealed class RelicFieldOverridePass : IRelicMechanicsRulePass
             entry.GroupCount = entry.Identity != null ? byIdentity[entry.Identity].Count : 0;
             entry.IneligibleReason = GetIneligibleReason(entry);
         }
+
+        var targetLabels = new Dictionary<object, string>(ReferenceComparer.Instance);
+        foreach (TargetEntry entry in targetEntries)
+            targetLabels[entry.Target] = DescribeTarget(entry);
 
         var liveHandles = new HashSet<object>(ReferenceComparer.Instance);
         foreach (TargetEntry entry in targetEntries)
@@ -224,9 +231,22 @@ internal sealed class RelicFieldOverridePass : IRelicMechanicsRulePass
                 TargetState state = pair.Value;
                 if (liveHandles.Contains(handle))
                 {
-                    RelicFieldValue current = host.ReadField(handle, state.Field);
-                    if (!current.Equals(state.AuthoredValue))
-                        host.WriteField(handle, state.Field, state.AuthoredValue);
+                    if (state.Field.IsAuthored && !state.HasExternalConflict)
+                    {
+                        RelicFieldValue current = host.ReadField(handle, state.Field);
+                        if (!current.Equals(state.AppliedValue))
+                        {
+                            state.HasExternalConflict = true;
+                            reportDiagnostic(DescribeExternalConflict(
+                                state.Field,
+                                DescribeHandle(targetLabels, handle),
+                                state.Owner));
+                        }
+                        else if (!current.Equals(state.AuthoredValue))
+                        {
+                            host.WriteField(handle, state.Field, state.AuthoredValue);
+                        }
+                    }
                 }
 
                 fieldsToRemove.Add(pair.Key);
@@ -241,6 +261,8 @@ internal sealed class RelicFieldOverridePass : IRelicMechanicsRulePass
 
         // Apply desired assignments. A continuing assignment keeps the originally captured authored
         // value; a changed value or a changed layer owner only updates the current field and owner.
+        // A runtime-only field is just an in-memory binding and never reaches the host. A later value
+        // written outside this facility after our last write is preserved and releases further writes.
         foreach (KeyValuePair<object, Dictionary<RelicFieldDefinition, RelicFieldClaim>> targetPair in desired)
         {
             object handle = targetPair.Key;
@@ -257,21 +279,111 @@ internal sealed class RelicFieldOverridePass : IRelicMechanicsRulePass
                 RelicFieldValue current;
                 if (!capturedFields.TryGetValue(field, out TargetState state))
                 {
+                    if (!field.IsAuthored)
+                    {
+                        capturedFields[field] = new TargetState(field, default(RelicFieldValue), claim.Patch, claim.Value);
+                        continue;
+                    }
+
                     RelicFieldValue authored = host.ReadField(handle, field);
-                    state = new TargetState(field, authored, claim.Patch);
+                    state = new TargetState(field, authored, claim.Patch, authored);
                     capturedFields[field] = state;
                     current = authored;
                 }
                 else
                 {
                     state.Owner = claim.Patch;
+                    if (!field.IsAuthored)
+                    {
+                        state.AppliedValue = claim.Value;
+                        continue;
+                    }
+
+                    if (state.HasExternalConflict)
+                        continue;
+
                     current = host.ReadField(handle, field);
+                    if (!current.Equals(state.AppliedValue))
+                    {
+                        state.HasExternalConflict = true;
+                        reportDiagnostic(DescribeExternalConflict(
+                            field,
+                            DescribeHandle(targetLabels, handle),
+                            claim.Patch));
+                        continue;
+                    }
                 }
 
+                state.AppliedValue = claim.Value;
                 if (!current.Equals(claim.Value))
                     host.WriteField(handle, field, claim.Value);
             }
         }
+    }
+
+    public bool TryGetPlan(object target, out RelicTileableGeoPlan plan)
+    {
+        plan = null;
+        if (target == null || !_states.TryGetValue(target, out Dictionary<RelicFieldDefinition, TargetState> states))
+            return false;
+
+        RelicFieldFamily family = RelicFieldCatalog.TileableGeo;
+        bool belongsToFamily = false;
+        foreach (RelicFieldDefinition field in states.Keys)
+        {
+            if (ReferenceEquals(field.Family, family))
+            {
+                belongsToFamily = true;
+                break;
+            }
+        }
+
+        if (!belongsToFamily)
+            return false;
+
+        if (!family.TryFindField(RelicFieldIds.AffectedByRelic, out RelicFieldDefinition affectedField)
+            || !family.TryFindField(RelicFieldIds.RelicEffectiveRadius, out RelicFieldDefinition radiusField)
+            || !family.TryFindField(RelicFieldIds.RelicEquipped, out RelicFieldDefinition equippedField))
+        {
+            return false;
+        }
+
+        bool anyEffectiveState = false;
+        bool? equippedOverride = null;
+        if (states.TryGetValue(equippedField, out TargetState equippedState) && !equippedState.HasExternalConflict)
+        {
+            anyEffectiveState = true;
+            if (!equippedState.AppliedValue.IsFloat)
+                equippedOverride = equippedState.AppliedValue.BoolValue;
+        }
+
+        IRelicFieldHost host = _hostProvider();
+        if (!TryGetEffectiveValue(
+                target,
+                affectedField,
+                states,
+                host,
+                ref anyEffectiveState,
+                out RelicFieldValue affectedValue)
+            || !TryGetEffectiveValue(
+                target,
+                radiusField,
+                states,
+                host,
+                ref anyEffectiveState,
+                out RelicFieldValue radiusValue))
+        {
+            return false;
+        }
+
+        if (!anyEffectiveState || affectedValue.IsFloat || !radiusValue.IsFloat)
+            return false;
+
+        plan = new RelicTileableGeoPlan(
+            affectedValue.BoolValue,
+            radiusValue.FloatValue,
+            equippedOverride);
+        return true;
     }
 
     public bool IsApplied(RelicMechanicsPatch patch)
@@ -280,12 +392,52 @@ internal sealed class RelicFieldOverridePass : IRelicMechanicsRulePass
         {
             foreach (TargetState state in capturedFields.Values)
             {
-                if (ReferenceEquals(state.Owner, patch))
+                if (!state.HasExternalConflict && ReferenceEquals(state.Owner, patch))
                     return true;
             }
         }
 
         return false;
+    }
+
+    private static bool TryGetEffectiveValue(
+        object target,
+        RelicFieldDefinition field,
+        Dictionary<RelicFieldDefinition, TargetState> states,
+        IRelicFieldHost host,
+        ref bool anyEffectiveState,
+        out RelicFieldValue value)
+    {
+        if (states.TryGetValue(field, out TargetState state) && !state.HasExternalConflict)
+        {
+            anyEffectiveState = true;
+            value = state.AppliedValue;
+            return true;
+        }
+
+        if (host == null)
+        {
+            value = default(RelicFieldValue);
+            return false;
+        }
+
+        value = host.ReadField(target, field);
+        return true;
+    }
+
+    private static string DescribeExternalConflict(
+        RelicFieldDefinition field,
+        string target,
+        RelicMechanicsPatch patch)
+    {
+        return $"External conflict on Relic field `{field.QualifiedName}` for target `{target}` required by stats patch `{patch.name}`: the current value differs from the last applied override; preserving the later value and skipping further writes";
+    }
+
+    private static string DescribeHandle(Dictionary<object, string> labels, object handle)
+    {
+        return labels.TryGetValue(handle, out string label)
+            ? label
+            : handle != null ? handle.GetType().FullName : "<null>";
     }
 
     private static void AddAssignment(
@@ -359,16 +511,23 @@ internal sealed class RelicFieldOverridePass : IRelicMechanicsRulePass
 
     private sealed class TargetState
     {
-        internal TargetState(RelicFieldDefinition field, RelicFieldValue authoredValue, RelicMechanicsPatch owner)
+        internal TargetState(
+            RelicFieldDefinition field,
+            RelicFieldValue authoredValue,
+            RelicMechanicsPatch owner,
+            RelicFieldValue appliedValue)
         {
             Field = field;
             AuthoredValue = authoredValue;
             Owner = owner;
+            AppliedValue = appliedValue;
         }
 
         internal RelicFieldDefinition Field { get; }
         internal RelicFieldValue AuthoredValue { get; }
         internal RelicMechanicsPatch Owner { get; set; }
+        internal RelicFieldValue AppliedValue { get; set; }
+        internal bool HasExternalConflict { get; set; }
     }
 
     private sealed class ReferenceComparer : IEqualityComparer<object>

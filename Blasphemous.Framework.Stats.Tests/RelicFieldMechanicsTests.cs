@@ -128,7 +128,7 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Same(RelicFieldCatalog.FaithPlatform, faith);
             Assert.True(RelicFieldCatalog.TryFindFamily("MudAreaEffect", out RelicFieldFamily mud));
             Assert.Same(RelicFieldCatalog.MudAreaEffect, mud);
-            Assert.False(RelicFieldCatalog.TryFindFamily("TileableGeo", out _));
+            Assert.False(RelicFieldCatalog.TryFindFamily("UnknownGeo", out _));
             Assert.False(RelicFieldCatalog.TryFindFamily("", out _));
 
             Assert.True(RelicFieldCatalog.TryFindField("FaithPlatform", "activationDelay", out RelicFieldDefinition activation));
@@ -733,7 +733,7 @@ namespace Blasphemous.Framework.Stats.Tests
                 FamilyBool(RelicFieldIds.FaithPlatform, RelicFieldIds.FirstPlatform, false),
                 null!,
                 new RelicFieldRule { field = RelicFieldIds.DeactivationDelay, floatValue = 1f },
-                new RelicFieldRule { family = "TileableGeo", field = "relicEffectiveRadius", floatValue = 1f },
+                new RelicFieldRule { family = "UnknownGeo", field = "relicEffectiveRadius", floatValue = 1f },
                 new RelicFieldRule { family = RelicFieldIds.FaithPlatform, floatValue = 1f },
                 new RelicFieldRule { family = RelicFieldIds.FaithPlatform, field = "swichTime", floatValue = 1f },
                 new RelicFieldRule { family = RelicFieldIds.FaithPlatform, field = RelicFieldIds.FirstPlatform },
@@ -838,7 +838,7 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Contains(diagnostics, x => x.Contains("duplicate") && x.Contains("FaithPlatform.firstPlatform"));
             Assert.Contains(diagnostics, x => x.Contains("null field rule"));
             Assert.Contains(diagnostics, x => x.Contains("no family"));
-            Assert.Contains(diagnostics, x => x.Contains("unknown Relic field family") && x.Contains("TileableGeo"));
+            Assert.Contains(diagnostics, x => x.Contains("unknown Relic field family") && x.Contains("UnknownGeo"));
             Assert.Contains(diagnostics, x => x.Contains("has no field"));
             Assert.Contains(diagnostics, x => x.Contains("unknown Relic field") && x.Contains("FaithPlatform.swichTime"));
             Assert.Contains(diagnostics, x => x.Contains("missing boolValue"));

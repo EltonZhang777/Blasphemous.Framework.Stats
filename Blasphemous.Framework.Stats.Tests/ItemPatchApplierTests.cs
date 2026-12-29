@@ -3,6 +3,7 @@ using Blasphemous.Framework.Stats.StatsPatching;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.NewbieEltonLibs.Serialization;
+using Framework.Inventory;
 using Newtonsoft.Json;
 using System.Linq;
 using Tools.Items;
@@ -127,6 +128,176 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.True(target.PreserveInNewGamePlus);
             Assert.Equal(50, target.FervourCost);
             Assert.Equal(1f, target.EffectTime);
+        }
+
+        [Fact]
+        public void PrayerMetadataFieldsRoundTripThroughJson()
+        {
+            var data = new InventoryItemData(ItemId)
+            {
+                prayerType = Prayer.PrayerType.Hymn,
+                decipherMax = 6,
+            };
+
+            string json = Serialize(data);
+
+            Assert.Contains("\"prayerType\":\"Hymn\"", json);
+            Assert.Contains("\"decipherMax\":6", json);
+            InventoryItemData roundTripped = JsonConvert.DeserializeObject<InventoryItemData>(
+                json,
+                JsonSerializerSettingsFactory.CreateStatsPatchSettings())!;
+            Assert.Equal(Prayer.PrayerType.Hymn, roundTripped.prayerType);
+            Assert.Equal(6, roundTripped.decipherMax);
+            Assert.Equal(json, Serialize(roundTripped));
+        }
+
+        [Fact]
+        public void ExplicitPrayerMetadataIsAppliedExportedFromTheLivePrayerAndRestored()
+        {
+            var host = new FakeItemPatchHost();
+            FakeItemTarget target = host.AddTarget(ItemId, isPrayer: true);
+            target.PrayerType = Prayer.PrayerType.Thanksgiving;
+            target.DecipherMax = 3;
+            target.CurrentDecipher = 2;
+            target.FervourCost = 50;
+            target.EffectTime = 1f;
+            target.Components.Add(new FakeItemComponent(typeof(Prayer)));
+            var data = new InventoryItemData(ItemId)
+            {
+                prayerType = Prayer.PrayerType.Hymn,
+                decipherMax = 6,
+            };
+            var applier = new ItemPatchApplier(data, host);
+
+            Assert.True(applier.Apply());
+
+            Assert.Equal(Prayer.PrayerType.Hymn, target.PrayerType);
+            Assert.Equal(6, target.DecipherMax);
+            Assert.Equal(2, target.CurrentDecipher);
+            Assert.Equal(0, target.AddDecipherCallCount);
+
+            // Native progression uses the patched cap while active; the applier never calls it.
+            target.AddDecipher(2);
+            Assert.Equal(4, target.CurrentDecipher);
+            Assert.Equal(1, target.AddDecipherCallCount);
+
+            // Export reads the live Prayer, not the DTO's explicit input copied back into itself.
+            target.PrayerType = Prayer.PrayerType.Laments;
+            target.DecipherMax = 5;
+            data.GetValueFrom(target, host);
+
+            Assert.Equal(Prayer.PrayerType.Laments, data.prayerType);
+            Assert.Equal(5, data.decipherMax);
+            Assert.Equal(50, data.fervourCost);
+
+            Assert.True(applier.Revert());
+
+            Assert.Equal(Prayer.PrayerType.Thanksgiving, target.PrayerType);
+            Assert.Equal(3, target.DecipherMax);
+            Assert.Equal(4, target.CurrentDecipher);
+            Assert.Equal(1, target.AddDecipherCallCount);
+            Assert.Equal(50, target.FervourCost);
+            Assert.Equal(1f, target.EffectTime);
+
+            // Progress above the restored native cap is not clamped by Revert; a later native call is.
+            target.AddDecipher(2);
+            Assert.Equal(3, target.CurrentDecipher);
+            Assert.Equal(2, target.AddDecipherCallCount);
+        }
+
+        [Theory]
+        [InlineData("{\"itemId\":\"PR01\"}")]
+        [InlineData("{\"itemId\":\"PR01\",\"prayerType\":null,\"decipherMax\":null}")]
+        public void OmittedOrNullPrayerMetadataDeserializesAsNullAndDoesNotResetNativeFields(string json)
+        {
+            var host = new FakeItemPatchHost();
+            FakeItemTarget target = host.AddTarget(ItemId, isPrayer: true);
+            target.PrayerType = Prayer.PrayerType.Thanksgiving;
+            target.DecipherMax = 4;
+            InventoryItemData data = JsonConvert.DeserializeObject<InventoryItemData>(
+                json,
+                JsonSerializerSettingsFactory.CreateStatsPatchSettings())!;
+
+            Assert.Null(data.prayerType);
+            Assert.Null(data.decipherMax);
+            string serialized = Serialize(data);
+            Assert.DoesNotContain("\"prayerType\"", serialized);
+            Assert.DoesNotContain("\"decipherMax\"", serialized);
+
+            var applier = new ItemPatchApplier(data, host);
+            Assert.True(applier.Apply());
+
+            Assert.Equal(Prayer.PrayerType.Thanksgiving, target.PrayerType);
+            Assert.Equal(4, target.DecipherMax);
+            Assert.DoesNotContain("write-prayertype", host.Calls);
+            Assert.DoesNotContain("write-deciphermax", host.Calls);
+
+            Assert.True(applier.Revert());
+
+            Assert.Equal(Prayer.PrayerType.Thanksgiving, target.PrayerType);
+            Assert.Equal(4, target.DecipherMax);
+            Assert.DoesNotContain("write-prayertype", host.Calls);
+            Assert.DoesNotContain("write-deciphermax", host.Calls);
+        }
+
+        [Fact]
+        public void InvalidPrayerTypeIsDiagnosedWithoutBlockingAValidDecipherCapOrWritingTheEnum()
+        {
+            var host = new FakeItemPatchHost();
+            FakeItemTarget target = host.AddTarget(ItemId, isPrayer: true);
+            target.PrayerType = Prayer.PrayerType.Thanksgiving;
+            target.DecipherMax = 4;
+            InventoryItemData data = JsonConvert.DeserializeObject<InventoryItemData>(
+                "{\"itemId\":\"PR01\",\"prayerType\":999,\"decipherMax\":6}",
+                JsonSerializerSettingsFactory.CreateStatsPatchSettings())!;
+            Assert.Equal((Prayer.PrayerType)999, data.prayerType);
+            Assert.Equal(6, data.decipherMax);
+            var applier = new ItemPatchApplier(data, host);
+
+            Assert.True(applier.Apply());
+
+            Assert.Equal(Prayer.PrayerType.Thanksgiving, target.PrayerType);
+            Assert.Equal(6, target.DecipherMax);
+            Assert.DoesNotContain("write-prayertype", host.Calls);
+            string diagnostic = Assert.Single(host.Diagnostics);
+            Assert.Contains("prayerType", diagnostic);
+            Assert.Contains("999", diagnostic);
+
+            Assert.True(applier.Revert());
+
+            Assert.Equal(Prayer.PrayerType.Thanksgiving, target.PrayerType);
+            Assert.Equal(4, target.DecipherMax);
+            Assert.DoesNotContain("write-prayertype", host.Calls);
+        }
+
+        [Fact]
+        public void NegativeDecipherMaxIsDiagnosedWithoutBlockingAValidPrayerTypeOrWritingTheCap()
+        {
+            var host = new FakeItemPatchHost();
+            FakeItemTarget target = host.AddTarget(ItemId, isPrayer: true);
+            target.PrayerType = Prayer.PrayerType.Thanksgiving;
+            target.DecipherMax = 4;
+            InventoryItemData data = JsonConvert.DeserializeObject<InventoryItemData>(
+                "{\"itemId\":\"PR01\",\"prayerType\":\"Hymn\",\"decipherMax\":-1}",
+                JsonSerializerSettingsFactory.CreateStatsPatchSettings())!;
+            Assert.Equal(Prayer.PrayerType.Hymn, data.prayerType);
+            Assert.Equal(-1, data.decipherMax);
+            var applier = new ItemPatchApplier(data, host);
+
+            Assert.True(applier.Apply());
+
+            Assert.Equal(Prayer.PrayerType.Hymn, target.PrayerType);
+            Assert.Equal(4, target.DecipherMax);
+            Assert.DoesNotContain("write-deciphermax", host.Calls);
+            string diagnostic = Assert.Single(host.Diagnostics);
+            Assert.Contains("decipherMax", diagnostic);
+            Assert.Contains("-1", diagnostic);
+
+            Assert.True(applier.Revert());
+
+            Assert.Equal(Prayer.PrayerType.Thanksgiving, target.PrayerType);
+            Assert.Equal(4, target.DecipherMax);
+            Assert.DoesNotContain("write-deciphermax", host.Calls);
         }
 
         [Fact]

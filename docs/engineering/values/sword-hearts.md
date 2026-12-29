@@ -95,7 +95,7 @@ Shared mechanics are owned by [mod-patch-lifecycle.md](mod-patch-lifecycle.md): 
 
 ### Mapped Values types and fields
 
-For a Sword target, `fervourCost` and `prayerDuration` do nothing (`ItemPatchApplier` gates both on `target is Prayer`, 131–135, 166–188). The shared DTO members and targeting/pass preconditions are owned by [mod-patch-lifecycle.md](mod-patch-lifecycle.md#shared-inventory-dto-contract) and [RunItemPass ordering](mod-patch-lifecycle.md#runitempass-ordering); this family's target is a live `Sword` `itemId`.
+For a Sword target, `fervourCost`, `prayerDuration`, `prayerType`, and `decipherMax` do nothing (`ItemPatchApplier` gates all Prayer-only fields on `IsPrayer(target)`). The shared DTO members and targeting/pass preconditions are owned by [mod-patch-lifecycle.md](mod-patch-lifecycle.md#shared-inventory-dto-contract) and [RunItemPass ordering](mod-patch-lifecycle.md#runitempass-ordering); this family's target is a live `Sword` `itemId`.
 
 | Vanilla Sword Heart script | Current JSON `$type` | Field model beyond the 14 base `ObjectEffectValues` fields | Not modelled |
 | --- | --- | --- | --- |

@@ -312,6 +312,77 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Equal(before, Serialize(data));
         }
 
+        [Fact]
+        public void SerializedPrayerMetadataAppliesExportsAndRevertsWithoutTouchingDecipherProgress()
+        {
+            var host = new FakeItemPatchHost();
+            FakeItemTarget target = host.AddTarget("PR01", isPrayer: true);
+            target.PrayerType = Prayer.PrayerType.Thanksgiving;
+            target.DecipherMax = 3;
+            target.CurrentDecipher = 1;
+            target.FervourCost = 40;
+            target.EffectTime = 2f;
+            target.RecomputedEffectTime = 2f;
+            target.PrayerDurationAddition = 5f;
+            target.Components.Add(new FakeItemComponent(typeof(Prayer)));
+
+            InventoryItemData data = SerializeAndReadBack(new InventoryItemData("PR01")
+            {
+                prayerType = Prayer.PrayerType.Hymn,
+                decipherMax = 6,
+                prayerDuration = 7f,
+            });
+            Assert.Equal(Prayer.PrayerType.Hymn, data.prayerType);
+            Assert.Equal(6, data.decipherMax);
+
+            var session = new PatchSession { Host = host, IsGameSceneLoaded = () => true };
+            InventoryItemStatsPatch patch = CreateItemPatch("pr01", data);
+            session.Register(patch);
+
+            Assert.True(session.Activate(patch));
+
+            Assert.True(session.GetApplier(data).IsApplied);
+            Assert.Equal(Prayer.PrayerType.Hymn, target.PrayerType);
+            Assert.Equal(6, target.DecipherMax);
+            Assert.Equal(7f, target.EffectTime);
+            Assert.Equal(1, target.CurrentDecipher);
+            Assert.Equal(0, target.AddDecipherCallCount);
+            Assert.Equal(5f, target.PrayerDurationAddition);
+            Assert.Equal(12f, NativeCastDuration(target));
+
+            data.GetValueFrom(target, host);
+            Assert.Equal(Prayer.PrayerType.Hymn, data.prayerType);
+            Assert.Equal(6, data.decipherMax);
+
+            // Native progression while the patch is active stays game-owned and uses the patched cap.
+            target.AddDecipher(3);
+            Assert.Equal(4, target.CurrentDecipher);
+            Assert.Equal(1, target.AddDecipherCallCount);
+
+            Assert.True(session.Deactivate(patch));
+
+            Assert.False(session.GetApplier(data).IsApplied);
+            Assert.Equal(Prayer.PrayerType.Thanksgiving, target.PrayerType);
+            Assert.Equal(3, target.DecipherMax);
+            Assert.Equal(40, target.FervourCost);
+            Assert.Equal(2f, target.EffectTime);
+            // Restoring the lower native cap does not reset or clamp persisted progress.
+            Assert.Equal(4, target.CurrentDecipher);
+            Assert.Equal(1, target.AddDecipherCallCount);
+            Assert.Equal(5f, target.PrayerDurationAddition);
+            Assert.Equal(7f, NativeCastDuration(target));
+
+            // A later native AddDecipher call still clamps against the restored cap.
+            target.AddDecipher(2);
+            Assert.Equal(3, target.CurrentDecipher);
+            Assert.Equal(2, target.AddDecipherCallCount);
+        }
+
+        private static float NativeCastDuration(FakeItemTarget target)
+        {
+            return target.EffectTime > 0f ? target.EffectTime + target.PrayerDurationAddition : 0f;
+        }
+
         private static int LiveComponentCount(FakeItemTarget target)
         {
             return target.Components.Count(x => !x.Destroyed);

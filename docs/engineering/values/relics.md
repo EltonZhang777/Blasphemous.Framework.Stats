@@ -141,7 +141,7 @@ Reach states are defined once in [coverage-and-gaps.md](coverage-and-gaps.md#rea
 The family-neutral `InventoryItemData` member semantics are owned by [mod-patch-lifecycle.md §Shared inventory DTO contract](mod-patch-lifecycle.md#shared-inventory-dto-contract); the Prayer-only fields are owned by [prayers.md §Prayer DTO fields and targeting](prayers.md#prayer-dto-fields-and-targeting). Applied to this family, `itemId` is required and resolves only the live Relic above. The Relic-specific eligibility is:
 
 - `inheritenceSettings` is the only item-patch DTO field family that writes a Relic value. All seven Relics serialize `carryonstart: 0` and `preserveInNewGamePlus: 1` at baseline; an active-owner, live-target, game-scene-pass patch can write either supplied field and restores the prior value on revert. No other `BaseInventoryObject` or family field is modeled.
-- `fervourCost` and `prayerDuration` have no effect on a Relic because its target is not a `Prayer`.
+- `fervourCost`, `prayerDuration`, `prayerType`, and `decipherMax` have no effect on a Relic because its target is not a `Prayer`.
 - `effectAdditions` and `effectDeletions` reach only mapped `ObjectEffectValues` types, partially and type-specifically; their Relic-specific eligibility is in [Effect type mapping on Relic components](#effect-type-mapping-on-relic-components).
 - `vanillaEffects` is export-only. `GetValueFrom` on a Relic exports `inheritenceSettings` and only mapped effect snapshots; `RelicEffect` components are skipped with the unmapped-type diagnostic, and `IncorruptHandBell` appears as the base `ObjectEffectValues` snapshot (see below).
 

@@ -19,6 +19,7 @@ namespace Blasphemous.Framework.Stats.Tests
 
         internal IReadOnlyList<string> Calls => _calls;
         internal IReadOnlyList<string> Diagnostics => _diagnostics;
+        internal int RecomputeEffectTimeCallCount { get; private set; }
 
         internal FakeItemTarget AddTarget(string itemId, bool isPrayer = false)
         {
@@ -184,6 +185,22 @@ namespace Blasphemous.Framework.Stats.Tests
             _calls.Add("write-fervour");
         }
 
+        public Prayer.PrayerType ReadPrayerType(object target) => ((FakeItemTarget)target).PrayerType;
+
+        public void WritePrayerType(object target, Prayer.PrayerType value)
+        {
+            ((FakeItemTarget)target).PrayerType = value;
+            _calls.Add("write-prayertype");
+        }
+
+        public int ReadDecipherMax(object target) => ((FakeItemTarget)target).DecipherMax;
+
+        public void WriteDecipherMax(object target, int value)
+        {
+            ((FakeItemTarget)target).DecipherMax = value;
+            _calls.Add("write-deciphermax");
+        }
+
         public float ReadEffectTime(object target) => ((FakeItemTarget)target).EffectTime;
 
         public void WriteEffectTime(object target, float value)
@@ -194,6 +211,7 @@ namespace Blasphemous.Framework.Stats.Tests
 
         public float RecomputeEffectTime(object target)
         {
+            RecomputeEffectTimeCallCount++;
             FakeItemTarget fake = (FakeItemTarget)target;
             // RecomputedEffectTime is the fake's baseline; active eligible components can raise the maximum
             float effectTime = fake.RecomputedEffectTime;
@@ -228,6 +246,21 @@ namespace Blasphemous.Framework.Stats.Tests
         internal int FervourCost { get; set; }
         internal float EffectTime { get; set; }
         internal float RecomputedEffectTime { get; set; }
+        internal Prayer.PrayerType PrayerType { get; set; }
+        internal int DecipherMax { get; set; }
+        internal float PrayerDurationAddition { get; set; }
+        internal int CurrentDecipher { get; set; }
+        internal int AddDecipherCallCount { get; private set; }
+
+        /// <summary>
+        /// Mirrors the native decipher increment: progress is clamped to the current cap. The host
+        /// boundary never calls this; tests call it as the game would.
+        /// </summary>
+        internal void AddDecipher(int amount)
+        {
+            CurrentDecipher = Math.Min(DecipherMax, CurrentDecipher + amount);
+            AddDecipherCallCount++;
+        }
 
         internal List<FakeItemComponent> Components { get; } = [];
     }

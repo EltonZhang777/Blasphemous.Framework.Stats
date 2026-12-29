@@ -151,6 +151,24 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
     }
 
     /// <inheritdoc/>
+    public Prayer.PrayerType ReadPrayerType(object target) => ((Prayer)target).prayerType;
+
+    /// <inheritdoc/>
+    public void WritePrayerType(object target, Prayer.PrayerType value)
+    {
+        ((Prayer)target).prayerType = value;
+    }
+
+    /// <inheritdoc/>
+    public int ReadDecipherMax(object target) => ((Prayer)target).decipherMax;
+
+    /// <inheritdoc/>
+    public void WriteDecipherMax(object target, int value)
+    {
+        ((Prayer)target).decipherMax = value;
+    }
+
+    /// <inheritdoc/>
     public float ReadEffectTime(object target)
     {
         Prayer prayer = (Prayer)target;

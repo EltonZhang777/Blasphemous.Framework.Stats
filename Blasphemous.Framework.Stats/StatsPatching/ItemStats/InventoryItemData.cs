@@ -50,6 +50,20 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
     public float? prayerDuration;
 
     /// <summary>
+    /// Category for prayers, written to <see cref="Prayer.prayerType"/>. A null value leaves the
+    /// native prayer category unchanged.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public Prayer.PrayerType? prayerType;
+
+    /// <summary>
+    /// Maximum number of decipher segments for prayers, written to <see cref="Prayer.decipherMax"/>.
+    /// A null value leaves the native cap unchanged; negative values are rejected.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int? decipherMax;
+
+    /// <summary>
     /// List of <see cref="ObjectEffectValues"/> that will be added to the item.
     /// </summary>
     public List<ObjectEffectValues> effectAdditions = [];
@@ -158,7 +172,11 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
                 };
 
                 if (host.IsPrayer(target))
+                {
                     fervourCost = host.ReadFervourCost(target);
+                    prayerType = host.ReadPrayerType(target);
+                    decipherMax = host.ReadDecipherMax(target);
+                }
             }
             else
             {

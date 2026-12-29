@@ -1,4 +1,5 @@
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Framework.Inventory;
 using System;
 using System.Collections.Generic;
 
@@ -7,7 +8,7 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 /// <summary>
 /// The port the <see cref="ItemPatchApplier"/> drives the game through. Everything the applier needs
 /// from the runtime — target lookup, component enumeration, component creation and destruction,
-/// inheritance fields, prayer fervour and cast duration — is expressed here.
+/// inheritance fields, prayer fervour, category, decipher cap and cast duration — is expressed here.
 /// </summary>
 /// <remarks>
 /// Handles are opaque objects. The production adapter maps them to the real
@@ -103,6 +104,27 @@ internal interface IItemPatchHost
     /// Writes the target prayer's fervour cost.
     /// </summary>
     void WriteFervourCost(object target, int value);
+
+    /// <summary>
+    /// Reads the target prayer's category (<c>Prayer.prayerType</c>).
+    /// </summary>
+    Prayer.PrayerType ReadPrayerType(object target);
+
+    /// <summary>
+    /// Writes the target prayer's category (<c>Prayer.prayerType</c>). This does not touch decipher progress.
+    /// </summary>
+    void WritePrayerType(object target, Prayer.PrayerType value);
+
+    /// <summary>
+    /// Reads the target prayer's maximum number of decipher segments (<c>Prayer.decipherMax</c>).
+    /// </summary>
+    int ReadDecipherMax(object target);
+
+    /// <summary>
+    /// Writes the target prayer's maximum number of decipher segments (<c>Prayer.decipherMax</c>).
+    /// This does not write <c>CurrentDecipher</c> or call <c>AddDecipher</c>.
+    /// </summary>
+    void WriteDecipherMax(object target, int value);
 
     /// <summary>
     /// Reads the target prayer's cast duration (<c>Prayer.EffectTime</c>).

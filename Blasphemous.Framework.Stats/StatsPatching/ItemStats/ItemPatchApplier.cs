@@ -1,6 +1,8 @@
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
+using Blasphemous.NewbieEltonLibs.Extensions.System;
+using Framework.Inventory;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -133,6 +135,42 @@ internal sealed class ItemPatchApplier
 
         _prayer.FervourCost = _host.ReadFervourCost(target);
         _prayer.EffectTime = _host.ReadEffectTime(target);
+
+        if (_data.prayerType.HasValue)
+        {
+            Prayer.PrayerType prayerType = _data.prayerType.Value;
+            if (ValidationUtils.Validate(
+                prayerType,
+                x => Enum.IsDefined(typeof(Prayer.PrayerType), x),
+                false,
+                false))
+            {
+                _prayer.PrayerType = _host.ReadPrayerType(target);
+                _prayer.ApplyPrayerType = true;
+            }
+            else
+            {
+                _host.ReportDiagnostic(
+                    $"Ignoring invalid prayerType `{prayerType}` for inventory item `{_data.itemId}`; " +
+                    "the native prayer category is left unchanged.");
+            }
+        }
+
+        if (_data.decipherMax.HasValue)
+        {
+            int decipherMax = _data.decipherMax.Value;
+            if (ValidationUtils.Validate(decipherMax, x => x >= 0, false, false))
+            {
+                _prayer.DecipherMax = _host.ReadDecipherMax(target);
+                _prayer.ApplyDecipherMax = true;
+            }
+            else
+            {
+                _host.ReportDiagnostic(
+                    $"Ignoring invalid decipherMax `{decipherMax}` for inventory item `{_data.itemId}`; " +
+                    "the native decipher cap is left unchanged.");
+            }
+        }
     }
 
     /// <summary>
@@ -173,6 +211,12 @@ internal sealed class ItemPatchApplier
 
         if (_data.prayerDuration.HasValue)
             _host.WriteEffectTime(target, _data.prayerDuration.Value);
+
+        if (_prayer.ApplyPrayerType)
+            _host.WritePrayerType(target, _data.prayerType.Value);
+
+        if (_prayer.ApplyDecipherMax)
+            _host.WriteDecipherMax(target, _data.decipherMax.Value);
     }
 
     private void RestorePrayerValues(object target)
@@ -185,6 +229,12 @@ internal sealed class ItemPatchApplier
 
         if (_prayer.EffectTime.HasValue)
             _host.WriteEffectTime(target, _prayer.EffectTime.Value);
+
+        if (_prayer.PrayerType.HasValue)
+            _host.WritePrayerType(target, _prayer.PrayerType.Value);
+
+        if (_prayer.DecipherMax.HasValue)
+            _host.WriteDecipherMax(target, _prayer.DecipherMax.Value);
     }
 
     /// <summary>
@@ -341,6 +391,10 @@ internal sealed class ItemPatchApplier
     {
         internal int? FervourCost;
         internal float? EffectTime;
+        internal Prayer.PrayerType? PrayerType;
+        internal int? DecipherMax;
+        internal bool ApplyPrayerType;
+        internal bool ApplyDecipherMax;
     }
 
     /// <summary>

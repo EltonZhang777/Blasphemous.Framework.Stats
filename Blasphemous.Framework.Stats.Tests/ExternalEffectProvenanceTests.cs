@@ -581,6 +581,71 @@ namespace Blasphemous.Framework.Stats.Tests
         }
 
         [Fact]
+        public void ExplicitBaseDurationWinsOverComponentsAndTrackedHostsWithoutTouchingNativeDurationAddition()
+        {
+            var host = new FakeItemPatchHost();
+            FakeItemTarget target = host.AddTarget(ItemId, isPrayer: true);
+            target.EffectTime = 3f;
+            target.RecomputedEffectTime = 0f;
+            target.PrayerDurationAddition = 5f;
+            target.Components.Add(new FakeItemComponent(typeof(ObjectEffect))
+            {
+                Values = new ObjectEffectValues
+                {
+                    abilityName = "vanilla-onuse",
+                    effectType = ObjectEffect.EffectType.OnUse,
+                    limitTime = true,
+                    effectTime = 6f,
+                },
+                EffectType = ObjectEffect.EffectType.OnUse,
+                LimitTime = true,
+                EffectTime = 6f,
+            });
+            FakeItemComponent tracked = host.ProvisionTrackedEffect(
+                target,
+                typeof(ExternalModEffect),
+                new ObjectEffectValues
+                {
+                    abilityName = "tracked-external-onuse",
+                    effectType = ObjectEffect.EffectType.OnUse,
+                    limitTime = true,
+                    effectTime = 9f,
+                },
+                effectTime: 9f);
+            var data = new InventoryItemData(ItemId) { prayerDuration = 7f };
+            var session = new PatchSession { Host = host, IsGameSceneLoaded = () => true };
+            InventoryItemStatsPatch patch = CreateItemPatch("explicit-base", data);
+            session.Register(patch);
+
+            Assert.True(session.Activate(patch));
+
+            // The explicit base wins over both the 6s OnUse component and the 9s qualifying tracked host.
+            Assert.Equal(7f, target.EffectTime);
+            Assert.Equal(5f, target.PrayerDurationAddition);
+            Assert.Equal(12f, NativeCastDuration(target));
+            Assert.Equal(0, host.RecomputeEffectTimeCallCount);
+            Assert.DoesNotContain(host.Calls, call => call.ToLowerInvariant().Contains("durationaddition"));
+            Assert.False(tracked.Destroyed);
+            Assert.Null(tracked.AppliedValues);
+
+            Assert.True(session.Deactivate(patch));
+
+            // Without an explicit value, settlement derives from the live effects; the native +5 stays additive.
+            Assert.Equal(9f, target.EffectTime);
+            Assert.Equal(5f, target.PrayerDurationAddition);
+            Assert.Equal(14f, NativeCastDuration(target));
+            Assert.Equal(1, host.RecomputeEffectTimeCallCount);
+            Assert.DoesNotContain(host.Calls, call => call.ToLowerInvariant().Contains("durationaddition"));
+            Assert.False(tracked.Destroyed);
+            Assert.Null(tracked.AppliedValues);
+        }
+
+        private static float NativeCastDuration(FakeItemTarget target)
+        {
+            return target.EffectTime > 0f ? target.EffectTime + target.PrayerDurationAddition : 0f;
+        }
+
+        [Fact]
         public void TrackedExternalHostsStayOutOfJsonPrayerHitSpecWhileJsonAdditionsStillAggregate()
         {
             var host = new FakeItemPatchHost();

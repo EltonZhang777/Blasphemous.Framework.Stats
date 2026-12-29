@@ -15,6 +15,28 @@ in game after a Release build, with `ModLog` open.
 4. Add `PenitentLightBeamEffectValues` with `penitentColorWhileCasting` for PR03 and cast: the
    casting tint is the configured colour, and it is still applied on the next cast.
 5. Add `PenitentCrawlerOrbsEffectValues` for PR14 and cast: the orbs hit for the configured damage.
+6. Add explicit `prayerType` and a non-negative `decipherMax` to a live Prayer patch, with the
+   patch active and then in its exported JSON: the live `Prayer` fields and the export show the
+   configured values. Omit or null either field in another patch: the native values stay unchanged.
+   Deactivate or revert: both fields return to the values captured before the first Apply.
+7. Put a numeric undefined `prayerType` (for example `999`) or a negative `decipherMax` in a
+   hand-authored patch with a valid sibling field: `ModLog` diagnoses the invalid field and item,
+   the invalid field is not written, and the valid sibling still applies. Deactivate: the valid
+   field is restored and the invalid one was never part of the restore.
+8. Give a save nonzero native decipher progress before activating a `decipherMax` patch. Apply and
+   deactivate/revert: `CurrentDecipher` and the persisted progress do not change, and the framework
+   does not itself call `AddDecipher`. A normal game-driven `AddDecipher` call stays native and
+   clamps to the currently active cap; after deactivation the restored native cap is used again.
+   With `decipherMax` above zero, check that the inventory's `PlayerDecipher` display reflects the
+   active cap without resetting progress; resetting the cap restores the native display.
+9. With HE01 equipped for its native +5 `PrayerDurationAddition`, compare a cast before the patch,
+   while an explicit `prayerDuration` is active, and after deactivation. For example, PR01's
+   exported 10 s base should run with the native +5 (about 15 s); an explicit 7 s base should run
+   as 7 s base + native 5 s (about 12 s), not 7 s or 17 s; deactivation should return to the
+   native base + 5 s. The addition must remain present and additive across every pass. Without an
+   explicit value, a qualifying tracked external timed host's base duration should participate
+   in the derived base while its state remains owned by that host. Exact in-game timing remains
+   for manual verification; unit tests pin only the base/addition arithmetic and fake-host calls.
 
 ## 2. Deactivation restores the item
 
@@ -24,7 +46,8 @@ in game after a Release build, with `ModLog` open.
    values they had before the patch, not hard-coded `false` / `true`.
 3. Check the prayer's fervour cost: back to the vanilla value.
 4. Check the prayer's `EffectTime`: back to the vanilla value, and an explicit `prayerDuration`
-   from another active patch still wins.
+   from another active patch still wins. Its `prayerType` and `decipherMax` are back to captured
+   native values when supplied, while omitted fields were never changed.
 5. Check the effect list in the inspector: the vanilla effects the patch deleted are present again,
    and the mod-added effects are gone. Fields the serialized snapshot does not carry (animation
    curves, Unity object references, layer masks) may differ from the shipped prefab; that gap is

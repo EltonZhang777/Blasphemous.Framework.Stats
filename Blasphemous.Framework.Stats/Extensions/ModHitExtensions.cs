@@ -1,4 +1,5 @@
 using Blasphemous.Framework.Stats.Patches;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Framework.FrameworkCore;
 using Framework.Managers;
@@ -43,55 +44,83 @@ internal static class ModHitExtensions
     /// <summary>
     /// For PR09: Taranto to My Sister
     /// </summary>
+    /// <remarks>
+    /// Each storm frame runs inside a transient Prayer runtime-state scope: the shared controller
+    /// holds the owning Prayer's projected inputs only while this native coroutine reads them,
+    /// and the port restores the captured originals before the frame yields. Releasing the
+    /// override makes the next frame stop through the port instead of reading or restoring over
+    /// a still-running native read.
+    /// </remarks>
     internal static IEnumerator CustomHitLightningStormCoroutine(
         this BossAreaSummonAttack bossAreaSummonAttack,
-        HitPatchData hitData,
+        PrayerRuntimeStatePort runtime,
         Vector3 originPosition,
         Vector3 direction,
         EntityOrientation orientation = EntityOrientation.Right)
     {
         float counter = 0f;
         int areasSummoned = 0;
-        Vector3 lastPoint = originPosition + (direction * bossAreaSummonAttack.offset);
+        Vector3 lastPoint = originPosition;
         bool cancelled = false;
-        int currentTotalAreas = bossAreaSummonAttack.totalAreas;
-        float currentDistanceBetweenAreas = bossAreaSummonAttack.distanceBetweenAreas;
-        GetTraverse().Field("lastRandomAreaIndex").SetValue(-1);  // this.lastRandomAreaIndex = -1;
-        while (counter < bossAreaSummonAttack.seconds)
+        int currentTotalAreas = 0;
+        float currentDistanceBetweenAreas = 0f;
+        bool started = false;
+        while (true)
         {
-            float normalizedValue = bossAreaSummonAttack.curve.Evaluate(counter / bossAreaSummonAttack.seconds);
-            if ((float)areasSummoned / (float)currentTotalAreas <= normalizedValue)
+            PR09StormOverride effective;
+            if (!runtime.TryBeginPR09StormFrame(out effective))
+                yield break;
+
+            float seconds;
+            try
             {
-                if (bossAreaSummonAttack.checkCollisions || cancelled)
+                seconds = effective.Seconds ?? bossAreaSummonAttack.seconds;
+                if (!started)
                 {
-                    RaycastHit2D[] array = new RaycastHit2D[1];
-                    bool flag = Physics2D.LinecastNonAlloc(originPosition, lastPoint, array, bossAreaSummonAttack.collisionMask) > 0;
-                    if (flag)
+                    lastPoint = originPosition + (direction * (effective.Offset ?? bossAreaSummonAttack.offset));
+                    currentTotalAreas = effective.TotalAreas ?? bossAreaSummonAttack.totalAreas;
+                    currentDistanceBetweenAreas = effective.DistanceBetweenAreas ?? bossAreaSummonAttack.distanceBetweenAreas;
+                    Traverse.Create(bossAreaSummonAttack).Field("lastRandomAreaIndex").SetValue(-1);  // this.lastRandomAreaIndex = -1;
+                    started = true;
+                }
+
+                if (counter < seconds)
+                {
+                    float normalizedValue = bossAreaSummonAttack.curve.Evaluate(counter / seconds);
+                    if ((float)areasSummoned / (float)currentTotalAreas <= normalizedValue)
                     {
-                        Debug.DrawLine(array[0].point, array[0].point + (Vector2.up * 0.25f), Color.red, 1f);
-                        cancelled = true;
+                        if (bossAreaSummonAttack.checkCollisions || cancelled)
+                        {
+                            RaycastHit2D[] array = new RaycastHit2D[1];
+                            bool flag = Physics2D.LinecastNonAlloc(originPosition, lastPoint, array, bossAreaSummonAttack.collisionMask) > 0;
+                            if (flag)
+                            {
+                                Debug.DrawLine(array[0].point, array[0].point + (Vector2.up * 0.25f), Color.red, 1f);
+                                cancelled = true;
+                            }
+                        }
+                        if (!cancelled)
+                        {
+                            GameObject gameObject;
+
+                            // injecting modded hit here
+                            gameObject = bossAreaSummonAttack.InstantiateLightningBoltWithCustomHit(effective.HitData, bossAreaSummonAttack.areaPrefab, lastPoint, 0f);  //gameObject = this.InstantiateArea(this.areaPrefab, lastPoint, 0f, this.damageMultiplier, null);
+                            Entity component2 = gameObject.GetComponent<Entity>();
+                            component2?.SetOrientation(orientation, true, false);
+                            areasSummoned++;
+                        }
+                        lastPoint += direction * currentDistanceBetweenAreas;
                     }
                 }
-                if (!cancelled)
-                {
-                    GameObject gameObject;
-
-                    // injecting modded hit here
-                    gameObject = bossAreaSummonAttack.InstantiateLightningBoltWithCustomHit(hitData, bossAreaSummonAttack.areaPrefab, lastPoint, 0f);  //gameObject = this.InstantiateArea(this.areaPrefab, lastPoint, 0f, this.damageMultiplier, null);
-                    Entity component2 = gameObject.GetComponent<Entity>();
-                    component2?.SetOrientation(orientation, true, false);
-                    areasSummoned++;
-                }
-                lastPoint += direction * currentDistanceBetweenAreas;
             }
+            finally
+            {
+                runtime.EndPR09StormFrame();
+            }
+            if (counter >= seconds)
+                yield break;
             yield return null;
             counter += Time.deltaTime;
-        }
-        yield break;
-
-        Traverse GetTraverse()
-        {
-            return Traverse.Create(bossAreaSummonAttack);
         }
     }
 

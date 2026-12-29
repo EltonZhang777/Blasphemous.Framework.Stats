@@ -379,6 +379,8 @@ namespace Blasphemous.Framework.Stats.Tests
             FakeItemTarget target = items.AddTarget(itemId, isPrayer: true);
             var runtime = new FakePrayerRuntimeHost();
             FakeSwordController controller = runtime.InstallSwordController(0.25f);
+            runtime.InstallPR07Controller();
+            runtime.InstallPR09Controller();
             var port = new PrayerRuntimeStatePort(runtime);
             var session = new PatchSession
             {

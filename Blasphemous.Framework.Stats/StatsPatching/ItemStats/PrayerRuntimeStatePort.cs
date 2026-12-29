@@ -1,3 +1,4 @@
+using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 using System;
 using System.Collections.Generic;
@@ -16,7 +17,10 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 /// behavior-neutral. If a target or controller is destroyed, replaced, or unreachable the port
 /// reports a runtime-pending diagnostic instead of claiming an exact restoration. PR201 and
 /// PR202 publish only their native boolean gate operands; they capture or write no live game
-/// state, so releasing them only removes the published override.
+/// state, so releasing them only removes the published override. PR07 multishot and PR09 storm
+/// inputs follow the same boundary through transient read scopes: the controller holds the
+/// projected values only while the owning Prayer's native shot or storm frame is reading them,
+/// and the captured originals are restored before any other consumer runs.
 /// </remarks>
 internal sealed class PrayerRuntimeStatePort
 {
@@ -25,6 +29,12 @@ internal sealed class PrayerRuntimeStatePort
         new Dictionary<string, Binding>(StringComparer.Ordinal);
     private readonly Stack<Binding> _readScopes = new Stack<Binding>();
     private readonly List<string> _pendingRestorations = new List<string>();
+    private readonly Stack<PR07Binding> _pr07Scopes = new Stack<PR07Binding>();
+    private readonly Stack<PR09Binding> _pr09Scopes = new Stack<PR09Binding>();
+    private readonly List<PR07Binding> _pr07DeferredRestorations = new List<PR07Binding>();
+    private readonly List<PR09Binding> _pr09DeferredRestorations = new List<PR09Binding>();
+    private PR07Binding _pr07Binding;
+    private PR09Binding _pr09Binding;
 
     /// <summary>
     /// The port owned by the running mod.
@@ -128,6 +138,454 @@ internal sealed class PrayerRuntimeStatePort
         return PrayerRuntimeGates.ResolvePR202EquippedForGrab(
             nativeEquipped,
             PR202GrabSuppressionOverride);
+    }
+
+    /// <summary>
+    /// Whether an active PR07 override is published for the PR07 multishot route.
+    /// </summary>
+    internal bool HasPR07MultishotOverride => _pr07Binding != null;
+
+    /// <summary>
+    /// Whether an active PR09 override is published for the PR09 storm route.
+    /// </summary>
+    internal bool HasPR09StormOverride => _pr09Binding != null;
+
+    /// <summary>
+    /// The currently published PR07 multishot inputs, or <c>null</c> when inactive.
+    /// </summary>
+    internal PR07MultishotOverride PR07MultishotOverride => _pr07Binding?.Overrides;
+
+    /// <summary>
+    /// The currently published PR09 storm inputs, or <c>null</c> when inactive.
+    /// </summary>
+    internal PR09StormOverride PR09StormOverride => _pr09Binding?.Overrides;
+
+    /// <summary>
+    /// The controller captured for the published PR07 multishot route, or <c>null</c> when no
+    /// override is published. Harmony adapters use this handle only to invoke the owning native
+    /// route inside a transient read scope.
+    /// </summary>
+    internal object PR07MultishotController => _pr07Binding?.Controller;
+
+    /// <summary>
+    /// The controller captured for the published PR09 storm route, or <c>null</c> when no
+    /// override is published.
+    /// </summary>
+    internal object PR09StormController => _pr09Binding?.Controller;
+
+    /// <summary>
+    /// Synchronizes the existing PR07/PR09 controller routes with the Prayer hit spec resolved for
+    /// one item pass. An active route publishes its existing inputs; an omitted route releases the
+    /// override so future scoped reads fall back to native behavior. No raw damage or tuning field
+    /// is authored here: the payload is exactly the existing Values-derived spec.
+    /// </summary>
+    internal void SyncHitRoutes(object owner, PrayerHitSpec spec)
+    {
+        if (owner == null)
+            throw new ArgumentNullException(nameof(owner));
+
+        if (spec == null)
+        {
+            ReleasePR07(owner);
+            ReleasePR09(owner);
+            return;
+        }
+
+        if (spec.PR07.IsActive())
+        {
+            PublishPR07Multishot(owner, new PR07MultishotOverride
+            {
+                SlowTimeDuration = spec.PR07SlowTimeDuration,
+                ShotSound = spec.PR07BeamShootSound,
+                HitData = spec.PR07,
+            });
+        }
+        else
+        {
+            ReleasePR07(owner);
+        }
+
+        if (spec.PR09.IsActive())
+        {
+            PublishPR09Storm(owner, new PR09StormOverride
+            {
+                Seconds = spec.PR09TotalPrayerDuration,
+                Offset = spec.PR09InitialXOffsetScale,
+                TotalAreas = spec.PR09TotalLightningBoltsCount,
+                DistanceBetweenAreas = spec.PR09DistanceBetweenLightningBolts,
+                HitData = spec.PR09,
+                DerivedPoolSize = spec.PR09LightningBoltPoolSize ?? 20,
+            });
+        }
+        else
+        {
+            ReleasePR09(owner);
+        }
+    }
+
+    /// <summary>
+    /// Publishes the PR07 multishot inputs owned by one active Prayer patch, capturing the live
+    /// controller's original slow-time, shot sound and attack hit state before any transient
+    /// write. Repeating the same owner updates the projection without recapturing the originals.
+    /// </summary>
+    internal void PublishPR07Multishot(object owner, PR07MultishotOverride overrides)
+    {
+        if (owner == null)
+            throw new ArgumentNullException(nameof(owner));
+        if (overrides == null)
+            throw new ArgumentNullException(nameof(overrides));
+
+        PR07Binding existing = _pr07Binding;
+        object resolvedController = null;
+        bool resolvedForDeferred = false;
+        if (existing != null)
+        {
+            if (!ReferenceEquals(existing.Owner, owner))
+            {
+                Reject(
+                    $"Rejecting Prayer runtime state on `{PrayerRuntimeGates.PR07Id}`: " +
+                    $"{PrayerRuntimeGates.PR07MultishotState} is already owned by another active " +
+                    "Prayer patch; the existing override stays published.");
+                return;
+            }
+
+            if (_host.IsPR07MultishotControllerAlive(existing.Controller))
+            {
+                existing.Overrides = overrides;
+                return;
+            }
+
+            _pr07Binding = null;
+            existing.Lost = true;
+            existing.ScopeDepth = 0;
+            RecordPending(
+                PrayerRuntimeGates.PR07Id,
+                PrayerRuntimeGates.PR07MultishotState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR07Id}` " +
+                $"({PrayerRuntimeGates.PR07MultishotState}) could not be kept active: the live " +
+                "multishot attack controller is destroyed, replaced, or unreachable; runtime " +
+                "result is pending.");
+        }
+        else if (_pr07DeferredRestorations.Count > 0)
+        {
+            // A release during an open native shot cleared the published binding but deferred the
+            // field restoration until that shot ends. Resolve before capturing so a new publication
+            // cannot mistake the still-projected values for the controller's originals.
+            resolvedForDeferred = true;
+            resolvedController = _host.ResolvePR07MultishotController();
+            if (resolvedController != null)
+            {
+                foreach (PR07Binding deferred in _pr07DeferredRestorations)
+                {
+                    if (!ReferenceEquals(deferred.Controller, resolvedController) ||
+                        !_host.IsPR07MultishotControllerAlive(deferred.Controller))
+                        continue;
+
+                    if (!ReferenceEquals(deferred.Owner, owner))
+                    {
+                        Reject(
+                            $"Rejecting Prayer runtime state on `{PrayerRuntimeGates.PR07Id}`: " +
+                            $"{PrayerRuntimeGates.PR07MultishotState} is still being restored after " +
+                            "a native shot owned by another Prayer patch; the existing deferred " +
+                            "restoration is kept.");
+                        return;
+                    }
+
+                    _pr07DeferredRestorations.Remove(deferred);
+                    deferred.Overrides = overrides;
+                    _pr07Binding = deferred;
+                    return;
+                }
+            }
+        }
+
+        object controller = resolvedForDeferred
+            ? resolvedController
+            : _host.ResolvePR07MultishotController();
+        if (controller == null || !_host.IsPR07MultishotControllerAlive(controller))
+        {
+            RecordPending(
+                PrayerRuntimeGates.PR07Id,
+                PrayerRuntimeGates.PR07MultishotState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR07Id}` " +
+                $"({PrayerRuntimeGates.PR07MultishotState}) is runtime-pending: the live multishot " +
+                "attack controller is destroyed, replaced, or unreachable before its original " +
+                "slow-time and attack inputs could be captured; runtime result is pending.");
+            return;
+        }
+
+        PR07MultishotControllerState original = _host.ReadPR07MultishotController(controller);
+        _pr07Binding = new PR07Binding(owner, controller, original, overrides);
+    }
+
+    /// <summary>
+    /// Publishes the PR09 storm inputs owned by one active Prayer patch, capturing the live
+    /// controller's original storm timing, placement and area inputs before any transient write.
+    /// The derived pool size is diagnostic only and is never written to the shared controller.
+    /// </summary>
+    internal void PublishPR09Storm(object owner, PR09StormOverride overrides)
+    {
+        if (owner == null)
+            throw new ArgumentNullException(nameof(owner));
+        if (overrides == null)
+            throw new ArgumentNullException(nameof(overrides));
+
+        PR09Binding existing = _pr09Binding;
+        object resolvedController = null;
+        bool resolvedForDeferred = false;
+        if (existing != null)
+        {
+            if (!ReferenceEquals(existing.Owner, owner))
+            {
+                Reject(
+                    $"Rejecting Prayer runtime state on `{PrayerRuntimeGates.PR09Id}`: " +
+                    $"{PrayerRuntimeGates.PR09StormState} is already owned by another active " +
+                    "Prayer patch; the existing override stays published.");
+                return;
+            }
+
+            if (_host.IsPR09StormControllerAlive(existing.Controller))
+            {
+                existing.Overrides = overrides;
+                ReportPR09PoolReachIfNeeded(existing);
+                return;
+            }
+
+            _pr09Binding = null;
+            existing.Lost = true;
+            existing.ScopeDepth = 0;
+            RecordPending(
+                PrayerRuntimeGates.PR09Id,
+                PrayerRuntimeGates.PR09StormState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR09Id}` " +
+                $"({PrayerRuntimeGates.PR09StormState}) could not be kept active: the live storm " +
+                "attack controller is destroyed, replaced, or unreachable; runtime result is " +
+                "pending.");
+        }
+        else if (_pr09DeferredRestorations.Count > 0)
+        {
+            // As with PR07, never recapture a controller whose previous native frame has not yet
+            // restored its captured originals.
+            resolvedForDeferred = true;
+            resolvedController = _host.ResolvePR09StormController();
+            if (resolvedController != null)
+            {
+                foreach (PR09Binding deferred in _pr09DeferredRestorations)
+                {
+                    if (!ReferenceEquals(deferred.Controller, resolvedController) ||
+                        !_host.IsPR09StormControllerAlive(deferred.Controller))
+                        continue;
+
+                    if (!ReferenceEquals(deferred.Owner, owner))
+                    {
+                        Reject(
+                            $"Rejecting Prayer runtime state on `{PrayerRuntimeGates.PR09Id}`: " +
+                            $"{PrayerRuntimeGates.PR09StormState} is still being restored after " +
+                            "a native storm frame owned by another Prayer patch; the existing " +
+                            "deferred restoration is kept.");
+                        return;
+                    }
+
+                    _pr09DeferredRestorations.Remove(deferred);
+                    deferred.Overrides = overrides;
+                    _pr09Binding = deferred;
+                    ReportPR09PoolReachIfNeeded(deferred);
+                    return;
+                }
+            }
+        }
+
+        object controller = resolvedForDeferred
+            ? resolvedController
+            : _host.ResolvePR09StormController();
+        if (controller == null || !_host.IsPR09StormControllerAlive(controller))
+        {
+            RecordPending(
+                PrayerRuntimeGates.PR09Id,
+                PrayerRuntimeGates.PR09StormState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR09Id}` " +
+                $"({PrayerRuntimeGates.PR09StormState}) is runtime-pending: the live storm attack " +
+                "controller is destroyed, replaced, or unreachable before its original storm " +
+                "timing, placement and attack inputs could be captured; runtime result is pending.");
+            return;
+        }
+
+        PR09StormControllerState original = _host.ReadPR09StormController(controller);
+        PR09Binding binding = new PR09Binding(owner, controller, original, overrides);
+        _pr09Binding = binding;
+        ReportPR09PoolReachIfNeeded(binding);
+    }
+
+    /// <summary>
+    /// Releases a published hit-route override owned by <paramref name="owner"/>. The override is
+    /// removed before any restoration so future native work falls back to the original values.
+    /// </summary>
+    internal PrayerRuntimeReleaseResult ReleaseHitRoute(object owner, string nativePrayerId)
+    {
+        if (owner == null)
+            return PrayerRuntimeReleaseResult.NotHeldResult;
+        if (string.Equals(nativePrayerId, PrayerRuntimeGates.PR07Id, StringComparison.Ordinal))
+            return ReleasePR07(owner);
+        if (string.Equals(nativePrayerId, PrayerRuntimeGates.PR09Id, StringComparison.Ordinal))
+            return ReleasePR09(owner);
+        return PrayerRuntimeReleaseResult.NotHeldResult;
+    }
+
+    /// <summary>
+    /// Releases every hit-route override published by <paramref name="owner"/>.
+    /// </summary>
+    internal void ReleaseHitRoutes(object owner)
+    {
+        if (owner == null)
+            return;
+        ReleasePR07(owner);
+        ReleasePR09(owner);
+    }
+
+    /// <summary>
+    /// Begins a transient PR07 multishot native shot. Returns <c>true</c> when the effective
+    /// inputs were projected into the controller for the synchronous native shot; the caller must
+    /// pair a successful call with <see cref="EndPR07MultishotShot"/>.
+    /// </summary>
+    internal bool TryBeginPR07MultishotShot()
+    {
+        PR07Binding binding = _pr07Binding;
+        if (binding == null)
+            return false;
+
+        if (!_host.IsPR07MultishotControllerAlive(binding.Controller))
+        {
+            _pr07Binding = null;
+            binding.Lost = true;
+            binding.ScopeDepth = 0;
+            RecordPending(
+                PrayerRuntimeGates.PR07Id,
+                PrayerRuntimeGates.PR07MultishotState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR07Id}` " +
+                $"({PrayerRuntimeGates.PR07MultishotState}) could not be applied: the live " +
+                "multishot attack controller is destroyed, replaced, or unreachable; runtime " +
+                "result is pending.");
+            return false;
+        }
+
+        if (binding.ScopeDepth == 0)
+            _host.WritePR07MultishotOverride(binding.Controller, binding.Overrides);
+        binding.ScopeDepth++;
+        _pr07Scopes.Push(binding);
+        return true;
+    }
+
+    /// <summary>
+    /// Ends the transient PR07 multishot native shot and restores the captured controller inputs
+    /// before any other consumer can observe the projected values.
+    /// </summary>
+    internal void EndPR07MultishotShot()
+    {
+        if (_pr07Scopes.Count == 0)
+            return;
+
+        PR07Binding binding = _pr07Scopes.Pop();
+        if (binding.ScopeDepth > 0)
+            binding.ScopeDepth--;
+        if (binding.ScopeDepth > 0 || binding.Lost)
+        {
+            if (binding.ScopeDepth == 0 && binding.Lost)
+                RemoveDeferred(_pr07DeferredRestorations, binding);
+            return;
+        }
+
+        RemoveDeferred(_pr07DeferredRestorations, binding);
+
+        if (!_host.IsPR07MultishotControllerAlive(binding.Controller))
+        {
+            binding.Lost = true;
+            if (ReferenceEquals(_pr07Binding, binding))
+                _pr07Binding = null;
+            RecordPending(
+                PrayerRuntimeGates.PR07Id,
+                PrayerRuntimeGates.PR07MultishotState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR07Id}` " +
+                $"({PrayerRuntimeGates.PR07MultishotState}) could not be restored after the " +
+                "native shot: the live multishot attack controller is destroyed, replaced, or " +
+                "unreachable; runtime result is pending.");
+            return;
+        }
+
+        _host.RestorePR07MultishotController(binding.Controller, binding.Original);
+    }
+
+    /// <summary>
+    /// Begins a transient PR09 storm native frame. Returns <c>false</c> when no override is
+    /// published, so the running storm stops reading through the override. On success the caller
+    /// must pair the call with <see cref="EndPR09StormFrame"/>.
+    /// </summary>
+    internal bool TryBeginPR09StormFrame(out PR09StormOverride effective)
+    {
+        effective = null;
+        PR09Binding binding = _pr09Binding;
+        if (binding == null)
+            return false;
+
+        if (!_host.IsPR09StormControllerAlive(binding.Controller))
+        {
+            _pr09Binding = null;
+            binding.Lost = true;
+            binding.ScopeDepth = 0;
+            RecordPending(
+                PrayerRuntimeGates.PR09Id,
+                PrayerRuntimeGates.PR09StormState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR09Id}` " +
+                $"({PrayerRuntimeGates.PR09StormState}) could not be applied: the live storm " +
+                "attack controller is destroyed, replaced, or unreachable; runtime result is " +
+                "pending.");
+            return false;
+        }
+
+        if (binding.ScopeDepth == 0)
+            _host.WritePR09StormOverride(binding.Controller, binding.Overrides);
+        binding.ScopeDepth++;
+        _pr09Scopes.Push(binding);
+        effective = binding.Overrides;
+        return true;
+    }
+
+    /// <summary>
+    /// Ends the transient PR09 storm native frame and restores the captured controller inputs
+    /// before the coroutine yields to any other consumer.
+    /// </summary>
+    internal void EndPR09StormFrame()
+    {
+        if (_pr09Scopes.Count == 0)
+            return;
+
+        PR09Binding binding = _pr09Scopes.Pop();
+        if (binding.ScopeDepth > 0)
+            binding.ScopeDepth--;
+        if (binding.ScopeDepth > 0 || binding.Lost)
+        {
+            if (binding.ScopeDepth == 0 && binding.Lost)
+                RemoveDeferred(_pr09DeferredRestorations, binding);
+            return;
+        }
+
+        RemoveDeferred(_pr09DeferredRestorations, binding);
+
+        if (!_host.IsPR09StormControllerAlive(binding.Controller))
+        {
+            binding.Lost = true;
+            if (ReferenceEquals(_pr09Binding, binding))
+                _pr09Binding = null;
+            RecordPending(
+                PrayerRuntimeGates.PR09Id,
+                PrayerRuntimeGates.PR09StormState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR09Id}` " +
+                $"({PrayerRuntimeGates.PR09StormState}) could not be restored after the native " +
+                "storm frame: the live storm attack controller is destroyed, replaced, or " +
+                "unreachable; runtime result is pending.");
+            return;
+        }
+
+        _host.RestorePR09StormController(binding.Controller, binding.Original);
     }
 
     /// <summary>
@@ -545,6 +1003,110 @@ internal sealed class PrayerRuntimeStatePort
             binding.OriginalPR04EquippedSwordLifeDrain);
     }
 
+    private PrayerRuntimeReleaseResult ReleasePR07(object owner)
+    {
+        PR07Binding binding = _pr07Binding;
+        if (binding == null || !ReferenceEquals(binding.Owner, owner))
+            return PrayerRuntimeReleaseResult.NotHeldResult;
+
+        // Stop publishing before touching the field: no future native shot may observe the
+        // override once the patch is deactivated or reverted.
+        _pr07Binding = null;
+
+        if (binding.ScopeDepth > 0)
+        {
+            // The controller still holds the projected values while the native shot reads them.
+            // The open scope restores the capture when that native read ends; restoring here
+            // would race the still-running native work.
+            AddDeferred(_pr07DeferredRestorations, binding);
+            return PrayerRuntimeReleaseResult.DeferredRestoreResult;
+        }
+
+        if (!_host.IsPR07MultishotControllerAlive(binding.Controller))
+        {
+            binding.Lost = true;
+            string diagnostic =
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR07Id}` " +
+                $"({PrayerRuntimeGates.PR07MultishotState}) could not be restored: the live " +
+                "multishot attack controller is destroyed, replaced, or unreachable; runtime " +
+                "result is pending.";
+            RecordPending(
+                PrayerRuntimeGates.PR07Id,
+                PrayerRuntimeGates.PR07MultishotState,
+                diagnostic);
+            return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
+        }
+
+        // Between scopes the controller already holds the captured originals, so there is no
+        // transient write left to undo.
+        return PrayerRuntimeReleaseResult.RestoredResult;
+    }
+
+    private PrayerRuntimeReleaseResult ReleasePR09(object owner)
+    {
+        PR09Binding binding = _pr09Binding;
+        if (binding == null || !ReferenceEquals(binding.Owner, owner))
+            return PrayerRuntimeReleaseResult.NotHeldResult;
+
+        _pr09Binding = null;
+
+        if (binding.ScopeDepth > 0)
+        {
+            AddDeferred(_pr09DeferredRestorations, binding);
+            return PrayerRuntimeReleaseResult.DeferredRestoreResult;
+        }
+
+        if (!_host.IsPR09StormControllerAlive(binding.Controller))
+        {
+            binding.Lost = true;
+            string diagnostic =
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR09Id}` " +
+                $"({PrayerRuntimeGates.PR09StormState}) could not be restored: the live storm " +
+                "attack controller is destroyed, replaced, or unreachable; runtime result is " +
+                "pending.";
+            RecordPending(
+                PrayerRuntimeGates.PR09Id,
+                PrayerRuntimeGates.PR09StormState,
+                diagnostic);
+            return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
+        }
+
+        return PrayerRuntimeReleaseResult.RestoredResult;
+    }
+
+    private void ReportPR09PoolReachIfNeeded(PR09Binding binding)
+    {
+        int derived = binding.Overrides.DerivedPoolSize;
+        if (binding.ReportedDerivedPoolSize == derived)
+            return;
+
+        binding.ReportedDerivedPoolSize = derived;
+        int native = _host.ReadPR09StormPoolSize(binding.Controller);
+        if (derived == native)
+            return;
+
+        Reject(
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR09Id}` " +
+            $"({PrayerRuntimeGates.PR09StormState}): derived lightning-bolt pool size `{derived}` " +
+            $"is not applied at runtime; the live storm controller created its pool in OnStart " +
+            $"with `{native}`. Pool sizing is structural and cannot be isolated without changing " +
+            "the pool domain, so this field does not meet runtime-effective reach and is " +
+            "escalated instead of being written globally.");
+    }
+
+    private static void AddDeferred<TBinding>(List<TBinding> deferred, TBinding binding)
+        where TBinding : class
+    {
+        if (!deferred.Contains(binding))
+            deferred.Add(binding);
+    }
+
+    private static void RemoveDeferred<TBinding>(List<TBinding> deferred, TBinding binding)
+        where TBinding : class
+    {
+        deferred.Remove(binding);
+    }
+
     private void ForgetForRecreatedTarget(Binding binding)
     {
         _bindings.Remove(binding.NativePrayerId);
@@ -592,7 +1154,12 @@ internal sealed class PrayerRuntimeStatePort
 
     private void RecordPending(string prayerId, string diagnostic)
     {
-        _pendingRestorations.Add($"{prayerId}: {PrayerRuntimeGates.PR04DrainState}");
+        RecordPending(prayerId, PrayerRuntimeGates.PR04DrainState, diagnostic);
+    }
+
+    private void RecordPending(string prayerId, string state, string diagnostic)
+    {
+        _pendingRestorations.Add($"{prayerId}: {state}");
         _host.ReportDiagnostic(diagnostic);
     }
 
@@ -651,6 +1218,52 @@ internal sealed class PrayerRuntimeStatePort
         internal bool? PR202GrabSuppressionOverride { get; set; }
         internal int ScopeDepth { get; set; }
     }
+
+    private sealed class PR07Binding
+    {
+        internal PR07Binding(
+            object owner,
+            object controller,
+            PR07MultishotControllerState original,
+            PR07MultishotOverride overrides)
+        {
+            Owner = owner;
+            Controller = controller;
+            Original = original;
+            Overrides = overrides;
+        }
+
+        internal object Owner { get; }
+        internal object Controller { get; }
+        internal PR07MultishotControllerState Original { get; }
+        internal PR07MultishotOverride Overrides { get; set; }
+        internal int ScopeDepth { get; set; }
+        internal bool Lost { get; set; }
+    }
+
+    private sealed class PR09Binding
+    {
+        internal PR09Binding(
+            object owner,
+            object controller,
+            PR09StormControllerState original,
+            PR09StormOverride overrides)
+        {
+            Owner = owner;
+            Controller = controller;
+            Original = original;
+            Overrides = overrides;
+            ReportedDerivedPoolSize = int.MinValue;
+        }
+
+        internal object Owner { get; }
+        internal object Controller { get; }
+        internal PR09StormControllerState Original { get; }
+        internal PR09StormOverride Overrides { get; set; }
+        internal int ScopeDepth { get; set; }
+        internal int ReportedDerivedPoolSize { get; set; }
+        internal bool Lost { get; set; }
+    }
 }
 
 /// <summary>
@@ -696,6 +1309,8 @@ internal readonly struct PrayerRuntimeReleaseResult
         new PrayerRuntimeReleaseResult(hadBinding: false, restored: true, runtimePending: false, diagnostic: null);
     internal static readonly PrayerRuntimeReleaseResult RestoredResult =
         new PrayerRuntimeReleaseResult(hadBinding: true, restored: true, runtimePending: false, diagnostic: null);
+    internal static readonly PrayerRuntimeReleaseResult DeferredRestoreResult =
+        new PrayerRuntimeReleaseResult(hadBinding: true, restored: false, runtimePending: false, diagnostic: null);
 
     private PrayerRuntimeReleaseResult(
         bool hadBinding,

@@ -259,6 +259,7 @@ internal sealed class PatchSession
         // The spec is a per-pass aggregate of the effect additions that actually reached their item,
         // so a rejected conflict and a reverted patch never contribute values, keyed by prayer target
         PrayerSpec = ResolvePrayerSpec(snapshot);
+        PrayerRuntimeState?.SyncHitRoutes(this, PrayerSpec);
 
         EffectDestructionTracker.Clear();
     }

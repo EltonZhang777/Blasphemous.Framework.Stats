@@ -14,6 +14,10 @@ internal static class PrayerRuntimeGates
     internal const string PR201UnequipDisposalState = "unequip-time portal-disposal gate";
     internal const string PR202Id = "PR202";
     internal const string PR202GrabSuppressionState = "grab-suppression gate";
+    internal const string PR07Id = "PR07";
+    internal const string PR07MultishotState = "multishot slow-time and attack inputs";
+    internal const string PR09Id = "PR09";
+    internal const string PR09StormState = "storm timing, placement and attack inputs";
 
     /// <summary>
     /// Resolves the coefficient used by PR04's native equipped-sword Life-drain branch.

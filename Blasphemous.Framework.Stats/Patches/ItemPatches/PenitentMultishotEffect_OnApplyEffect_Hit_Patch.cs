@@ -1,12 +1,12 @@
 using Blasphemous.Framework.Stats.Extensions;
 using Blasphemous.Framework.Stats.StatsPatching;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using Framework.FrameworkCore;
 using Framework.Managers;
 using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Penitent;
-using Gameplay.GameControllers.Penitent.Abilities;
 using HarmonyLib;
 using System.Collections;
 using Tools.Items;
@@ -15,57 +15,81 @@ using UnityEngine;
 namespace Blasphemous.Framework.Stats.Patches.ItemPatches;
 
 /// <summary>
-/// Routes PR07: Lorquiana through the resolved <see cref="PrayerHitSpec"/>.
+/// Routes PR07: Lorquiana through the resolved <see cref="PrayerHitSpec"/> and the Prayer
+/// runtime-state port.
 /// </summary>
+/// <remarks>
+/// The multishot controller's slow-time, shot sound and hit inputs are projected into the shared
+/// controller only for the synchronous native <see cref="BossInstantProjectileAttack.Shoot"/>
+/// call of each gated beam. Outside those transient scopes every consumer reads the captured
+/// original values. When no published override exists the prefix is behavior-neutral.
+/// </remarks>
 [HarmonyPatch(typeof(PenitentMultishotEffect))]
 internal static class PenitentMultishotEffect_OnApplyEffect_Hit_Patch
 {
     [HarmonyPatch("OnApplyEffect")]
     [HarmonyPrefix]
-    public static bool OnApplyEffect(
-        PenitentMultishotEffect __instance,
-        Penitent ____owner,
-        BossInstantProjectileAttack ____instantProjectileAttack)
+    public static bool OnApplyEffect(PenitentMultishotEffect __instance)
     {
         PrayerHitSpec spec = PatchSession.Current.PrayerSpec;
-        if (!spec.PR07.IsActive())
+        PrayerRuntimeStatePort runtime = PatchSession.Current.PrayerRuntimeState;
+        if (!spec.PR07.IsActive() || runtime == null || !runtime.HasPR07MultishotOverride)
+            return true;
+        if (!(runtime.PR07MultishotController is BossInstantProjectileAttack))
             return true;
 
         ModLogExtensions.WarnIfDebugBuild($"Modifying PR07 hit!");
-        __instance.StartCoroutine(LorquianaCoroutine());
+        __instance.StartCoroutine(LorquianaCoroutine(spec, runtime));
 
         return false;
 
-        IEnumerator LorquianaCoroutine()
+        IEnumerator LorquianaCoroutine(PrayerHitSpec activeSpec, PrayerRuntimeStatePort activeRuntime)
         {
-            ____owner = Core.Logic.Penitent;
-            ____instantProjectileAttack = ____owner.GetComponentInChildren<PrayerUse>().multishotPrayer;
+            Penitent owner = Core.Logic != null ? Core.Logic.Penitent : null;
+            BossInstantProjectileAttack attack = activeRuntime.PR07MultishotController as BossInstantProjectileAttack;
+            if (owner == null || attack == null)
+                yield break;
 
-            // modify slowTimeDuration and shotSound
-            TraverseUtils.SetValueIfNotNull(ref ____instantProjectileAttack, "slowTimeDuration", spec.PR07SlowTimeDuration, TraverseUtils.TraverseAccessType.Field);
-            TraverseUtils.SetValueIfNotNull(ref ____instantProjectileAttack, "shotSound", spec.PR07BeamShootSound, TraverseUtils.TraverseAccessType.Field);
-
-            // generate modded hit and apply it to the shots
-            ____instantProjectileAttack.SetDamageStrength(1f);
-            ____instantProjectileAttack.CreateLorquianaModdedHit(spec.PR07);
-
-            // initialize position
             Vector3 projectilePosition;
             Vector2 projectileDirection;
-            InitializeProjectilePosition(____instantProjectileAttack, ____owner.Status.Orientation, out projectilePosition, out projectileDirection);
+            InitializeProjectilePosition(attack, owner, out projectilePosition, out projectileDirection);
 
             // first beam shot
-            ____instantProjectileAttack.Shoot(projectilePosition, projectileDirection);
+            if (!TryShoot(activeRuntime, attack, projectilePosition, projectileDirection))
+                yield break;
 
             // repeat beam shots until count is reached
-            for (int beamsFired = 1; beamsFired < BeamsCount(spec); beamsFired++)
+            for (int beamsFired = 1; beamsFired < BeamsCount(activeSpec); beamsFired++)
             {
-                yield return new WaitForSeconds(DelayBetweenBeamsSeconds(spec));
-                InitializeProjectilePosition(____instantProjectileAttack, ____owner.Status.Orientation, out projectilePosition, out projectileDirection);
-                ____instantProjectileAttack.Shoot(projectilePosition + (Vector3.up * GetRandomOffset(-1f, 1f)), projectileDirection);
+                yield return new WaitForSeconds(DelayBetweenBeamsSeconds(activeSpec));
+                attack = activeRuntime.PR07MultishotController as BossInstantProjectileAttack;
+                if (owner == null || attack == null)
+                    yield break;
+                InitializeProjectilePosition(attack, owner, out projectilePosition, out projectileDirection);
+                if (!TryShoot(activeRuntime, attack, projectilePosition + (Vector3.up * GetRandomOffset(-1f, 1f)), projectileDirection))
+                    yield break;
             }
 
             yield break;
+        }
+
+        bool TryShoot(
+            PrayerRuntimeStatePort activeRuntime,
+            BossInstantProjectileAttack attack,
+            Vector3 position,
+            Vector2 direction)
+        {
+            if (!activeRuntime.TryBeginPR07MultishotShot())
+                return false;
+            try
+            {
+                attack.Shoot(position, direction);
+                return true;
+            }
+            finally
+            {
+                activeRuntime.EndPR07MultishotShot();
+            }
         }
 
         float GetRandomOffset(float min, float max)
@@ -75,11 +99,11 @@ internal static class PenitentMultishotEffect_OnApplyEffect_Hit_Patch
 
         void InitializeProjectilePosition(
             BossInstantProjectileAttack bossInstantProjectileAttack,
-            EntityOrientation orientation,
+            Penitent owner,
             out Vector3 position,
             out Vector2 direction)
         {
-            direction = ____owner.Status.Orientation.ToDirectionalVector();
+            direction = owner.Status.Orientation.ToDirectionalVector();
             bossInstantProjectileAttack.transform.localPosition = direction;
             position = bossInstantProjectileAttack.transform.position;
         }

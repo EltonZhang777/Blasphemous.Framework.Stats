@@ -1,12 +1,10 @@
 using Blasphemous.Framework.Stats.Extensions;
 using Blasphemous.Framework.Stats.StatsPatching;
-using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using Framework.Managers;
-using Gameplay.GameControllers.Bosses.CommonAttacks;
 using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Penitent;
-using Gameplay.GameControllers.Penitent.Abilities;
 using HarmonyLib;
 using Tools.Items;
 using UnityEngine;
@@ -14,35 +12,37 @@ using UnityEngine;
 namespace Blasphemous.Framework.Stats.Patches.ItemPatches;
 
 /// <summary>
-/// Routes PR09: Taranto to My Sister through the resolved <see cref="PrayerHitSpec"/>.
+/// Routes PR09: Taranto to My Sister through the resolved <see cref="PrayerHitSpec"/> and the
+/// Prayer runtime-state port.
 /// </summary>
+/// <remarks>
+/// The storm controller's seconds, offset, total areas and distance between areas are projected
+/// into the shared controller only for each synchronous native storm frame. Outside those
+/// transient scopes every consumer reads the captured originals. The derived pool size is never
+/// written to the shared controller; it is reported when it does not match the live pool.
+/// </remarks>
 [HarmonyPatch(typeof(PenitentDivineLightEffect))]
 internal static class PenitentDivineLightEffect_OnApplyEffect_Hit_Patch
 {
     [HarmonyPatch("OnApplyEffect")]
     [HarmonyPrefix]
-    public static bool OnApplyEffect(
-        Penitent ____owner,
-        BossAreaSummonAttack ____areaSummonAttack)
+    public static bool OnApplyEffect()
     {
         PrayerHitSpec spec = PatchSession.Current.PrayerSpec;
-        if (!spec.PR09.IsActive())
+        PrayerRuntimeStatePort runtime = PatchSession.Current.PrayerRuntimeState;
+        if (!spec.PR09.IsActive() || runtime == null || !runtime.HasPR09StormOverride)
+            return true;
+        if (!(runtime.PR09StormController is BossAreaSummonAttack attack))
             return true;
 
         ModLogExtensions.WarnIfDebugBuild($"Modifying PR09 hit!");
-        ____owner = Core.Logic.Penitent;
-        ____areaSummonAttack = ____owner.GetComponentInChildren<PrayerUse>().divineLightPrayer;
+        Penitent penitent = Core.Logic != null ? Core.Logic.Penitent : null;
+        if (penitent == null)
+            return true;
 
-        ____areaSummonAttack.SetDamageStrength(1);
-        TraverseUtils.SetValueIfNotNull(ref ____areaSummonAttack, "seconds", spec.PR09TotalPrayerDuration, TraverseUtils.TraverseAccessType.Field);
-        TraverseUtils.SetValueIfNotNull(ref ____areaSummonAttack, "offset", spec.PR09InitialXOffsetScale, TraverseUtils.TraverseAccessType.Field);
-        TraverseUtils.SetValueIfNotNull(ref ____areaSummonAttack, "totalAreas", spec.PR09TotalLightningBoltsCount, TraverseUtils.TraverseAccessType.Field);
-        TraverseUtils.SetValueIfNotNull(ref ____areaSummonAttack, "distanceBetweenAreas", spec.PR09DistanceBetweenLightningBolts, TraverseUtils.TraverseAccessType.Field);
-        TraverseUtils.SetValueIfNotNull(ref ____areaSummonAttack, "poolSize", spec.PR09LightningBoltPoolSize, TraverseUtils.TraverseAccessType.Field);
-
-        // summon lightning
-        ____areaSummonAttack.StartCoroutine(____areaSummonAttack.CustomHitLightningStormCoroutine(spec.PR09, Core.Logic.Penitent.transform.position, Vector2.right));
-        ____areaSummonAttack.StartCoroutine(____areaSummonAttack.CustomHitLightningStormCoroutine(spec.PR09, Core.Logic.Penitent.transform.position, Vector2.left));
+        Vector3 origin = penitent.transform.position;
+        attack.StartCoroutine(attack.CustomHitLightningStormCoroutine(runtime, origin, Vector2.right));
+        attack.StartCoroutine(attack.CustomHitLightningStormCoroutine(runtime, origin, Vector2.left));
 
         Core.Logic.CameraManager.ProCamera2DShake.ShakeUsingPreset("SimpleHit");
 

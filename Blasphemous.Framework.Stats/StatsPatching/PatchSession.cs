@@ -382,7 +382,7 @@ internal sealed class PatchSession
     }
     private PrayerHitSpec ResolvePrayerSpec(BaseStatsPatch[] snapshot)
     {
-        List<ObjectEffectValues> additions = [];
+        List<IItemEffectValues> additions = [];
         foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
         {
             if (!IsActive(patch))

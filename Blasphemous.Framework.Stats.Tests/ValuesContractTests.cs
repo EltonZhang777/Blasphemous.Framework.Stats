@@ -172,8 +172,9 @@ namespace Blasphemous.Framework.Stats.Tests
         private static void AssertFieldByField(object expected, object actual)
         {
             FieldInfo[] fields = PublicInstanceFields(expected.GetType()).ToArray();
-            Assert.NotEmpty(fields);
 
+            // RelicEffectValues payloads intentionally have zero fields; their exact type is the
+            // whole contract. Other Values types are pinned by their field-by-field comparison.
             foreach (FieldInfo field in fields)
             {
                 Assert.Equal(

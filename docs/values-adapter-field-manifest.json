@@ -2755,6 +2755,14 @@
     ]
   },
   {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Relics.CherubRelicEffectValues",
+    "fields": []
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Relics.DirtyNailRelicEffectValues",
+    "fields": []
+  },
+  {
     "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Relics.IncorruptHandBellValues",
     "fields": [
       {
@@ -2833,6 +2841,14 @@
         "jsonName": "activationFxSound"
       }
     ]
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Relics.RelicEffectValues",
+    "fields": []
+  },
+  {
+    "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Relics.SilverLungRelicEffectValues",
+    "fields": []
   },
   {
     "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts.IncreaseSpeedSwordHeartEffectValues",

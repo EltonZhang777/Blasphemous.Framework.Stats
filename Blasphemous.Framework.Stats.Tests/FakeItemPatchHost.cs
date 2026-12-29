@@ -17,12 +17,21 @@ namespace Blasphemous.Framework.Stats.Tests
     {
         private readonly Dictionary<string, FakeItemTarget> _targets = [];
         private readonly Dictionary<string, bool> _flags = new(StringComparer.Ordinal);
+        private readonly List<FakeTrapTarget> _trapTargets = [];
         private readonly List<string> _calls = [];
         private readonly List<string> _diagnostics = [];
 
         internal IReadOnlyList<string> Calls => _calls;
         internal IReadOnlyList<string> Diagnostics => _diagnostics;
         internal IReadOnlyList<string> SetFlagIds => _flags.Where(pair => pair.Value).Select(pair => pair.Key).ToList();
+        internal IReadOnlyList<FakeTrapTarget> TrapTargets => _trapTargets;
+
+        internal FakeTrapTarget AddTrapTarget(bool avoidTrapDamage = false)
+        {
+            var trap = new FakeTrapTarget(avoidTrapDamage);
+            _trapTargets.Add(trap);
+            return trap;
+        }
 
         internal FakeItemTarget AddTarget(string itemId, bool isPrayer = false, bool isRelic = false)
         {
@@ -61,7 +70,7 @@ namespace Blasphemous.Framework.Stats.Tests
         internal FakeItemComponent ProvisionTrackedEffect(
             FakeItemTarget target,
             Type scriptType,
-            ObjectEffectValues values,
+            IItemEffectValues values,
             float effectTime = 0f,
             bool limitTime = true,
             ObjectEffect.EffectType effectType = ObjectEffect.EffectType.OnUse,
@@ -118,6 +127,8 @@ namespace Blasphemous.Framework.Stats.Tests
 
             fake.Destroyed = true;
             _calls.Add($"destroy:{fake.ScriptType.Name}");
+            if (IsRelicEffect(fake))
+                fake.IsApplied = false;
         }
 
         public void DisableComponent(object component)
@@ -133,6 +144,12 @@ namespace Blasphemous.Framework.Stats.Tests
                 SetFlag(GetLiveFlagName(fake), false);
                 fake.IsApplied = false;
             }
+            else if (IsRelicEffect(fake))
+            {
+                fake.IsApplied = false;
+                if (typeof(CherubRelicEffect).IsAssignableFrom(fake.ScriptType))
+                    WriteCherubAvoidance(false);
+            }
         }
 
         public void EnableComponent(object component)
@@ -143,12 +160,19 @@ namespace Blasphemous.Framework.Stats.Tests
 
             fake.Disabled = false;
             _calls.Add($"enable:{fake.ScriptType.Name}");
+            if (IsRelicEffect(fake))
+            {
+                fake.IsApplied = true;
+                if (typeof(CherubRelicEffect).IsAssignableFrom(fake.ScriptType))
+                    WriteCherubAvoidance(true);
+                return;
+            }
             if (!IsRelicItemFlag(fake))
                 return;
 
             // The plain-data host models the unconditional OnEquip ItemFlag path used by the Relic
             // corpus. Conditions, percentages, and time-based schedulers are not simulated.
-            ObjectEffectValues live = fake.Values;
+            ObjectEffectValues live = (ObjectEffectValues)fake.Values;
             ObjectEffect.EffectType effectType = live?.effectType ?? ObjectEffect.EffectType.OnEquip;
             if (effectType == ObjectEffect.EffectType.OnEquip)
             {
@@ -158,13 +182,13 @@ namespace Blasphemous.Framework.Stats.Tests
         }
 
         /// <summary>
-        /// Simulates the game's equip broadcast to the Relic's ItemFlag components.
+        /// Simulates the game's equip broadcast to the Relic's ItemFlag and RelicEffect components.
         /// </summary>
         internal void Equip(FakeItemTarget target)
         {
             target.IsEquipped = true;
             foreach (FakeItemComponent component in target.Components
-                .Where(component => !component.Destroyed && typeof(ItemFlag).IsAssignableFrom(component.ScriptType))
+                .Where(component => !component.Destroyed && IsRelicLifecycleComponent(component.ScriptType))
                 .ToList())
             {
                 EnableComponent(component);
@@ -172,12 +196,12 @@ namespace Blasphemous.Framework.Stats.Tests
         }
 
         /// <summary>
-        /// Simulates the game's unequip broadcast to the Relic's ItemFlag components.
+        /// Simulates the game's unequip broadcast to the Relic's ItemFlag and RelicEffect components.
         /// </summary>
         internal void Unequip(FakeItemTarget target)
         {
             foreach (FakeItemComponent component in target.Components
-                .Where(component => !component.Destroyed && typeof(ItemFlag).IsAssignableFrom(component.ScriptType))
+                .Where(component => !component.Destroyed && IsRelicLifecycleComponent(component.ScriptType))
                 .ToList())
             {
                 DisableComponent(component);
@@ -204,13 +228,13 @@ namespace Blasphemous.Framework.Stats.Tests
             return _flags.TryGetValue(flagName!.Replace(' ', '_').ToUpperInvariant(), out bool value) && value;
         }
 
-        public ObjectEffectValues ReadEffectValues(object component)
+        public IItemEffectValues ReadEffectValues(object component)
         {
             var fake = (FakeItemComponent)component;
             if (RefuseTracked(fake, "read a snapshot of"))
                 return null!;
 
-            ObjectEffectValues values = EffectTypeRegistry.CreateReadValuesInstance(
+            IItemEffectValues values = EffectTypeRegistry.CreateReadEffectValuesInstance(
                 fake.ScriptType, out string diagnostic);
             if (values == null)
             {
@@ -222,7 +246,7 @@ namespace Blasphemous.Framework.Stats.Tests
             return fake.Values;
         }
 
-        public void ApplyEffectValues(object component, ObjectEffectValues values)
+        public void ApplyEffectValues(object component, IItemEffectValues values)
         {
             var fake = (FakeItemComponent)component;
             if (RefuseTracked(fake, "apply JSON values to"))
@@ -231,7 +255,65 @@ namespace Blasphemous.Framework.Stats.Tests
             fake.AppliedValues = values;
             _calls.Add($"apply-values:{fake.ScriptType.Name}");
             if (IsRelicItemFlag(fake) || IsRelicBell(fake))
-                fake.Values = MergeLiveRelicInPlaceValues(fake.Values, values);
+                fake.Values = MergeLiveRelicInPlaceValues((ObjectEffectValues)fake.Values, (ObjectEffectValues)values);
+            else if (IsRelicEffect(fake))
+                fake.Values = values;
+        }
+
+        public IEnumerable<object> GetCherubTrapTargets(object target)
+        {
+            return _trapTargets.Cast<object>().ToList();
+        }
+
+        public bool IsRelicStateTargetAlive(object stateTarget)
+        {
+            return stateTarget is FakeTrapTarget trap && !trap.Destroyed;
+        }
+
+        public bool TryReadAvoidTrapDamage(object stateTarget, out bool value)
+        {
+            value = false;
+            if (!IsRelicStateTargetAlive(stateTarget))
+                return false;
+
+            value = ((FakeTrapTarget)stateTarget).AvoidTrapDamage;
+            return true;
+        }
+
+        public bool TryWriteAvoidTrapDamage(object stateTarget, bool value)
+        {
+            if (!IsRelicStateTargetAlive(stateTarget))
+                return false;
+
+            var trap = (FakeTrapTarget)stateTarget;
+            trap.AvoidTrapDamage = value;
+            _calls.Add($"trap-avoid:{value}");
+            return true;
+        }
+
+        private void WriteCherubAvoidance(bool value)
+        {
+            foreach (FakeTrapTarget trap in _trapTargets)
+            {
+                if (trap.Destroyed)
+                    continue;
+                // The real Cherub picks GetComponentInChildren; the fake writes the first live
+                // candidate so tests can prove the applier refuses ambiguous layouts beforehand.
+                trap.AvoidTrapDamage = value;
+                _calls.Add($"trap-avoid-hook:{value}");
+                return;
+            }
+        }
+
+        private static bool IsRelicLifecycleComponent(Type scriptType)
+        {
+            return typeof(ItemFlag).IsAssignableFrom(scriptType)
+                || typeof(RelicEffect).IsAssignableFrom(scriptType);
+        }
+
+        private static bool IsRelicEffect(FakeItemComponent component)
+        {
+            return typeof(RelicEffect).IsAssignableFrom(component.ScriptType);
         }
 
         private bool IsRelicItemFlag(FakeItemComponent component)
@@ -418,11 +500,22 @@ namespace Blasphemous.Framework.Stats.Tests
         /// <summary>
         /// The snapshot the host serializes for this vanilla component.
         /// </summary>
-        internal ObjectEffectValues Values { get; set; } = null!;
+        internal IItemEffectValues Values { get; set; } = null!;
 
         /// <summary>
         /// The values last applied to this component.
         /// </summary>
-        internal ObjectEffectValues AppliedValues { get; set; } = null!;
+        internal IItemEffectValues AppliedValues { get; set; } = null!;
+    }
+
+    internal sealed class FakeTrapTarget
+    {
+        internal FakeTrapTarget(bool avoidTrapDamage)
+        {
+            AvoidTrapDamage = avoidTrapDamage;
+        }
+
+        internal bool AvoidTrapDamage { get; set; }
+        internal bool Destroyed { get; set; }
     }
 }

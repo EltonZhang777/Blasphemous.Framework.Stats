@@ -14,9 +14,9 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 
 /// <summary>
 /// Single source of the effect-type knowledge used by the item patch lifecycle: the mapping between
-/// vanilla script types and their <see cref="ObjectEffectValues"/> JSON types, the reverse lookup,
-/// the reflection factories, and the evaluator that matches a serialized vanilla effect against a
-/// JSON condition.
+/// vanilla script types and their item-effect JSON types (the <see cref="ObjectEffectValues"/>
+/// hierarchy and the exact zero-field RelicEffect payloads), the reverse lookup, the reflection
+/// factories, and the evaluator that matches a serialized vanilla effect against a JSON condition.
 /// </summary>
 /// <remarks>
 /// This type does not log. Resolution failures are reported through an <c>out string diagnostic</c>
@@ -69,6 +69,10 @@ internal static class EffectTypeRegistry
         // relics and quest items
         { typeof(IncorruptHandBell), typeof(IncorruptHandBellValues) },
         { typeof(ChaliceEffect), typeof(ChaliceEffectValues) },
+        { typeof(RelicEffect), typeof(RelicEffectValues) },
+        { typeof(CherubRelicEffect), typeof(CherubRelicEffectValues) },
+        { typeof(DirtyNailRelicEffect), typeof(DirtyNailRelicEffectValues) },
+        { typeof(SilverLungRelicEffect), typeof(SilverLungRelicEffectValues) },
     };
 
     /// <summary>
@@ -133,9 +137,10 @@ internal static class EffectTypeRegistry
     }
 
     /// <summary>
-    /// Creates the JSON value instance that represents a vanilla script type. The instance is either
-    /// an <see cref="ObjectEffectValues"/> or a <see cref="BaseInventoryObjectValues"/>.
-    /// Returns <c>null</c> and a diagnostic when the script type is not mapped.
+    /// Creates the JSON value instance that represents a vanilla script type. The instance is an
+    /// <see cref="ObjectEffectValues"/> subclass, an exact zero-field RelicEffect values payload, or
+    /// a <see cref="BaseInventoryObjectValues"/>. Returns <c>null</c> and a diagnostic when the script
+    /// type is not mapped.
     /// </summary>
     internal static object CreateJsonValuesInstance(Type scriptType, out string diagnostic)
     {
@@ -154,11 +159,22 @@ internal static class EffectTypeRegistry
         Type scriptType,
         out string diagnostic)
     {
+        return CreateReadEffectValuesInstance(scriptType, out diagnostic) as ObjectEffectValues;
+    }
+
+    /// <summary>
+    /// Creates the item-effect snapshot for a component. This is the same mapping as
+    /// <see cref="CreateReadValuesInstance"/>, including zero-field RelicEffect payloads.
+    /// </summary>
+    internal static IItemEffectValues CreateReadEffectValuesInstance(
+        Type scriptType,
+        out string diagnostic)
+    {
         object instance = CreateJsonValuesInstance(scriptType, out diagnostic);
         if (instance == null)
             return null;
 
-        if (instance is ObjectEffectValues values)
+        if (instance is IItemEffectValues values)
             return values;
 
         // Mapped non-effect components (for example the inventory object itself) have no effect snapshot
@@ -181,7 +197,7 @@ internal static class EffectTypeRegistry
     /// Whether <paramref name="conditions"/> describes <paramref name="target"/>: same actual type,
     /// and every non-null public field of the condition equals the corresponding field of the target.
     /// </summary>
-    internal static bool Matches(ObjectEffectValues target, ObjectEffectValues conditions)
+    internal static bool Matches(IItemEffectValues target, IItemEffectValues conditions)
     {
         if (target == null || conditions == null)
             return false;
@@ -197,7 +213,7 @@ internal static class EffectTypeRegistry
             .Where(x => x.GetValue(conditions) != null)
             .ToList();
         if (conditionsToBeChecked.Count == 0)
-            return false;
+            return conditionType.GetFields(BindingFlags.Public | BindingFlags.Instance).Length == 0;
 
         foreach (FieldInfo conditionField in conditionsToBeChecked)
         {

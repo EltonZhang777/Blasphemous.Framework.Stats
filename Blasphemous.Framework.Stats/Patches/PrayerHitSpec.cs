@@ -115,7 +115,7 @@ internal sealed class PrayerHitSpec
     /// Resolves the spec from the effect additions of the active patches in one pass. A later addition
     /// for the same target replaces the earlier values.
     /// </summary>
-    internal static PrayerHitSpec Resolve(IEnumerable<ObjectEffectValues> additions)
+    internal static PrayerHitSpec Resolve(IEnumerable<IItemEffectValues> additions)
     {
         var spec = new PrayerHitSpec();
         if (additions == null)
@@ -123,8 +123,11 @@ internal sealed class PrayerHitSpec
 
         // A later addition for the same target replaces the earlier one instead of merging with it
         Dictionary<Type, ObjectEffectValues> winners = [];
-        foreach (ObjectEffectValues addition in additions)
+        foreach (IItemEffectValues declared in additions)
         {
+            // Only ObjectEffect payloads carry the hit fields consumed by this prayer spec.
+            if (!(declared is ObjectEffectValues addition))
+                continue;
             if (addition != null)
                 winners[addition.GetType()] = addition;
         }

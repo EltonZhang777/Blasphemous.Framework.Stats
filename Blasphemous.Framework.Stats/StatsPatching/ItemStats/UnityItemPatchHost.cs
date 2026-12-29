@@ -3,6 +3,8 @@ using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Framework.Inventory;
 using Framework.Managers;
+using Gameplay.GameControllers.Entities;
+using Gameplay.GameControllers.Penitent;
 using HarmonyLib;
 using System;
 using System.Collections.Generic;
@@ -43,7 +45,8 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
     /// <inheritdoc/>
     public bool IsTrackedEffect(object component)
     {
-        return component is ObjectEffect effect && TrackedEffectHostRegistry<ObjectEffect>.IsTracked(effect);
+        return (component is ObjectEffect effect && TrackedEffectHostRegistry<ObjectEffect>.IsTracked(effect))
+            || (component is RelicEffect relicEffect && TrackedEffectHostRegistry<RelicEffect>.IsTracked(relicEffect));
     }
 
     /// <inheritdoc/>
@@ -113,16 +116,16 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
     }
 
     /// <inheritdoc/>
-    public ObjectEffectValues ReadEffectValues(object component)
+    public IItemEffectValues ReadEffectValues(object component)
     {
         if (RefuseTracked(component, "read a snapshot of"))
             return null;
 
-        ObjectEffectValues values = EffectTypeRegistry.CreateReadValuesInstance(
+        IItemEffectValues values = EffectTypeRegistry.CreateReadEffectValuesInstance(
             component.GetType(), out string diagnostic);
         if (values != null)
         {
-            values.GetValueFrom(component);
+            values.ReadEffectFrom(component);
             return values;
         }
 
@@ -131,12 +134,51 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
     }
 
     /// <inheritdoc/>
-    public void ApplyEffectValues(object component, ObjectEffectValues values)
+    public void ApplyEffectValues(object component, IItemEffectValues values)
     {
         if (RefuseTracked(component, "apply JSON values to"))
             return;
 
-        values.SetValueTo(component);
+        values.WriteEffectTo(component);
+    }
+
+    /// <inheritdoc/>
+    public IEnumerable<object> GetCherubTrapTargets(object target)
+    {
+        // Mirrors CherubRelicEffect.SetTrapDamage's Penitent lookup, but enumerates every candidate
+        // so the applier can refuse an ambiguous layout instead of letting the game choose one.
+        Penitent penitent = Core.Logic.Penitent;
+        if (penitent == null)
+            return [];
+
+        return penitent.GetComponentsInChildren<CheckTrap>(true).Cast<object>().ToList();
+    }
+
+    /// <inheritdoc/>
+    public bool IsRelicStateTargetAlive(object stateTarget)
+    {
+        return stateTarget is CheckTrap trap && trap != null;
+    }
+
+    /// <inheritdoc/>
+    public bool TryReadAvoidTrapDamage(object stateTarget, out bool value)
+    {
+        value = false;
+        if (!(stateTarget is CheckTrap trap) || trap == null)
+            return false;
+
+        value = trap.AvoidTrapDamage;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public bool TryWriteAvoidTrapDamage(object stateTarget, bool value)
+    {
+        if (!(stateTarget is CheckTrap trap) || trap == null)
+            return false;
+
+        trap.AvoidTrapDamage = value;
+        return true;
     }
 
     private bool RefuseTracked(object component, string action)

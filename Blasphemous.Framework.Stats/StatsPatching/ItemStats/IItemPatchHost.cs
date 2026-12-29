@@ -88,15 +88,45 @@ internal interface IItemPatchHost
     void EnableComponent(object component);
 
     /// <summary>
-    /// Serializes a vanilla component into a fresh <see cref="ObjectEffectValues"/> snapshot, or returns
-    /// <c>null</c> when the component has no JSON type or is a tracked external host.
+    /// Serializes a vanilla component into a fresh item-effect snapshot, or returns <c>null</c> when
+    /// the component has no mapped JSON type or is a tracked external host. ObjectEffect subclasses
+    /// produce an <see cref="ObjectEffectValues"/>; the four registered RelicEffect types produce their
+    /// exact zero-field Relic values payload, whose real type is the complete snapshot.
     /// </summary>
-    ObjectEffectValues ReadEffectValues(object component);
+    IItemEffectValues ReadEffectValues(object component);
 
     /// <summary>
-    /// Writes the JSON values onto the component.
+    /// Writes an item-effect snapshot onto the component. The snapshot's exact Values type must match
+    /// the mapped component kind: ObjectEffect values write the ObjectEffect fields and RelicEffect
+    /// values perform the zero-field typed write without inventing fields or changing the real type.
     /// </summary>
-    void ApplyEffectValues(object component, ObjectEffectValues values);
+    void ApplyEffectValues(object component, IItemEffectValues values);
+
+    /// <summary>
+    /// Enumerates the CheckTrap components a CherubRelicEffect can affect. The production host reads
+    /// the Penitent's child traps; zero targets mean missing and more than one means ambiguous.
+    /// Callers diagnose both without guessing which trap to write.
+    /// </summary>
+    IEnumerable<object> GetCherubTrapTargets(object target);
+
+    /// <summary>
+    /// Whether a previously inspected Relic-effect state target still exists and is writable.
+    /// A destroyed or missing handle is refused by the caller with a diagnostic.
+    /// </summary>
+    bool IsRelicStateTargetAlive(object stateTarget);
+
+    /// <summary>
+    /// Reads the current CheckTrap.AvoidTrapDamage value. Returns false for a missing or destroyed
+    /// target; no fallback target is guessed.
+    /// </summary>
+    bool TryReadAvoidTrapDamage(object stateTarget, out bool value);
+
+    /// <summary>
+    /// Writes CheckTrap.AvoidTrapDamage on a live inspected target. Returns false when the target
+    /// disappeared since capture. This port is the ownership boundary for the Cherub consequence;
+    /// a dedicated future Relic area-state ownership port can be added alongside it for #125.
+    /// </summary>
+    bool TryWriteAvoidTrapDamage(object stateTarget, bool value);
 
     /// <summary>
     /// Reads the target's <c>carryonstart</c> field.

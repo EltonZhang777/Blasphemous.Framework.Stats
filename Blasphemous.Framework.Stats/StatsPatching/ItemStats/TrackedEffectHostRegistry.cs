@@ -10,9 +10,11 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 /// tracked host of the same type remain distinct.
 /// </summary>
 /// <typeparam name="T">
-/// The host handle type. Production closes this registry over
-/// <c>Framework.Inventory.ObjectEffect</c>; the plain-data test host can close the same state
-/// machine over its own component records so both answer provenance from one implementation.
+/// The host handle type. The existing production bridge closes this registry over
+/// <c>Framework.Inventory.ObjectEffect</c>, and the Relic item patch host also probes a closure over
+/// <c>Framework.Inventory.RelicEffect</c> for externally tracked Relic effects. The plain-data test
+/// host closes the same state machine over its own component records so both answer provenance from
+/// one implementation.
 /// </typeparam>
 /// <remarks>
 /// This is the classification boundary only. Registering hosts here does not mount, patch, or

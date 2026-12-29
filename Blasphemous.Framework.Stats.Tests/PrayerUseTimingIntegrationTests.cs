@@ -194,7 +194,7 @@ namespace Blasphemous.Framework.Stats.Tests
             };
             FakeVanillaItemEffectHost mounted = MountPrayerAuthor("PR09", author, target);
             // A marker in the fake host's mapped values makes any leaked export observable.
-            mounted.Values.abilityName = "mounted-author-prayer-use-only";
+            mounted.MappedValues.abilityName = "mounted-author-prayer-use-only";
             var deletionMatchingMappedHost = new ObjectEffectValues
             {
                 effectType = ObjectEffect.EffectType.OnUse,
@@ -242,8 +242,8 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.False(mounted.Disabled);
             Assert.Null(mounted.AppliedValues);
             Assert.Equal(0, mounted.ReadCount);
-            Assert.Equal("mounted-author-prayer-use-only", mounted.Values.abilityName);
-            Assert.Equal(3.25f, mounted.Values.effectTime);
+            Assert.Equal("mounted-author-prayer-use-only", mounted.MappedValues.abilityName);
+            Assert.Equal(3.25f, mounted.MappedValues.effectTime);
             Assert.Contains(target.Components, component => ReferenceEquals(component, mounted));
             Assert.Contains(target.Components, component => !component.Destroyed
                 && ReferenceEquals(component.Values, vanillaValues));
@@ -264,8 +264,8 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.False(mounted.Disabled);
             Assert.Null(mounted.AppliedValues);
             Assert.Equal(0, mounted.ReadCount);
-            Assert.Equal("mounted-author-prayer-use-only", mounted.Values.abilityName);
-            Assert.Equal(3.25f, mounted.Values.effectTime);
+            Assert.Equal("mounted-author-prayer-use-only", mounted.MappedValues.abilityName);
+            Assert.Equal(3.25f, mounted.MappedValues.effectTime);
             List<FakeItemComponent> surviving = target.Components.Where(component => !component.Destroyed).ToList();
             Assert.Equal(2, surviving.Count);
             Assert.Contains(mounted, surviving);
@@ -358,8 +358,8 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.False(mounted.Disabled);
             Assert.Null(mounted.AppliedValues);
             Assert.Equal(0, mounted.ReadCount);
-            Assert.Equal(3.25f, mounted.Values.effectTime);
-            Assert.True(mounted.Values.usePrayerDurationAddition);
+            Assert.Equal(3.25f, mounted.MappedValues.effectTime);
+            Assert.True(mounted.MappedValues.usePrayerDurationAddition);
             Assert.Equal(new[] { "Initialize" }, author.Lifecycle);
             Assert.Equal(2, author.EffectTimeReads);
             Assert.Equal(2, author.UsePrayerDurationModifierReads);
@@ -398,9 +398,9 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.False(mounted.Disabled);
             Assert.Null(mounted.AppliedValues);
             Assert.Equal(0, mounted.ReadCount);
-            Assert.Equal(3f, mounted.Values.effectTime);
-            Assert.True(mounted.Values.onlyWhenUsingPrayer);
-            Assert.True(mounted.Values.useWhenCastingPrayer);
+            Assert.Equal(3f, mounted.MappedValues.effectTime);
+            Assert.True(mounted.MappedValues.onlyWhenUsingPrayer);
+            Assert.True(mounted.MappedValues.useWhenCastingPrayer);
             Assert.Equal(new[] { "Initialize" }, author.Lifecycle);
             Assert.Equal(2, author.EffectTimeReads);
             Assert.Equal(2, author.UsePrayerDurationModifierReads);
@@ -420,7 +420,7 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.False(mounted.Disabled);
             Assert.Null(mounted.AppliedValues);
             Assert.Equal(0, mounted.ReadCount);
-            Assert.Equal(3f, mounted.Values.effectTime);
+            Assert.Equal(3f, mounted.MappedValues.effectTime);
             Assert.Equal(1, timing.Calls.Count(call => call == "add:" + nameof(PenitentDivineLightEffect)));
             Assert.Equal(1, timing.Calls.Count(call => call == "destroy:" + nameof(PenitentDivineLightEffect)));
             Assert.DoesNotContain(timing.Calls, call => call.Contains(nameof(ObjectEffect)));

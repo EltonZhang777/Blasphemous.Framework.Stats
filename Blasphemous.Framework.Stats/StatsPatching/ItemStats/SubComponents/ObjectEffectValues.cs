@@ -10,8 +10,12 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 /// Values of a vanilla <see cref="ObjectEffect"/>. This is also the JSON <c>$type</c> target
 /// for effects that have no more specific values class.
 /// </summary>
-public class ObjectEffectValues : ValuesAdapter<ObjectEffect>
+public class ObjectEffectValues : ValuesAdapter<ObjectEffect>, IItemEffectValues
 {
+    void IItemEffectValues.ReadEffectFrom(object component) => GetValueFrom((ObjectEffect)component);
+
+    void IItemEffectValues.WriteEffectTo(object component) => SetValueTo((ObjectEffect)component);
+
     public ObjectEffect.EffectType? effectType;
     public string abilityName;
     public bool? limitTime;

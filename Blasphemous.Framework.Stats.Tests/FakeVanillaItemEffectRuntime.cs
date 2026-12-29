@@ -484,7 +484,10 @@ namespace Blasphemous.Framework.Stats.Tests
         internal bool PersistentAcquire => ItemsEffectType == 3;
 
         /// <summary>The OnUse configuration the pinned Items prayer-use base applies in SetSystemProperties.</summary>
-        internal ObjectEffectValues? PrayerUseConfiguration => Values;
+        internal ObjectEffectValues? PrayerUseConfiguration => (ObjectEffectValues?)Values;
+
+        /// <summary>Typed view of the mapped values used by the prayer-use timing seam.</summary>
+        internal ObjectEffectValues MappedValues => (ObjectEffectValues)Values;
 
         // Plain-data mapping of the Items host settings. For ability hosts, Items SetEffect ->
         // SetSystemProperties reads the author's current protected getters while mounting, not

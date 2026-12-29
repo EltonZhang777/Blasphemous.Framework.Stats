@@ -50,19 +50,20 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
     public float? prayerDuration;
 
     /// <summary>
-    /// List of <see cref="ObjectEffectValues"/> that will be added to the item.
+    /// List of item effect values that will be added to the item. ObjectEffect payloads carry
+    /// serialized fields; RelicEffect payloads are identified by their exact zero-field Values type.
     /// </summary>
-    public List<ObjectEffectValues> effectAdditions = [];
+    public List<IItemEffectValues> effectAdditions = [];
 
     /// <summary>
-    /// List of <see cref="ObjectEffectValues"/> that will be deleted from the item.
+    /// List of item effect conditions that will be deleted from the item.
     /// </summary>
-    public List<ObjectEffectValues> effectDeletions = [];
+    public List<IItemEffectValues> effectDeletions = [];
 
     /// <summary>
-    /// List of <see cref="ObjectEffectValues"/> that are serialized from vanilla MonoBehavior scripts.
+    /// List of item effect values that are serialized from vanilla MonoBehavior scripts.
     /// </summary>
-    public List<ObjectEffectValues> vanillaEffects = [];
+    public List<IItemEffectValues> vanillaEffects = [];
 
     /// <summary>
     /// Optional Relic-only in-place overrides. Each entry pairs an exact-typed match condition with
@@ -80,9 +81,9 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
     internal List<MonoBehaviour> vanillaMonoBehaviors = [];
 
     /// <summary>
-    /// Maps the <see cref="ObjectEffectValues"/> serialized by the export path to their vanilla MonoBehaviors.
+    /// Maps the item-effect values serialized by the export path to their vanilla MonoBehaviors.
     /// </summary>
-    internal Dictionary<ObjectEffectValues, MonoBehaviour> serializedObjectsToVanillaMonoBehaviors = [];
+    internal Dictionary<IItemEffectValues, MonoBehaviour> serializedObjectsToVanillaMonoBehaviors = [];
 
     [JsonConstructor]
     public InventoryItemData()
@@ -143,10 +144,10 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
                 continue;
             }
 
-            if (typeof(ObjectEffectValues).IsAssignableFrom(jsonType))
+            if (typeof(IItemEffectValues).IsAssignableFrom(jsonType))
             {
                 // Only untracked components reach this read; the host still owns the snapshot factory
-                ObjectEffectValues snapshot = host.ReadEffectValues(component);
+                IItemEffectValues snapshot = host.ReadEffectValues(component);
                 if (snapshot == null)
                     continue;
 

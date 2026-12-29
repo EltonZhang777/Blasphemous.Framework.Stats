@@ -7,6 +7,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Framework.Inventory;
 using Tools.Items;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
@@ -30,6 +31,10 @@ internal sealed class ItemPatchApplier
     private readonly List<object> _addedComponents = [];
     private readonly List<DeletedEffect> _deletedEffects = [];
     private readonly List<OverrideCapture> _overrideCaptures = [];
+    private readonly Dictionary<object, CherubCapture> _cherubCaptures =
+        new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<object> _enabledAddedRelicEffects =
+        new(ReferenceEqualityComparer.Instance);
 
     private object _appliedTarget;
     private InheritanceCapture _inheritance;
@@ -210,16 +215,39 @@ internal sealed class ItemPatchApplier
             if (RefuseTracked(component, "snapshot or delete"))
                 continue;
 
-            ObjectEffectValues snapshot = _host.ReadEffectValues(component);
+            IItemEffectValues snapshot = _host.ReadEffectValues(component);
             if (snapshot == null)
                 continue;
 
             if (!MatchesAnyDeletion(snapshot))
                 continue;
 
-            _host.DisableComponent(component);
+            CherubCapture cherub = null;
+            if (IsRelicCherub(target, component))
+            {
+                cherub = CaptureCherubOwnership(target, component, "deleting");
+                if (_host.IsRelicEquipped(target))
+                {
+                    if (cherub.CanInvokeHook)
+                    {
+                        _host.DisableComponent(component);
+                        ObserveCherubDeactivation(cherub.Ownership, "after deleting active");
+                    }
+                }
+                else
+                {
+                    // A Cherub that was never equipped has not written trap state. Avoid calling
+                    // its un-equip hook, which in the real component always writes false.
+                    ModLogExtensions.InfoIfDebugBuild(
+                        $"Skipping unequip hook for inactive CherubRelicEffect on `{_data.itemId}`.");
+                }
+            }
+            else
+            {
+                _host.DisableComponent(component);
+            }
             _host.DestroyComponent(component);
-            _deletedEffects.Add(new DeletedEffect(snapshot));
+            _deletedEffects.Add(new DeletedEffect(snapshot, cherub));
             ModLogExtensions.WarnIfDebugBuild($"Disabling MonoBehavior of type `{snapshot.GetType()}` on inventory object `{_data.itemId}`!");
         }
     }
@@ -230,7 +258,7 @@ internal sealed class ItemPatchApplier
     private void AddEffects(object target)
     {
         _addedComponents.Clear();
-        foreach (ObjectEffectValues addition in _data.effectAdditions)
+        foreach (IItemEffectValues addition in _data.effectAdditions)
         {
             object component = AddComponentOf(target, addition.GetType(), addition.GetType().ToString());
             if (component == null)
@@ -240,8 +268,17 @@ internal sealed class ItemPatchApplier
 
             // An addition that replaces a deleted vanilla effect inherits the values the JSON model does
             // not carry (layer masks, VFX prefabs, ...) before its own JSON overrides are applied
-            addition.InheritVanillaValues(FindDeletedEffect(addition.GetType()));
+            if (addition is ObjectEffectValues objectAddition)
+            {
+                ObjectEffectValues vanilla = FindDeletedEffect(addition.GetType());
+                if (vanilla != null)
+                    objectAddition.InheritVanillaValues(vanilla);
+            }
+            if (IsRelicCherub(target, component))
+                _cherubCaptures[component] = CaptureCherubOwnership(target, component, "adding");
             ApplyNewEffectValues(target, component, addition);
+            if (IsRelicEffect(target, component) && _host.IsRelicEquipped(target))
+                _enabledAddedRelicEffects.Add(component);
             _addedComponents.Add(component);
         }
     }
@@ -259,7 +296,9 @@ internal sealed class ItemPatchApplier
             if (RefuseTracked(component, "recreate a deleted vanilla effect on"))
                 continue;
 
-            ApplyNewEffectValues(target, component, deleted.Values);
+            if (deleted.Cherub != null && deleted.Cherub.Ownership != null)
+                PrepareRestoreCherubOwnership(deleted.Cherub.Ownership);
+            ApplyNewEffectValues(target, component, deleted.Values, deleted.Cherub);
             ModLogExtensions.WarnIfDebugBuild($"Successfully reverted vanilla ObjectEffect `{component}` of type `{component.GetType()}`!");
         }
     }
@@ -288,13 +327,25 @@ internal sealed class ItemPatchApplier
             if (RefuseTracked(component, "destroy JSON-added effect"))
                 continue;
 
-            // A JSON-added ItemFlag on a Relic owns whatever flag state it established. Clear that
-            // owned state through its un-equip hook before destroying it, otherwise a flag set during
-            // a pass or a later equip would outlive the component.
+            // Relic components own runtime state established by their hooks. Clear only that owned
+            // state through the real un-equip path before destroying JSON-added components.
             if (IsRelicItemFlag(target, component))
+            {
                 _host.DisableComponent(component);
+            }
+            else if (IsRelicCherub(target, component))
+            {
+                RemoveAddedCherub(target, component);
+            }
+            else if (IsRelicEffect(target, component)
+                && (_host.IsRelicEquipped(target) || _enabledAddedRelicEffects.Contains(component)))
+            {
+                _host.DisableComponent(component);
+            }
 
             _host.DestroyComponent(component);
+            _cherubCaptures.Remove(component);
+            _enabledAddedRelicEffects.Remove(component);
         }
     }
 
@@ -343,7 +394,7 @@ internal sealed class ItemPatchApplier
                 if (RefuseTracked(component, "override values on"))
                     continue;
 
-                ObjectEffectValues snapshot = _host.ReadEffectValues(component);
+                ObjectEffectValues snapshot = _host.ReadEffectValues(component) as ObjectEffectValues;
                 if (snapshot == null)
                     continue;
 
@@ -370,7 +421,7 @@ internal sealed class ItemPatchApplier
             }
 
             object matched = matches[0];
-            ObjectEffectValues live = _host.ReadEffectValues(matched);
+            ObjectEffectValues live = _host.ReadEffectValues(matched) as ObjectEffectValues;
             if (live == null)
                 continue;
 
@@ -554,11 +605,45 @@ internal sealed class ItemPatchApplier
     /// equipped Relic gets its equip hook immediately, so its flag is established without waiting for
     /// an unrelated later equip. An unequipped Relic leaves the component for the game's equip path.
     /// </summary>
-    private void ApplyNewEffectValues(object target, object component, ObjectEffectValues values)
+    private void ApplyNewEffectValues(
+        object target,
+        object component,
+        IItemEffectValues values,
+        CherubCapture restoredCherub = null)
     {
         _host.ApplyEffectValues(component, values);
-        if (IsRelicItemFlag(target, component) && _host.IsRelicEquipped(target))
+        if (!_host.IsRelic(target) || !_host.IsRelicEquipped(target))
+            return;
+
+        if (IsRelicItemFlag(target, component))
+        {
             _host.EnableComponent(component);
+            return;
+        }
+        if (!IsRelicEffect(target, component))
+            return;
+
+        if (IsRelicCherub(target, component))
+        {
+            CherubCapture capture = restoredCherub ?? (_cherubCaptures.TryGetValue(component, out CherubCapture added)
+                ? added
+                : null);
+            if (capture == null || !capture.CanInvokeHook)
+                return;
+            if (restoredCherub != null && HasNoLiveOwnedTarget(capture.Ownership))
+                return;
+
+            _host.EnableComponent(component);
+            if (restoredCherub != null)
+                RestoreOwnedCherubState(capture.Ownership, "after recreating");
+            else
+                ObserveCherubActivation(capture.Ownership);
+            return;
+        }
+
+        // DirtyNailRelicEffect and SilverLungRelicEffect use their real hooks; ownership of their
+        // area-effect state belongs to #125 and is deliberately not modeled here.
+        _host.EnableComponent(component);
     }
 
     private bool IsRelicItemFlag(object target, object component)
@@ -568,6 +653,250 @@ internal sealed class ItemPatchApplier
 
         Type scriptType = _host.GetComponentType(component);
         return scriptType != null && typeof(ItemFlag).IsAssignableFrom(scriptType);
+    }
+
+    private bool IsRelicEffect(object target, object component)
+    {
+        if (!_host.IsRelic(target))
+            return false;
+
+        Type scriptType = _host.GetComponentType(component);
+        return scriptType != null && typeof(RelicEffect).IsAssignableFrom(scriptType);
+    }
+
+    private bool IsRelicCherub(object target, object component)
+    {
+        if (!_host.IsRelic(target))
+            return false;
+
+        Type scriptType = _host.GetComponentType(component);
+        return scriptType != null && typeof(CherubRelicEffect).IsAssignableFrom(scriptType);
+    }
+
+    /// <summary>
+    /// Captures each affected trap's prior AvoidTrapDamage before this patch lets a Cherub hook
+    /// change it. Exactly one live target is required; missing, ambiguous, and destroyed targets
+    /// only produce diagnostics. A successful capture owns that single value until revert.
+    /// </summary>
+    private CherubCapture CaptureCherubOwnership(object target, object component, string action)
+    {
+        var capture = new CherubCapture();
+        string prefix = $"CherubRelicEffect `{_host.GetComponentType(component)?.FullName}` on Relic `{_data.itemId}` ({action}): ";
+        List<object> candidates = (_host.GetCherubTrapTargets(target) ?? Enumerable.Empty<object>())
+            .Where(candidate => candidate != null)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            _host.ReportDiagnostic(prefix + "no CheckTrap target is available, so AvoidTrapDamage was not captured or written.");
+            return capture;
+        }
+        if (candidates.Count > 1)
+        {
+            _host.ReportDiagnostic(
+                prefix + $"{candidates.Count} CheckTrap targets are ambiguous; AvoidTrapDamage was not captured or written.");
+            return capture;
+        }
+
+        object trap = candidates[0];
+        if (!_host.IsRelicStateTargetAlive(trap))
+        {
+            _host.ReportDiagnostic(prefix + "the CheckTrap target is already destroyed; AvoidTrapDamage was not captured or written.");
+            return capture;
+        }
+        if (!_host.TryReadAvoidTrapDamage(trap, out bool prior))
+        {
+            _host.ReportDiagnostic(prefix + "the CheckTrap target could not be read; AvoidTrapDamage was not captured or written.");
+            return capture;
+        }
+
+        capture.Ownership = new CherubOwnership(trap, prior);
+        capture.CanInvokeHook = true;
+        return capture;
+    }
+
+    /// <summary>
+    /// Records the state produced by the real equip hook. From this point a value different from
+    /// this observation is a later write and must be preserved with a conflict diagnostic.
+    /// </summary>
+    private void ObserveCherubActivation(CherubOwnership ownership)
+    {
+        ownership.ActivatedByPatch = true;
+        string prefix = $"CherubRelicEffect on Relic `{_data.itemId}` after equip hook: ";
+        foreach (CherubTrapState entry in ownership.Entries)
+        {
+            if (!_host.IsRelicStateTargetAlive(entry.Target))
+            {
+                entry.Missing = true;
+                _host.ReportDiagnostic(prefix + "the CheckTrap target is destroyed; no state was guessed.");
+                continue;
+            }
+            if (!_host.TryReadAvoidTrapDamage(entry.Target, out bool observed))
+            {
+                entry.Missing = true;
+                _host.ReportDiagnostic(prefix + "the CheckTrap target could not be read; no state was guessed.");
+                continue;
+            }
+            entry.LastObserved = observed;
+        }
+    }
+
+    /// <summary>
+    /// Records the state left by the real un-equip hook after an active vanilla Cherub is deleted.
+    /// The stopped value stays in effect while the patch is active; revert restores the captured
+    /// prior or preserves a later conflicting write. A vanished target is only diagnosed.
+    /// </summary>
+    private void ObserveCherubDeactivation(CherubOwnership ownership, string context)
+    {
+        string prefix = $"CherubRelicEffect on Relic `{_data.itemId}` {context}: ";
+        foreach (CherubTrapState entry in ownership.Entries)
+        {
+            if (!_host.IsRelicStateTargetAlive(entry.Target)
+                || !_host.TryReadAvoidTrapDamage(entry.Target, out bool observed))
+            {
+                entry.Missing = true;
+                _host.ReportDiagnostic(prefix + "the CheckTrap target is missing or destroyed; the un-equip result was not observed or guessed.");
+                continue;
+            }
+            entry.LastObserved = observed;
+        }
+    }
+
+    /// <summary>
+    /// Checks a JSON-added Cherub before its un-equip hook runs. An added component that the patch
+    /// enabled has an observed last value; when the game later un-equips it, the expected lifecycle
+    /// value is false. An added component that the patch never enabled is observed as true when the
+    /// game equips it later, and a false value then is a later write even if the captured prior was
+    /// also false.
+    /// </summary>
+    private void PrepareAddedCherubRemoval(CherubOwnership ownership, bool relicEquipped, bool canInvokeHook)
+    {
+        foreach (CherubTrapState entry in ownership.Entries)
+        {
+            if (!_host.IsRelicStateTargetAlive(entry.Target) || !_host.TryReadAvoidTrapDamage(entry.Target, out bool current))
+            {
+                entry.Missing = true;
+                _host.ReportDiagnostic(
+                    $"CherubRelicEffect on Relic `{_data.itemId}` while removing: the CheckTrap target is missing or destroyed; " +
+                    "AvoidTrapDamage was not read, written, or guessed.");
+                continue;
+            }
+
+            if (!ownership.ActivatedByPatch && relicEquipped && canInvokeHook)
+            {
+                // The patch did not observe its own equip hook here: the component was added while
+                // the Relic was unequipped and the game equipped it later. The expected hook value is
+                // true, so false is a later write even when the captured prior was false. Recording
+                // that expected value first makes the diagnostic name true -> false, not prior -> false.
+                entry.LastObserved = true;
+                if (!current)
+                    RecordCherubConflict(entry, current, "removing an added active Cherub");
+            }
+            else if (ownership.ActivatedByPatch && !relicEquipped)
+            {
+                // This patch enabled the added component while equipped. The Relic is now unequipped,
+                // so the game's later un-equip hook is the expected lifecycle write of false. A true
+                // value contradicts that consequence and is preserved as a later write.
+                entry.LastObserved = false;
+                if (current)
+                    RecordCherubConflict(entry, current, "removing an added Cherub after the game unequipped its Relic");
+            }
+            else if (current != entry.LastObserved)
+            {
+                RecordCherubConflict(entry, current, "removing an added Cherub");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Checks the live trap against the value this patch last left before a deleted vanilla Cherub
+    /// is recreated. The later value is retained instead of being overwritten by restoration.
+    /// </summary>
+    private void PrepareRestoreCherubOwnership(CherubOwnership ownership)
+    {
+        foreach (CherubTrapState entry in ownership.Entries)
+        {
+            if (!_host.IsRelicStateTargetAlive(entry.Target) || !_host.TryReadAvoidTrapDamage(entry.Target, out bool current))
+            {
+                entry.Missing = true;
+                _host.ReportDiagnostic(
+                    $"CherubRelicEffect on Relic `{_data.itemId}` while restoring: the CheckTrap target is missing or destroyed; " +
+                    "AvoidTrapDamage was not read, written, or guessed.");
+                continue;
+            }
+            if (current != entry.LastObserved)
+                RecordCherubConflict(entry, current, "restoring a deleted Cherub");
+        }
+    }
+
+    private void RecordCherubConflict(CherubTrapState entry, bool laterValue, string context)
+    {
+        entry.Conflict = true;
+        entry.LaterValue = laterValue;
+        _host.ReportDiagnostic(
+            $"Conflict {context} on Relic `{_data.itemId}`: AvoidTrapDamage changed from `{entry.LastObserved}` to `{laterValue}` " +
+            "after this patch's write; the later value is preserved where possible instead of being overwritten.");
+    }
+
+    /// <summary>
+    /// Restores this patch's captured prior state after a Cherub hook has run, or retains the later
+    /// value recorded by a conflict diagnostic. A target that vanished is only diagnosed.
+    /// </summary>
+    private void RestoreOwnedCherubState(CherubOwnership ownership, string context)
+    {
+        foreach (CherubTrapState entry in ownership.Entries)
+        {
+            if (entry.Missing)
+                continue;
+            bool desired = entry.Conflict && entry.LaterValue.HasValue
+                ? entry.LaterValue.Value
+                : entry.Prior;
+            if (!_host.IsRelicStateTargetAlive(entry.Target)
+                || !_host.TryReadAvoidTrapDamage(entry.Target, out bool current))
+            {
+                entry.Missing = true;
+                _host.ReportDiagnostic(
+                    $"CherubRelicEffect on Relic `{_data.itemId}` {context}: the CheckTrap target disappeared; " +
+                    "AvoidTrapDamage was not guessed or written.");
+                continue;
+            }
+            if (current == desired)
+            {
+                entry.LastObserved = desired;
+                continue;
+            }
+            if (_host.TryWriteAvoidTrapDamage(entry.Target, desired))
+            {
+                entry.LastObserved = desired;
+                continue;
+            }
+
+            entry.LastObserved = current;
+            _host.ReportDiagnostic(
+                $"CherubRelicEffect on Relic `{_data.itemId}` {context}: the CheckTrap target refused the AvoidTrapDamage " +
+                $"write `{desired}`; the current value `{current}` is retained.");
+        }
+    }
+
+    /// <summary>
+    /// Removes a JSON-added Cherub, clearing only its owned trap consequence. An unusable capture
+    /// never invokes the hook, because doing so would guess at an ambiguous or missing target.
+    /// </summary>
+    private void RemoveAddedCherub(object target, object component)
+    {
+        if (!_cherubCaptures.TryGetValue(component, out CherubCapture capture) || capture?.Ownership == null)
+            return;
+
+        bool equipped = _host.IsRelicEquipped(target);
+        bool active = equipped && capture.CanInvokeHook;
+        PrepareAddedCherubRemoval(capture.Ownership, equipped, capture.CanInvokeHook);
+        if (active && !HasNoLiveOwnedTarget(capture.Ownership))
+            _host.DisableComponent(component);
+        RestoreOwnedCherubState(capture.Ownership, "after removing");
+    }
+
+    private static bool HasNoLiveOwnedTarget(CherubOwnership ownership)
+    {
+        return ownership == null || ownership.Entries.Count == 0 || ownership.Entries.All(entry => entry.Missing);
     }
 
     private static bool HasAnyNonNullPublicField(object values)
@@ -676,9 +1005,11 @@ internal sealed class ItemPatchApplier
         _addedComponents.Clear();
         _deletedEffects.Clear();
         _overrideCaptures.Clear();
+        _cherubCaptures.Clear();
+        _enabledAddedRelicEffects.Clear();
     }
 
-    private bool MatchesAnyDeletion(ObjectEffectValues snapshot)
+    private bool MatchesAnyDeletion(IItemEffectValues snapshot)
     {
         return _data.effectDeletions.Any(deletion => EffectTypeRegistry.Matches(snapshot, deletion));
     }
@@ -687,6 +1018,7 @@ internal sealed class ItemPatchApplier
     {
         return _deletedEffects
             .Select(x => x.Values)
+            .OfType<ObjectEffectValues>()
             .FirstOrDefault(values => values.GetType() == additionType);
     }
 
@@ -713,12 +1045,57 @@ internal sealed class ItemPatchApplier
     /// </summary>
     private sealed class DeletedEffect
     {
-        internal DeletedEffect(ObjectEffectValues values)
+        internal DeletedEffect(IItemEffectValues values, CherubCapture cherub)
         {
             Values = values;
+            Cherub = cherub;
         }
 
-        internal ObjectEffectValues Values { get; }
+        internal IItemEffectValues Values { get; }
+        internal CherubCapture Cherub { get; }
+    }
+
+    /// <summary>
+    /// The result of trying to claim one Cherub's AvoidTrapDamage consequence. An unusable capture
+    /// deliberately keeps a null Ownership so hooks are never invoked against a guessed target.
+    /// </summary>
+    private sealed class CherubCapture
+    {
+        internal CherubOwnership Ownership { get; set; }
+        internal bool CanInvokeHook { get; set; }
+    }
+
+    /// <summary>
+    /// Ownership of the AvoidTrapDamage value on exactly one CheckTrap target for one Cherub
+    /// component. #125 can add an analogous ownership object for DirtyNail/SilverLung area state
+    /// without changing this trap-specific port or its conflict rules.
+    /// </summary>
+    private sealed class CherubOwnership
+    {
+        internal CherubOwnership(object target, bool prior)
+        {
+            Entries.Add(new CherubTrapState(target, prior));
+        }
+
+        internal List<CherubTrapState> Entries { get; } = [];
+        internal bool ActivatedByPatch { get; set; }
+    }
+
+    private sealed class CherubTrapState
+    {
+        internal CherubTrapState(object target, bool prior)
+        {
+            Target = target;
+            Prior = prior;
+            LastObserved = prior;
+        }
+
+        internal object Target { get; }
+        internal bool Prior { get; }
+        internal bool LastObserved { get; set; }
+        internal bool Conflict { get; set; }
+        internal bool? LaterValue { get; set; }
+        internal bool Missing { get; set; }
     }
 
     /// <summary>

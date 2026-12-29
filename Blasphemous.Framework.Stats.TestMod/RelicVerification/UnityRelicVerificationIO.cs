@@ -47,9 +47,9 @@ internal sealed class UnityRelicVerificationIO : IRelicVerificationIO
                 snapshot.GetValueFrom(relic);
                 int count = 0;
                 string flagName = string.Empty;
-                foreach (ObjectEffectValues values in snapshot.vanillaEffects)
+                foreach (IItemEffectValues effect in snapshot.vanillaEffects)
                 {
-                    ItemFlagValues? itemFlag = values as ItemFlagValues;
+                    ItemFlagValues? itemFlag = effect as ItemFlagValues;
                     if (itemFlag == null) continue;
                     if (count == 0) flagName = itemFlag.flagName ?? string.Empty;
                     count++;

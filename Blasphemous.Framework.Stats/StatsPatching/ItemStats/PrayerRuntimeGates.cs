@@ -20,7 +20,7 @@ internal static class PrayerRuntimeGates
     internal const string PR09StormState = "storm timing, placement and attack inputs";
     internal const string PR08Id = "PR08";
     internal const string PR08ShieldSystemState =
-        "shield-system radius, frequency, follow speed and deploy time";
+        "shield-system radius, frequency, follow speed and deploy time, and generated shield-child Strength values in native child order";
     internal const string PR101Id = "PR101";
     internal const string PR101GuardianState =
         "guardian base strength, action cooldown, attack distance and follow-distance inputs";
@@ -64,8 +64,9 @@ internal static class PrayerRuntimeGates
 
     /// <summary>
     /// Whether one PR08 generated shield-system input satisfies the native finite, non-negative
-    /// invariant shared by radius, frequency, follow speed and deploy time. Zero is a supplied
-    /// value and no balance upper bound is imposed.
+    /// invariant shared by system radius, frequency, follow speed and deploy time and each
+    /// generated shield child's Strength. Zero is a supplied value and no balance upper bound is
+    /// imposed.
     /// </summary>
     internal static bool IsValidPR08ShieldSystemInput(float value)
     {

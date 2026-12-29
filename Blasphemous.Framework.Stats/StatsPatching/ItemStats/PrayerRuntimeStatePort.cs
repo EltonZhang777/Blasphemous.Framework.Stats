@@ -1006,10 +1006,28 @@ internal sealed class PrayerRuntimeStatePort
         string nativeId,
         PR08PrayerRuntimeTuning tuning)
     {
+        PR08ShieldStrengthTuning strength = tuning.shieldStrength;
+        if (strength != null && !strength.IsShapeValid)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                $"{PrayerRuntimeGates.PR08ShieldSystemState} field `shieldStrength` " +
+                $"{strength.InvalidShapeReason}.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
         if (!ValidatePR08ShieldSystemInput(nativeId, "radius", tuning.radius)
             || !ValidatePR08ShieldSystemInput(nativeId, "frequency", tuning.frequency)
             || !ValidatePR08ShieldSystemInput(nativeId, "followSpeed", tuning.followSpeed)
-            || !ValidatePR08ShieldSystemInput(nativeId, "deployTime", tuning.deployTime))
+            || !ValidatePR08ShieldSystemInput(nativeId, "deployTime", tuning.deployTime)
+            || !ValidatePR08ShieldSystemInput(
+                nativeId,
+                "shieldStrength[0]",
+                strength == null ? null : strength.first)
+            || !ValidatePR08ShieldSystemInput(
+                nativeId,
+                "shieldStrength[1]",
+                strength == null ? null : strength.second))
         {
             return PrayerRuntimeApplyResult.RejectedResult;
         }
@@ -1020,6 +1038,8 @@ internal sealed class PrayerRuntimeStatePort
             Frequency = tuning.frequency,
             FollowSpeed = tuning.followSpeed,
             DeployTime = tuning.deployTime,
+            FirstShieldStrength = strength == null ? null : strength.first,
+            SecondShieldStrength = strength == null ? null : strength.second,
         };
 
         if (_bindings.TryGetValue(nativeId, out Binding existing))
@@ -1050,7 +1070,8 @@ internal sealed class PrayerRuntimeStatePort
                     return PrayerRuntimeApplyResult.AlreadyAppliedResult;
 
                 // Bound instances keep their previously applied values until the next native
-                // OnObjectReuse or LateUpdate read passes through SynchronizePR08ShieldSystem.
+                // read: OnObjectReuse/LateUpdate for system inputs and Attack for each child's
+                // own Strength slot.
                 existing.PR08ShieldSystemOverride = overrides;
                 return PrayerRuntimeApplyResult.PublishedResult;
             }
@@ -1098,13 +1119,13 @@ internal sealed class PrayerRuntimeStatePort
 
     /// <summary>
     /// Native PR08 hook for either a shield-system spawn (<c>OnObjectReuse</c>, which reads all
-    /// four inputs) or a native per-frame read (<c>LateUpdate</c>, which reads only follow
-    /// speed). <paramref name="eligibleFields"/> limits writes to inputs the native path is about
-    /// to read or spawn. Returns whether the PR08 override is currently published for captured
-    /// generated owners. The first observation of a live instance captures its native original
-    /// fields before any write; later observations apply changed published values at the next
-    /// eligible native read or spawn. Other Prayers and unpatched runs leave the call path
-    /// untouched.
+    /// four system inputs) or a native per-frame read (<c>LateUpdate</c>, which reads only follow
+    /// speed). <paramref name="eligibleFields"/> is restricted to system inputs here; child
+    /// Strength is never written eagerly at spawn or per-frame. Returns whether the PR08 override
+    /// is currently published for captured generated owners. The first observation of a live
+    /// instance captures its native original fields and both native-order children before any
+    /// write; later observations apply changed published values at the next eligible native read
+    /// or spawn. Other Prayers and unpatched runs leave the call path untouched.
     /// </summary>
     internal bool SynchronizePR08ShieldSystem(
         object generatedOwner,
@@ -1138,6 +1159,7 @@ internal sealed class PrayerRuntimeStatePort
         {
             PR08ShieldSystemState original = _host.ReadPR08ShieldSystemState(generatedOwner);
             entry = _pr08ShieldSystemOwners.Bind(binding, generatedOwner, original);
+            entry.Applied = original.Copy();
         }
         else if (!ReferenceEquals(entry.Publication, binding))
         {
@@ -1148,8 +1170,9 @@ internal sealed class PrayerRuntimeStatePort
 
         PR08ShieldSystemOverride overrides = binding.PR08ShieldSystemOverride;
         PR08ShieldSystemState desired = ComposePR08ShieldSystemState(entry.Original, overrides);
-        PR08ShieldSystemFields fields =
-            DiffPR08ShieldSystemState(entry.Applied, desired) & eligibleFields;
+        PR08ShieldSystemFields fields = DiffPR08ShieldSystemState(entry.Applied, desired)
+            & eligibleFields
+            & PR08ShieldSystemFields.SystemFields;
         if (fields != PR08ShieldSystemFields.None)
         {
             _host.WritePR08ShieldSystemState(generatedOwner, desired, fields);
@@ -1161,6 +1184,163 @@ internal sealed class PrayerRuntimeStatePort
                 fields);
         }
         return true;
+    }
+
+    /// <summary>
+    /// Native PR08 hook immediately before <c>PenitentShield.Attack</c> reads that child's
+    /// <c>Strength</c>. The hit child is resolved to its unique native child slot by identity;
+    /// only that captured live child's own effective Strength is synchronized. Missing or
+    /// replaced children are diagnosed once per slot as runtime-pending, are never written, and
+    /// are never recreated or rebound. The sibling remains independently injectable and
+    /// restorable. With no published PR08 Strength override and no dirty Strength bit this is a
+    /// behavior-neutral no-op, including for system-only tuning.
+    /// </summary>
+    internal bool SynchronizePR08ShieldAttack(object generatedOwner, object shieldChild)
+    {
+        if (generatedOwner == null || shieldChild == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR08Id, out Binding binding)
+            || binding.Gate != GateKind.PR08ShieldSystem)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR08ShieldSystemAlive(generatedOwner))
+        {
+            RemoveLostPR08ShieldSystem(generatedOwner, binding);
+            return false;
+        }
+
+        if (!_pr08ShieldSystemOwners.TryGet(
+                generatedOwner,
+                out GeneratedOwnerLedger<PR08ShieldSystemState>.Entry entry))
+        {
+            PR08ShieldSystemState original = _host.ReadPR08ShieldSystemState(generatedOwner);
+            entry = _pr08ShieldSystemOwners.Bind(binding, generatedOwner, original);
+            entry.Applied = original.Copy();
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            return false;
+        }
+
+        PR08ShieldSystemOverride overrides = binding.PR08ShieldSystemOverride;
+        bool manageChildren = overrides.FirstShieldStrength.HasValue
+            || overrides.SecondShieldStrength.HasValue
+            || (entry.DirtyFields & (int)PR08ShieldSystemFields.ShieldStrengths) != 0;
+        if (!manageChildren)
+            return false;
+
+        DiagnoseLostPR08ShieldChildren(generatedOwner, entry, true);
+
+        if (!_host.TryResolvePR08ShieldChildIndex(
+                generatedOwner,
+                shieldChild,
+                out int childIndex)
+            || (childIndex != 0 && childIndex != 1))
+        {
+            return false;
+        }
+
+        PR08ShieldChildState capturedHitChild = childIndex == 0
+            ? entry.Original.FirstShield
+            : entry.Original.SecondShield;
+        if (!_host.IsPR08ShieldChildAlive(
+                generatedOwner,
+                childIndex,
+                capturedHitChild.Owner))
+        {
+            return false;
+        }
+
+        PR08ShieldSystemFields eligible = childIndex == 0
+            ? PR08ShieldSystemFields.FirstShieldStrength
+            : PR08ShieldSystemFields.SecondShieldStrength;
+        PR08ShieldSystemState desired = ComposePR08ShieldSystemState(entry.Original, overrides);
+        PR08ShieldSystemFields fields = DiffPR08ShieldSystemState(entry.Applied, desired)
+            & eligible;
+        if (fields == PR08ShieldSystemFields.None)
+            return true;
+
+        _host.WritePR08ShieldSystemState(generatedOwner, desired, fields);
+        entry.Applied = MergePR08ShieldSystemState(entry.Applied, desired, fields);
+        entry.DirtyFields = UpdatePR08DirtyFields(
+            entry.DirtyFields,
+            entry.Original,
+            desired,
+            fields);
+        return true;
+    }
+
+    private void RemoveLostPR08ShieldSystem(object generatedOwner, object binding)
+    {
+        if (_pr08ShieldSystemOwners.Remove(
+                generatedOwner,
+                out GeneratedOwnerLedger<PR08ShieldSystemState>.Entry lost)
+            && ReferenceEquals(lost.Publication, binding))
+        {
+            RecordPending(
+                PrayerRuntimeGates.PR08Id,
+                PrayerRuntimeGates.PR08ShieldSystemState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR08Id}` " +
+                $"({PrayerRuntimeGates.PR08ShieldSystemState}) could not be kept active: " +
+                "a generated shield-system owner is destroyed, replaced, or unreachable; " +
+                "runtime result is pending.");
+        }
+    }
+
+    private bool DiagnoseLostPR08ShieldChildren(
+        object generatedOwner,
+        GeneratedOwnerLedger<PR08ShieldSystemState>.Entry entry,
+        bool report)
+    {
+        bool lost = false;
+        if (!_host.IsPR08ShieldChildAlive(
+                generatedOwner,
+                0,
+                entry.Original.FirstShield.Owner))
+        {
+            lost = true;
+            ReportPR08LostShieldChild(entry.Applied.FirstShield, 0, "first native child", report);
+        }
+        if (!_host.IsPR08ShieldChildAlive(
+                generatedOwner,
+                1,
+                entry.Original.SecondShield.Owner))
+        {
+            lost = true;
+            ReportPR08LostShieldChild(entry.Applied.SecondShield, 1, "second native child", report);
+        }
+        return lost;
+    }
+
+    private void ReportPR08LostShieldChild(
+        PR08ShieldChildState child,
+        int childIndex,
+        string nativePosition,
+        bool report)
+    {
+        if (child.StrengthLost)
+            return;
+
+        child.StrengthLost = true;
+        if (!report)
+            return;
+
+        RecordPending(
+            PrayerRuntimeGates.PR08Id,
+            PrayerRuntimeGates.PR08ShieldSystemState,
+            PR08LostShieldChildDiagnostic(childIndex, nativePosition));
+    }
+
+    private static string PR08LostShieldChildDiagnostic(int childIndex, string nativePosition)
+    {
+        return
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR08Id}` " +
+            $"({PrayerRuntimeGates.PR08ShieldSystemState}): generated shield child {childIndex} " +
+            $"({nativePosition}) is missing, destroyed, or replaced; its original Strength " +
+            "cannot be restored on that child, and no replacement is written or resurrected; " +
+            "runtime result is pending.";
     }
 
     private static PR08ShieldSystemState MergePR08ShieldSystemState(
@@ -1177,6 +1357,10 @@ internal sealed class PrayerRuntimeStatePort
             merged.FollowSpeed = desired.FollowSpeed;
         if ((fields & PR08ShieldSystemFields.DeployTime) != 0)
             merged.DeployTime = desired.DeployTime;
+        if ((fields & PR08ShieldSystemFields.FirstShieldStrength) != 0)
+            merged.FirstShield.Strength = desired.FirstShield.Strength;
+        if ((fields & PR08ShieldSystemFields.SecondShieldStrength) != 0)
+            merged.SecondShield.Strength = desired.SecondShield.Strength;
         return merged;
     }
 
@@ -1193,6 +1377,10 @@ internal sealed class PrayerRuntimeStatePort
             desired.FollowSpeed = overrides.FollowSpeed.Value;
         if (overrides.DeployTime.HasValue)
             desired.DeployTime = overrides.DeployTime.Value;
+        if (overrides.FirstShieldStrength.HasValue)
+            desired.FirstShield.Strength = overrides.FirstShieldStrength.Value;
+        if (overrides.SecondShieldStrength.HasValue)
+            desired.SecondShield.Strength = overrides.SecondShieldStrength.Value;
         return desired;
     }
 
@@ -1209,6 +1397,10 @@ internal sealed class PrayerRuntimeStatePort
             fields |= PR08ShieldSystemFields.FollowSpeed;
         if (applied.DeployTime != desired.DeployTime)
             fields |= PR08ShieldSystemFields.DeployTime;
+        if (applied.FirstShield.Strength != desired.FirstShield.Strength)
+            fields |= PR08ShieldSystemFields.FirstShieldStrength;
+        if (applied.SecondShield.Strength != desired.SecondShield.Strength)
+            fields |= PR08ShieldSystemFields.SecondShieldStrength;
         return fields;
     }
 
@@ -1226,6 +1418,10 @@ internal sealed class PrayerRuntimeStatePort
             dirtyFields = SetDirtyBit(dirtyFields, (int)PR08ShieldSystemFields.FollowSpeed, original.FollowSpeed != desired.FollowSpeed);
         if ((changed & PR08ShieldSystemFields.DeployTime) != 0)
             dirtyFields = SetDirtyBit(dirtyFields, (int)PR08ShieldSystemFields.DeployTime, original.DeployTime != desired.DeployTime);
+        if ((changed & PR08ShieldSystemFields.FirstShieldStrength) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR08ShieldSystemFields.FirstShieldStrength, original.FirstShield.Strength != desired.FirstShield.Strength);
+        if ((changed & PR08ShieldSystemFields.SecondShieldStrength) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR08ShieldSystemFields.SecondShieldStrength, original.SecondShield.Strength != desired.SecondShield.Strength);
         return dirtyFields;
     }
 
@@ -1668,6 +1864,7 @@ internal sealed class PrayerRuntimeStatePort
             _pr08ShieldSystemOwners.TakeEntriesFor(binding);
 
         int lostOwners = 0;
+        var lostChildDiagnostics = new List<string>();
         foreach (GeneratedOwnerLedger<PR08ShieldSystemState>.Entry entry in entries)
         {
             if (!_host.IsPR08ShieldSystemAlive(entry.GeneratedOwner))
@@ -1677,17 +1874,45 @@ internal sealed class PrayerRuntimeStatePort
             }
 
             PR08ShieldSystemFields dirtyFields = (PR08ShieldSystemFields)entry.DirtyFields;
-            if (dirtyFields != PR08ShieldSystemFields.None)
+            PR08ShieldSystemFields fieldsToRestore =
+                dirtyFields & PR08ShieldSystemFields.SystemFields;
+            PR08ShieldSystemOverride overrides = binding.PR08ShieldSystemOverride;
+            bool manageChildren = overrides.FirstShieldStrength.HasValue
+                || overrides.SecondShieldStrength.HasValue
+                || (dirtyFields & PR08ShieldSystemFields.ShieldStrengths) != 0;
+            if (manageChildren)
+            {
+                AddPR08RestorableChildField(
+                    entry,
+                    0,
+                    "first native child",
+                    PR08ShieldSystemFields.FirstShieldStrength,
+                    dirtyFields,
+                    ref fieldsToRestore,
+                    lostChildDiagnostics);
+                AddPR08RestorableChildField(
+                    entry,
+                    1,
+                    "second native child",
+                    PR08ShieldSystemFields.SecondShieldStrength,
+                    dirtyFields,
+                    ref fieldsToRestore,
+                    lostChildDiagnostics);
+            }
+
+            if (fieldsToRestore != PR08ShieldSystemFields.None)
             {
                 _host.RestorePR08ShieldSystemState(
                     entry.GeneratedOwner,
                     entry.Original,
-                    dirtyFields);
+                    fieldsToRestore);
             }
         }
 
-        if (lostOwners == 0)
+        if (lostOwners == 0 && lostChildDiagnostics.Count == 0)
             return PrayerRuntimeReleaseResult.RestoredResult;
+        if (lostOwners == 0)
+            return PrayerRuntimeReleaseResult.PendingResult(lostChildDiagnostics[0]);
 
         string carryPrefix = recreatedTarget
             ? "could not be carried to a recreated Prayer target"
@@ -1750,6 +1975,41 @@ internal sealed class PrayerRuntimeStatePort
             PrayerRuntimeGates.PR101GuardianState,
             diagnostic);
         return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
+    }
+
+    private void AddPR08RestorableChildField(
+        GeneratedOwnerLedger<PR08ShieldSystemState>.Entry entry,
+        int childIndex,
+        string nativePosition,
+        PR08ShieldSystemFields bit,
+        PR08ShieldSystemFields dirtyFields,
+        ref PR08ShieldSystemFields fieldsToRestore,
+        List<string> lostChildDiagnostics)
+    {
+        PR08ShieldChildState original = childIndex == 0
+            ? entry.Original.FirstShield
+            : entry.Original.SecondShield;
+        if (_host.IsPR08ShieldChildAlive(entry.GeneratedOwner, childIndex, original.Owner))
+        {
+            if ((dirtyFields & bit) != 0)
+                fieldsToRestore |= bit;
+            return;
+        }
+
+        PR08ShieldChildState applied = childIndex == 0
+            ? entry.Applied.FirstShield
+            : entry.Applied.SecondShield;
+        bool alreadyReported = applied.StrengthLost;
+        ReportPR08LostShieldChild(applied, childIndex, nativePosition, false);
+        string childDiagnostic = PR08LostShieldChildDiagnostic(childIndex, nativePosition);
+        if (!alreadyReported)
+        {
+            RecordPending(
+                PrayerRuntimeGates.PR08Id,
+                PrayerRuntimeGates.PR08ShieldSystemState,
+                childDiagnostic);
+        }
+        lostChildDiagnostics.Add(childDiagnostic);
     }
 
     /// <summary>

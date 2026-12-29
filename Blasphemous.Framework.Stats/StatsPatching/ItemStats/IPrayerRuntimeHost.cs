@@ -114,13 +114,34 @@ internal interface IPrayerRuntimeHost
     bool IsPR08ShieldSystemAlive(object generatedOwner);
 
     /// <summary>
-    /// Reads the original PR08 generated shield-system inputs before the binding's first write.
+    /// Whether the captured generated shield-child handle still occupies its captured native
+    /// child slot in the same live shield system. A destroyed, replaced, or moved child is not
+    /// alive; this query never creates or rebinds a child.
+    /// </summary>
+    bool IsPR08ShieldChildAlive(object generatedOwner, int childIndex, object capturedChild);
+
+    /// <summary>
+    /// Resolves which of the two native shield-child slots currently contains exactly
+    /// <paramref name="shieldChild"/>. Returns <c>false</c> when the child is not a unique first
+    /// or second child of the live generated system; callers must not guess an index.
+    /// </summary>
+    bool TryResolvePR08ShieldChildIndex(
+        object generatedOwner,
+        object shieldChild,
+        out int childIndex);
+
+    /// <summary>
+    /// Reads the original PR08 generated shield-system inputs and both native-order shield-child
+    /// handles and Strength values before the binding's first write. A missing child has a null
+    /// captured handle and zero Strength; it is diagnosed only when Strength management needs it.
     /// </summary>
     PR08ShieldSystemState ReadPR08ShieldSystemState(object generatedOwner);
 
     /// <summary>
-    /// Writes only the supplied PR08 generated shield-system inputs. Fields outside
-    /// <paramref name="fields"/> keep their native values.
+    /// Writes only the supplied PR08 generated shield-system inputs or per-child Strength values.
+    /// Fields outside <paramref name="fields"/> keep their native values. A child Strength bit
+    /// writes only to the captured live child at that slot, never to a replacement or destroyed
+    /// handle; the host must reject a stale child write rather than recreate it.
     /// </summary>
     void WritePR08ShieldSystemState(
         object generatedOwner,
@@ -128,7 +149,9 @@ internal interface IPrayerRuntimeHost
         PR08ShieldSystemFields fields);
 
     /// <summary>
-    /// Restores the captured original PR08 generated shield-system inputs on a live owner.
+    /// Restores the captured original PR08 generated shield-system inputs and per-child Strength
+    /// values on still-live owners. Each child is restored through its own captured identity and
+    /// slot; a missing child is never resurrected.
     /// </summary>
     void RestorePR08ShieldSystemState(
         object generatedOwner,
@@ -266,8 +289,31 @@ internal sealed class PR09StormOverride
 }
 
 /// <summary>
-/// The four numeric inputs carried by one generated PR08 <c>PenitentShieldSystem</c> instance.
-/// Instances are identified by reference, never by pooled prefab identity.
+/// One captured native-order child of a generated PR08 <c>PenitentShieldSystem</c>.
+/// <see cref="Owner"/> is an opaque host handle, <see cref="Strength"/> is its pre-override
+/// original, and <see cref="StrengthLost"/> records an already-diagnosed missing or replaced child.
+/// </summary>
+internal sealed class PR08ShieldChildState
+{
+    internal object Owner;
+    internal float Strength;
+    internal bool StrengthLost;
+
+    internal PR08ShieldChildState Copy()
+    {
+        return new PR08ShieldChildState
+        {
+            Owner = Owner,
+            Strength = Strength,
+            StrengthLost = StrengthLost,
+        };
+    }
+}
+
+/// <summary>
+/// The four numeric inputs and two captured native-order children of one generated PR08
+/// <c>PenitentShieldSystem</c> instance. Instances are identified by reference, never by pooled
+/// prefab identity; each child is identified by reference and slot, never by ordinal alone.
 /// </summary>
 internal sealed class PR08ShieldSystemState
 {
@@ -275,6 +321,8 @@ internal sealed class PR08ShieldSystemState
     internal float Frequency;
     internal float FollowSpeed;
     internal float DeployTime;
+    internal PR08ShieldChildState FirstShield = new PR08ShieldChildState();
+    internal PR08ShieldChildState SecondShield = new PR08ShieldChildState();
 
     internal PR08ShieldSystemState Copy()
     {
@@ -284,14 +332,16 @@ internal sealed class PR08ShieldSystemState
             Frequency = Frequency,
             FollowSpeed = FollowSpeed,
             DeployTime = DeployTime,
+            FirstShield = FirstShield.Copy(),
+            SecondShield = SecondShield.Copy(),
         };
     }
 }
 
 /// <summary>
-/// Effective PR08 runtime tuning of generated shield-system inputs. A <c>null</c> field omits
-/// that override and leaves the native input untouched; an explicit zero is a supplied value.
-/// Per-shield Strength values are not part of this slice.
+/// Effective PR08 runtime tuning of generated shield-system inputs and the two independent
+/// generated shield-child Strength inputs. A <c>null</c> field omits that override and leaves the
+/// native input untouched; an explicit zero is a supplied value.
 /// </summary>
 internal sealed class PR08ShieldSystemOverride
 {
@@ -299,6 +349,8 @@ internal sealed class PR08ShieldSystemOverride
     internal float? Frequency;
     internal float? FollowSpeed;
     internal float? DeployTime;
+    internal float? FirstShieldStrength;
+    internal float? SecondShieldStrength;
 
     internal bool HasAnyValue
     {
@@ -307,7 +359,9 @@ internal sealed class PR08ShieldSystemOverride
             return Radius.HasValue
                 || Frequency.HasValue
                 || FollowSpeed.HasValue
-                || DeployTime.HasValue;
+                || DeployTime.HasValue
+                || FirstShieldStrength.HasValue
+                || SecondShieldStrength.HasValue;
         }
     }
 
@@ -319,7 +373,9 @@ internal sealed class PR08ShieldSystemOverride
         return Radius == other.Radius
             && Frequency == other.Frequency
             && FollowSpeed == other.FollowSpeed
-            && DeployTime == other.DeployTime;
+            && DeployTime == other.DeployTime
+            && FirstShieldStrength == other.FirstShieldStrength
+            && SecondShieldStrength == other.SecondShieldStrength;
     }
 }
 
@@ -334,7 +390,11 @@ internal enum PR08ShieldSystemFields
     Frequency = 2,
     FollowSpeed = 4,
     DeployTime = 8,
-    All = Radius | Frequency | FollowSpeed | DeployTime,
+    FirstShieldStrength = 16,
+    SecondShieldStrength = 32,
+    SystemFields = Radius | Frequency | FollowSpeed | DeployTime,
+    ShieldStrengths = FirstShieldStrength | SecondShieldStrength,
+    All = SystemFields | ShieldStrengths,
 }
 
 /// <summary>

@@ -303,7 +303,7 @@ Prayer and reason, no gate override publishes, and the native behavior remains v
    outcomes match vanilla and no PR201/PR202 override is published. Deactivating all probes
    returns both gates to vanilla.
 
-## PR08 generated shield-system inputs (ticket #163)
+## PR08 generated shield-system inputs and shield-child Strength (tickets #163/#164)
 
 ### Static evidence and scope
 
@@ -319,22 +319,49 @@ repository, not executable evidence):
   `OnObjectReuse` calls `DeployShields(deployTime)`, which configures the shield's
   `CircularMovingObjects` and starts deployment toward `Radious`; `LateUpdate` follows the
   player using `Time.deltaTime * FollowSpeed`. No other read of these four inputs was found.
-- The framework adds no per-shield `Strength` override. Both native shield children retain
-  their Strength behavior in this slice; per-shield Strength tuning is deferred to #164.
+- The system's `CircularMovingObjects.ObjectList` is the ordered native child list. Its two
+  generated `PenitentShield` children each have their own public `Strength`; the exported
+  PR08 prefab value is `18` for both. `PenitentShield.Attack(Hit)` reads that child's
+  `Strength` into `weapondHit.DamageAmount = Strength * PrayerStrengthMultiplier.Final`.
+  No other read of child `Strength` was found, so a new value cannot affect a hit that
+  already read it.
+- Ticket #163's four system inputs do not write child `Strength`. Ticket #164 adds only the
+  ordered two-slot child override below: the port captures each observed live system and
+  both original child references and strengths before any write, then each child's own
+  non-omitted value is written only immediately before that still-captured live child's
+  native `Attack` read. Release removes the publication first and restores each dirty,
+  still-live originally captured child independently; it never writes a replacement or
+  resurrects a destroyed/missing child. A missing or replaced managed child is diagnosed as
+  runtime-pending while a live sibling can still receive or restore its own value. Multiple
+  systems are isolated by system and child reference identity. System-only tuning neither
+  writes nor diagnoses children.
 - The production hooks are `PenitentShieldSystem_OnObjectReuse_PR08GeneratedOwner_Patch`
-  (prefix before native `OnObjectReuse`, permitting all four inputs) and
+  (prefix before native `OnObjectReuse`, synchronizing only the four system inputs),
   `PenitentShieldSystem_LateUpdate_PR08GeneratedOwner_Patch` (prefix before native
-  `LateUpdate`, permitting `FollowSpeed` only). They call the port's generated-owner
-  synchronization and never suppress the native method. With no active native-PR08 binding
-  they perform no host read or write. Unit tests fake the host and call the port directly;
-  they neither execute these Harmony prefixes nor create real shield systems in Unity.
+  `LateUpdate`, synchronizing `FollowSpeed` only), and the #164
+  `PenitentShield_Attack_PR08GeneratedOwner_Patch` (prefix before native
+  `PenitentShield.Attack`, resolving the attacking child by identity to its captured system
+  and slot and synchronizing only that slot's Strength). All are void, never suppress the
+  native method, and do nothing without a published native-PR08 binding and applicable
+  managed input. Unit tests fake the host and call the port directly; metadata checks only
+  inspect the added hook's shape. Automated tests neither execute these Harmony prefixes
+  nor create real shield systems in Unity. All live rows below remain `PENDING`.
 
 The typed JSON section is owned only by native PR08. `radius` maps to `Radious`; the other
-keys are `frequency`, `followSpeed`, and `deployTime`. Each is a nullable finite,
-non-negative number. Omission or `null` keeps the captured native input; an explicit zero is
-supplied. The framework intentionally adds no balance upper bound here. No tuning value is
-written at activation: this section affects only native PR08-created generated owners
-observed through the production hooks.
+system keys are `frequency`, `followSpeed`, and `deployTime`, each a nullable finite,
+non-negative number. `shieldStrength` is an optional ordered array of exactly two slots,
+`[first, second]`, corresponding to the two children in native order. Each slot is a finite,
+non-negative number or `null`; omitting the key or a null slot leaves that native child
+untouched, and an explicit zero is a supplied value. Wrong shapes (scalar, string, object,
+wrong length, or non-number slots), negative/non-finite slots, unknown fields and declarations
+on another Prayer or non-Prayer produce concrete diagnostics and reject publication of the
+whole section; unknown names are never aliased or remapped. The framework intentionally
+adds no balance upper bound. No tuning value is written at activation: capture and
+publication do not mutate an existing generated system or child. System inputs affect only
+native reads on PR08-created generated owners observed through the production hooks; child
+Strength affects only each captured live child's next native Attack read. An update waits
+for that child's next hit and the previous effective value remains until then or until
+release.
 
 ### Local PR08 probe
 
@@ -354,7 +381,8 @@ rules as the PR04 checks above. Example probe document:
           "radius": 3.5,
           "frequency": 1.4,
           "followSpeed": 9,
-          "deployTime": 0.75
+          "deployTime": 0.75,
+          "shieldStrength": [24, 42]
         }
       }
     }
@@ -368,7 +396,10 @@ Keep a save where PR08 is owned and can be equipped. Register, activate, and dea
 omitted, partial, zero, and invalid variants; competing active claims for PR08 are
 diagnosed conflicts, not stacked inputs. Never commit or ship a probe. Visual observations
 alone may not isolate every field; when instrumentation is unavailable, record that row as
-not exercised instead of inferring a live result from the unit tests.
+not exercised instead of inferring a live result from the unit tests. In this full probe
+the first native child is assigned `24` and the second `42`; adjust only the probe in a
+separate restart or supported re-application, never by editing a save, prefab, or runtime
+state directly.
 
 ### P1. Omitted section and individual omitted keys remain native
 
@@ -377,8 +408,9 @@ not exercised instead of inferring a live result from the unit tests.
 2. Cast PR08 under the same conditions and observe deployment, orbit radius, orbit frequency,
    follow responsiveness, and shield Strength relative to an unpatched baseline.
 3. Confirm no runtime diagnostic is logged. For partial tuning, only the supplied input may
-   differ; every omitted input keeps its captured native value. With no supplied input no
-   binding is published and no generated owner is read or written.
+   differ; every omitted input keeps its captured native value, including each omitted or
+   null shield-Strength slot. With no supplied input no binding is published and no generated
+   owner is read or written.
 
 ### P2. Activation publishes only; values reach the next native deploy or frame read
 
@@ -388,15 +420,17 @@ not exercised instead of inferring a live result from the unit tests.
 2. If an observer/debugger is available, inspect a captured `PenitentShieldSystem` before its
    first hooked read: its originals must remain intact, and after native `OnObjectReuse`
    reads it, the four inputs should be `3.5 / 1.4 / 9 / 0.75`. Otherwise record only visible
-   differences in deployment time, orbit radius, orbit frequency, and follow response;
-   Strength must remain vanilla.
+   differences in deployment time, orbit radius, orbit frequency, and follow response.
+   If neither child has yet executed a native Attack, both captured Strengths must still be
+   their original values and no eager Strength write should be visible. Confirm each child's
+   own first Attack read through P11 below; do not expect Strength to change at deploy.
 3. Change only `followSpeed` in a later probe (after activation) and inspect/observe that the
    changed value reaches the live owner on the next native frame read. Changes to `radius`,
    `frequency`, or `deployTime` are expected from static source to wait for the next native
    deploy rather than rewriting an in-flight deployment. Record the actual observed timing
    and do not generalize beyond it.
 
-### P3. Explicit zero and exact-original values
+### P3. Explicit zero and exact-original system values
 
 1. Restart with a local probe containing `deployTime: 0` or `followSpeed: 0` (numeric zero,
    not null or omitted). Activate and cast PR08. Observe what the shield actually does and
@@ -427,7 +461,9 @@ not exercised instead of inferring a live result from the unit tests.
    the earlier deploy; do not claim a visible restoration you could not observe. Confirm the
    publication is removed and no further override is injected.
 3. Cast PR08 again after deactivation: new native deploy/read behavior must match vanilla.
-   Shield Strength and unrelated Prayer behavior must remain untouched throughout.
+   Unrelated Prayer behavior must remain untouched throughout. For the full probe, use P15
+   to observe child Strength: only dirty live captured children restore their own originals
+   on release, and a child that never had a different effective Strength was not written.
 
 ### P6. Isolation across Prayers and the zero-patch path
 
@@ -445,9 +481,9 @@ not exercised instead of inferring a live result from the unit tests.
    diagnostics, doubled values, or lingering override appears.
 2. Change level or reload while active. The normal item pass re-establishes PR08 ownership
    on any recreated Prayer target; cast and confirm the supplied inputs again, with newly
-   created shield owners captured from their own pre-write originals. If an older shield
-   owner is lost during the transition, record the pending diagnostic below rather than
-   expecting restoration across the level boundary.
+   created shield owners and both child references/strengths captured from their own
+   pre-write originals. If an older shield owner is lost during the transition, record the
+   pending diagnostic below rather than expecting restoration across the level boundary.
 3. Activate two local PR08 probes; only the first active claimant may publish and the
    conflict is logged. Deactivate the winner, then confirm the remaining active probe can
    publish cleanly.
@@ -460,31 +496,198 @@ generic changes on that entry still apply.
 
 1. Mismatch: target `PR09` (or another native Prayer) with a `pr08` section. Expect
    `Rejecting Prayer runtime tuning on PR09 ... declares the PR08 shield-system radius,
-   frequency, follow speed and deploy time tuning owned only by native Prayer PR08 ... native
-   Prayer ids are never remapped.`
+   frequency, follow speed and deploy time, and generated shield-child Strength values in
+   native child order tuning owned only by native Prayer PR08 ... native Prayer ids are never
+   remapped.` The same ownership rule covers a `pr08` section containing only `shieldStrength`.
 2. Non-Prayer: target an item such as `RB01` with the same section. Expect
    `... runtime tuning is valid only on a native Prayer.`
-3. Unknown field: include `"shieldStrength": 18` or another untyped member inside `pr08`.
-   Expect an `unsupported PR08 runtime tuning field(s)` diagnostic naming it and `never
-   remapped`; it must not act as an alias, omission, or Strength override. Do not expect a
-   per-shield Strength effect from #163; that tuning belongs to #164.
+3. Unknown field: include an untyped system member such as `strength: 18` inside `pr08` and
+   keep all supported required inputs null or omitted. Expect an `unsupported PR08 runtime
+   tuning field(s)` diagnostic naming it and `never remapped`; it must not act as an alias,
+   omission, or Strength override. The #164 typed field and its own rejection matrix are P10.
 4. Invalid typed value: use a negative number such as `radius: -1` (and any nonfinite JSON
    value the reader accepts). Expect a diagnostic naming the PR08 state/field and a finite,
-   non-negative requirement; no host read or write occurs.
+   non-negative requirement; no host read or write occurs. Invalid `shieldStrength` slots
+   are covered separately in P10.
 
 ### P9. Destroyed, replaced, or unreachable owner is runtime-pending
 
 Do not manufacture this by editing save data. If a natural transition or debugger-aided
 inspection during ordinary play can show a captured generated owner destroyed or unreachable
 before release, deactivate or let the next relevant native hook observe it. Expect a
-diagnostic naming `PR08`, `shield-system radius, frequency, follow speed and deploy time`,
-the lost owner, and `runtime result is pending.` Any still-live owner must be restored to
-its captured dirty inputs, while the overall release/result is reported as pending, never
-as full restoration. The publication must be gone and future casts must not receive new
-injections. If one lost owner occurs while another remains live or a replacement is later
-captured, record the live owner's observed behavior and note that the earlier pending record
-remains. If this cannot be observed in live play, record `PENDING`; fake-host tests cover
-the branch only.
+   diagnostic naming `PR08`, `shield-system radius, frequency, follow speed and deploy time,
+   and generated shield-child Strength values in native child order`, the lost owner, and
+   `runtime result is pending.` Any still-live owner must be restored to its captured dirty
+   inputs, while the overall release/result is reported as pending, never as full restoration.
+   The publication must be gone and future casts must not receive new injections. If one
+   lost owner occurs while another remains live or a replacement is later captured, record
+   the live owner's observed behavior and note that the earlier pending record remains. A
+   lost individual child of a still-live managed system is P16. If this cannot be observed
+   in live play, record `PENDING`; fake-host tests cover the branch only.
+
+### P10. Typed shieldStrength shape, slots, ownership, and unknown fields
+
+All #164 live rows P10-P17 are **PENDING**. Use a separate local-only uncommitted probe and a
+clean restart (or supported non-hot-reload reload) for each variant. Confirm rejection logs
+name the item and reason, no PR08 binding publishes, no generated shield child is written,
+and unrelated generic patches on the same entry still behave normally. Do not paste a
+changed document over a live binding or claim automatic reload.
+
+1. Accepted shapes are an omitted key, `null`, and an array of exactly two numeric-or-null
+   slots. Probe `[24,42]`, `[null,30]`, `[24,null]`, `[0,30]`, and `[null,null]` separately.
+   Expect no shape rejection for any of these; their live effects are P11, P12, and P15.
+2. Wrong shapes: probe scalar `18`, a string, an object such as
+   `{"first":24,"second":42}`, one-element `[24]`, three-element `[24,42,30]`,
+   non-number elements such as `["24",42]` or `[false,42]`, and an array in an object/string
+   slot. Expect a diagnostic naming `PR08`, the state, `field shieldStrength`, and that it
+   `must be a JSON array of exactly two slots [first,second] in native shield-child order;
+   each slot must be a number or null`. No partial slot or the rest of the section publishes.
+3. Invalid numeric slots: probe `[-1,42]`, `[24,-1]`, and non-finite literals only if the
+   JSON reader accepts them. Expect a diagnostic naming `shieldStrength[0]` or
+   `shieldStrength[1]`, the offending value, and `must be a finite, non-negative number`.
+   Reject the whole publication even if the sibling slot and system inputs are valid.
+   Explicit `0` must not produce this diagnostic; it is a supplied value handled in P12.
+4. Wrong owner: put the same `pr08` section with `shieldStrength: [24,42]` on `PR09` (or
+   another native Prayer). Expect the ownership diagnostic naming the PR08 shield-system
+   and generated shield-child Strength state, `owned only by native Prayer PR08`, and
+   `native Prayer ids are never remapped`. On a non-Prayer item expect `runtime tuning is
+   valid only on a native Prayer`. Neither a wrong prayer nor a non-prayer may read or write
+   generated shield children.
+5. Unknown fields: inside a PR08 `pr08` section, separately probe `shieldStrengths: [24,30]`,
+   `strength: 24`, `first: 24`, `second: 42`, and an unrelated name. Expect `unsupported
+   PR08 runtime tuning field(s)` naming the supplied field(s) and `unknown fields are never
+   remapped.` They must not act as aliases, omission, system inputs, or child Strength.
+
+### P11. Each child receives its own Strength at its next native Attack
+
+1. Record an unpatched PR08 baseline first: where an observer/debugger can identify native
+   child index 0 and 1 and inspect the child plus the `Hit` passed to `Attack`, record each
+   original `Strength` (exported prefab value `18`) and raw `DamageAmount`. Do not edit the
+   prefab, save, or child field to create the baseline.
+2. Restart with the full probe `[24,42]` active and cast PR08. Before either child attacks,
+   inspect both captured children in `CircularMovingObjects.ObjectList` order. Both must
+   still have their original Strength and no eager deploy-time write; the four system inputs
+   follow P2 independently.
+3. Trigger or wait for a native Attack from child 0 only. Immediately before/after that
+   `Attack` reads Strength, child 0 should be `24` and its resulting raw `DamageAmount`
+   should be `24 * PrayerStrengthMultiplier.Final`; child 1 must still be its original
+   Strength because its own Attack has not occurred. A repeated child-0 hit keeps `24` and
+   still does not write child 1.
+4. Let child 1 execute its first Attack. It should become `42` immediately before its
+   native read, with raw `DamageAmount = 42 * PrayerStrengthMultiplier.Final`; child 0 stays
+   `24`. Repeat with a fresh cast and child 1 attacking first to confirm the second child is
+   not dependent on the first child's hit.
+5. Confirm the multiplier itself is unchanged from the baseline. If native child identity,
+   entry/exit Strength, or raw `DamageAmount` cannot be isolated, record that row as not
+   exercised/PENDING rather than inferring per-child delivery from on-screen damage alone.
+
+### P12. Partial slots, explicit zero, and exact-original child values
+
+1. With `[null,30]`, let each child attack repeatedly. Child 0 must remain at its own
+   original Strength and never be written or restored as dirty; child 1 should receive `30`
+   on its first Attack. Repeat with `[24,null]` to confirm the first slot is independent.
+2. With `[0,30]`, confirm zero is accepted without a shape, negative-value, or omission
+   diagnostic. On child 0's next Attack its Strength should be `0` and raw damage should be
+   `0 * PrayerStrengthMultiplier.Final` (`0` for a finite multiplier); child 1 independently
+   receives `30`. Confirm the pre-Attack value was not eagerly zeroed at deploy.
+3. With `[18,30]` (or using the actually observed original Strength in slot 0), the first
+   child already equals its original and must not be dirty or written; only child 1 receives
+   `30` and restores to its original `18` on release. If a write/restore observer is
+   unavailable, do not claim the no-write branch from equal values alone.
+4. With `[null,null]` or `shieldStrength: null` and no other tuning, a binding with no
+   effective input need not publish; both children remain native. With system inputs also
+   supplied, P17's system-only child behavior applies.
+
+### P13. Repeat, update, release, and reapply are idempotent; updates wait for next hits
+
+1. With the full probe active and both children already at `[24,42]`, repeat their native
+   Attacks and repeat the normal activation request for the same values. Values must stay
+   per-child `24`/`42` with no doubling, cross-slot copying, or additional effective layer.
+2. Only if an approved local-only harness exists that republishes changed
+   `runtimeTuning.pr08.shieldStrength` through the normal apply/acquire path without release:
+   after both children have hit, publish `[30,35]`. Child 0 must retain `24` until its own
+   next Attack, then use `30`; child 1 must retain `42` until its own next Attack, then use
+   `35`. Before hit, changing the desired input must not eagerly write either child. Do not
+   use hot reload or direct field mutation to simulate this. If no such supported path can
+   be exercised, record this update-timing row as not exercised/PENDING; automated fake-host
+   tests cover it only.
+3. Deactivate while the binding is active, then repeat deactivation. Observe one clean
+   restore of each dirty live child to its own original, no duplicate pending diagnostic,
+   and no subsequent Attack receiving an injected Strength. Activate again and cast anew:
+   freshly generated systems and both children are captured from their new pre-write
+   originals, then receive `24`/`42` again on their own next hits. A normal lifecycle
+   revert/reapply may be used instead of the explicit command if it is the supported path.
+
+### P14. Multiple generated shield systems keep identity and restore isolation
+
+1. If ordinary play can naturally leave two or more generated PR08 `PenitentShieldSystem`
+   instances alive together, activate the full probe and use an observer to record each
+   system reference and its two ordered child references before their first hits. If normal
+   play cannot present simultaneous owners, record multiplicity as not exercised/PENDING and
+   rely only on the fake-host tests.
+2. With multiple live systems, trigger child 0 in only the first system. Only that captured
+   child should receive its slot value `24`; every child of the second system must keep its
+   own original until that particular child's next Attack. Then let the second system's
+   children hit and confirm each independently reaches `24`/`42`; neither system's values
+   are copied by array position from the other.
+3. Deactivate while both systems remain live. Each dirty captured child must restore to its
+   own original independently; one lost system or child must not prevent the other system's
+   live children from restoring (P16). The public JSON publishes one desired tuple to all
+   active PR08 systems, so do not claim different configured tuples per live instance from
+   this probe; distinct original/value isolation is covered by fake-host tests.
+
+### P15. Deactivate/revert restores dirty live children and stops future injection
+
+1. Start a fresh full-probe cast. Let only child 0 hit, verifying it reached `24` while
+   child 1 is still at its original. Deactivate (or perform the normal lifecycle revert)
+   while both children remain alive. Child 0 must return to its captured original on that
+   child; child 1 was never changed, so it must not be written as dirty or restored as a
+   different value. Trigger later Attacks from both: neither may receive the old override.
+2. Repeat with both children hit, reaching `24` and `42`, then release while both are live.
+   Restore each to its own original independently (the release performs restoration; it
+   must not wait for a future Attack). Confirm the publication is absent and future casts
+   with no probe behave like the unpatched baseline.
+3. Reapply the probe and verify the new live system/child captures before writes, its next
+   hit delivery, and restoration again. If field inspection or native write observation is
+   unavailable, record only observable behavior and leave unverified restoration as PENDING.
+
+### P16. Missing, destroyed, or replaced managed child: concrete pending, no resurrection
+
+1. Use only natural gameplay transitions or debugger-aided observation; never edit a save,
+   destroy/replace a child by artificial runtime mutation, or recreate one to force this
+   row. With a valid supplied `shieldStrength` (the full probe), a managed child that is
+   already absent at first capture, disappears or is replaced while active, or is found
+   lost on release must produce the concrete pending diagnostic on the next eligible hit or
+   on release. A report already made while active must not be duplicated as a second
+   diagnostic on release, but the release result is still pending.
+2. For a lost first slot expect a diagnostic naming `PR08`, the complete state
+   `shield-system radius, frequency, follow speed and deploy time, and generated shield-child
+   Strength values in native child order`, then `generated shield child 0 (first native
+   child) is missing, destroyed, or replaced; its original Strength cannot be restored on
+   that child, and no replacement is written or resurrected; runtime result is pending.`
+   For the second slot expect the same with `child 1 (second native child)`. If both slots
+   are lost, each concrete slot diagnostic is reported once.
+3. The lost child is never written to the supplied Strength and never restored, revived,
+   rebound by array position, or recreated. A replacement is a different reference: leave
+   its naturally created Strength untouched; it must not receive `24`/`42` and must not be
+   restored to the old child's original. Confirm live sibling child 1 still receives `42`
+   at its next hit and returns to its own original on release when child 0 is lost (reverse
+   for child 1 loss). The overall result stays pending, never a full-restore claim.
+4. If no natural disappearance/replacement can be observed live, record P16 as `PENDING`.
+   Fake-host tests exercise the missing/replaced branches but are not live evidence.
+
+### P17. System-only tuning never manages children; no other PR08 system field is added
+
+1. Activate a probe with only the four system inputs (no `shieldStrength`) and cast PR08.
+   Even though the system inputs change at their native reads, both children's Strength
+   must remain their own originals through repeated Attacks and through release; no child
+   Strength write, restore, or missing-child diagnostic may occur. If a natural child loss
+   happens under this system-only probe, it must not produce the P16 Strength diagnostic.
+2. Repeat the wrong-owner and unknown-field checks for any proposed extra PR08 system member
+   inside `pr08` (for example a damage or multiplier name). It is unsupported, diagnosed,
+   and never remapped; `PrayerStrengthMultiplier`, the native Attack formula, and unrelated
+   Prayers are not new PR08 system fields. This slice exposes only the four existing system
+   inputs plus the typed two-slot `shieldStrength` above.
 
 ## PR101 generated guardian inputs (ticket #166)
 
@@ -735,7 +938,7 @@ play, record `PENDING`; fake-host tests cover the branch only.
 | ModLog path | PENDING |
 | R1-R9 observed results and any deviations | PENDING |
 | G1-G6 observed results and any deviations | PENDING |
-| P1-P9 observed PR08 shield behavior and any deviations | PENDING |
+| P1-P17 observed PR08 shield-system and child-Strength behavior and any deviations | PENDING |
 | A1-A9 observed PR101 guardian behavior and any deviations | PENDING |
 | Screenshots/video or debugger notes | PENDING |
 | Verdict per row (pass / fail / not exercised) | PENDING |

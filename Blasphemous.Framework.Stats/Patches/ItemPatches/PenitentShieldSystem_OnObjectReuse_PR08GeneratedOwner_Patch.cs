@@ -23,6 +23,6 @@ internal static class PenitentShieldSystem_OnObjectReuse_PR08GeneratedOwner_Patc
     {
         PrayerRuntimeStatePort.Instance.SynchronizePR08ShieldSystem(
             __instance,
-            PR08ShieldSystemFields.All);
+            PR08ShieldSystemFields.SystemFields);
     }
 }

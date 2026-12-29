@@ -229,15 +229,46 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
     }
 
     /// <inheritdoc/>
+    public bool IsPR08ShieldChildAlive(object generatedOwner, int childIndex, object capturedChild)
+    {
+        if (childIndex < 0 || childIndex > 1 || !(capturedChild is PenitentShield child)
+            || !ReferenceEquals(ResolvePR08ShieldChild(generatedOwner, childIndex), child))
+        {
+            return false;
+        }
+
+        return IsUnityAlive(child)
+            && ResolvePR08ShieldChildIndex(generatedOwner, child) == childIndex;
+    }
+
+    /// <inheritdoc/>
+    public bool TryResolvePR08ShieldChildIndex(
+        object generatedOwner,
+        object shieldChild,
+        out int childIndex)
+    {
+        childIndex = -1;
+        if (!(shieldChild is PenitentShield child) || !IsPr08ShieldSystemAlive(generatedOwner))
+            return false;
+
+        childIndex = ResolvePR08ShieldChildIndex(generatedOwner, child);
+        return childIndex >= 0;
+    }
+
+    /// <inheritdoc/>
     public PR08ShieldSystemState ReadPR08ShieldSystemState(object generatedOwner)
     {
         PenitentShieldSystem shieldSystem = (PenitentShieldSystem)generatedOwner;
+        PenitentShield first = ResolvePR08ShieldChild(generatedOwner, 0);
+        PenitentShield second = ResolvePR08ShieldChild(generatedOwner, 1);
         return new PR08ShieldSystemState
         {
             Radius = shieldSystem.Radious,
             Frequency = shieldSystem.Frequency,
             FollowSpeed = shieldSystem.FollowSpeed,
             DeployTime = shieldSystem.deployTime,
+            FirstShield = CapturePR08ShieldChild(first),
+            SecondShield = CapturePR08ShieldChild(second),
         };
     }
 
@@ -256,6 +287,16 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
             shieldSystem.FollowSpeed = state.FollowSpeed;
         if ((fields & PR08ShieldSystemFields.DeployTime) != 0)
             shieldSystem.deployTime = state.DeployTime;
+        if ((fields & PR08ShieldSystemFields.FirstShieldStrength) != 0)
+        {
+            RequireLivePR08ShieldChild(generatedOwner, 0, state.FirstShield);
+            ((PenitentShield)state.FirstShield.Owner).Strength = state.FirstShield.Strength;
+        }
+        if ((fields & PR08ShieldSystemFields.SecondShieldStrength) != 0)
+        {
+            RequireLivePR08ShieldChild(generatedOwner, 1, state.SecondShield);
+            ((PenitentShield)state.SecondShield.Owner).Strength = state.SecondShield.Strength;
+        }
     }
 
     /// <inheritdoc/>
@@ -265,6 +306,73 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
         PR08ShieldSystemFields fields)
     {
         WritePR08ShieldSystemState(generatedOwner, original, fields);
+    }
+
+    private static PR08ShieldChildState CapturePR08ShieldChild(PenitentShield child)
+    {
+        return new PR08ShieldChildState
+        {
+            Owner = child,
+            Strength = ReferenceEquals(child, null) ? 0f : child.Strength,
+        };
+    }
+
+    private void RequireLivePR08ShieldChild(
+        object generatedOwner,
+        int childIndex,
+        PR08ShieldChildState captured)
+    {
+        if (captured == null
+            || !IsPR08ShieldChildAlive(generatedOwner, childIndex, captured.Owner))
+        {
+            throw new InvalidOperationException(
+                $"PR08 shield child {childIndex} is no longer the captured live child; " +
+                "the host will not write or resurrect a missing or replaced child.");
+        }
+    }
+
+    private static bool IsPr08ShieldSystemAlive(object generatedOwner)
+    {
+        return generatedOwner is PenitentShieldSystem shieldSystem
+            && IsUnityAlive(shieldSystem);
+    }
+
+    private static PenitentShield ResolvePR08ShieldChild(object generatedOwner, int childIndex)
+    {
+        if (childIndex < 0 || childIndex > 1 || !IsPr08ShieldSystemAlive(generatedOwner))
+            return null;
+
+        PenitentShieldSystem shieldSystem = (PenitentShieldSystem)generatedOwner;
+        CircularMovingObjects moving = shieldSystem.CircularMovingObjects;
+        if (!IsUnityAlive(moving) || moving.ObjectList == null
+            || childIndex >= moving.ObjectList.Count)
+        {
+            return null;
+        }
+
+        Transform childTransform = moving.ObjectList[childIndex];
+        if (!IsUnityAlive(childTransform))
+            return null;
+
+        PenitentShield child = childTransform.GetComponent<PenitentShield>();
+        return IsUnityAlive(child) ? child : null;
+    }
+
+    private static int ResolvePR08ShieldChildIndex(object generatedOwner, PenitentShield child)
+    {
+        if (ReferenceEquals(child, null) || !IsUnityAlive(child))
+            return -1;
+
+        int match = -1;
+        for (int index = 0; index < 2; index++)
+        {
+            if (!ReferenceEquals(ResolvePR08ShieldChild(generatedOwner, index), child))
+                continue;
+            if (match >= 0)
+                return -1;
+            match = index;
+        }
+        return match;
     }
 
     /// <inheritdoc/>

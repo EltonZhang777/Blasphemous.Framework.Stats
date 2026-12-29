@@ -117,9 +117,17 @@ namespace Blasphemous.Framework.Stats.Tests
             float radius = 2f,
             float frequency = 2f,
             float followSpeed = 3f,
-            float deployTime = 5f)
+            float deployTime = 5f,
+            float firstShieldStrength = 18f,
+            float secondShieldStrength = 18f)
         {
-            return new FakePR08ShieldSystem(radius, frequency, followSpeed, deployTime);
+            return new FakePR08ShieldSystem(
+                radius,
+                frequency,
+                followSpeed,
+                deployTime,
+                firstShieldStrength,
+                secondShieldStrength);
         }
 
         internal void DestroyPR08ShieldSystem(FakePR08ShieldSystem shieldSystem)
@@ -323,6 +331,55 @@ namespace Blasphemous.Framework.Stats.Tests
                 && shieldSystem.Alive;
         }
 
+        public bool IsPR08ShieldChildAlive(
+            object generatedOwner,
+            int childIndex,
+            object capturedChild)
+        {
+            if (childIndex < 0 || childIndex > 1
+                || !(generatedOwner is FakePR08ShieldSystem shieldSystem)
+                || !shieldSystem.Alive
+                || !(capturedChild is FakePR08ShieldChild child)
+                || !ReferenceEquals(child.OwnerSystem, shieldSystem)
+                || !child.Alive)
+            {
+                return false;
+            }
+
+            return ReferenceEquals(
+                childIndex == 0 ? shieldSystem.FirstShield : shieldSystem.SecondShield,
+                child);
+        }
+
+        public bool TryResolvePR08ShieldChildIndex(
+            object generatedOwner,
+            object shieldChild,
+            out int childIndex)
+        {
+            childIndex = -1;
+            if (!(generatedOwner is FakePR08ShieldSystem shieldSystem)
+                || !shieldSystem.Alive
+                || !(shieldChild is FakePR08ShieldChild child)
+                || !ReferenceEquals(child.OwnerSystem, shieldSystem)
+                || !child.Alive)
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(shieldSystem.FirstShield, child))
+                childIndex = 0;
+            if (ReferenceEquals(shieldSystem.SecondShield, child))
+            {
+                if (childIndex == 0)
+                {
+                    childIndex = -1;
+                    return false;
+                }
+                childIndex = 1;
+            }
+            return childIndex >= 0;
+        }
+
         public PR08ShieldSystemState ReadPR08ShieldSystemState(object generatedOwner)
         {
             FakePR08ShieldSystem fake = ExpectLivePR08(generatedOwner);
@@ -336,6 +393,8 @@ namespace Blasphemous.Framework.Stats.Tests
                 Frequency = fake.Frequency,
                 FollowSpeed = fake.FollowSpeed,
                 DeployTime = fake.DeployTime,
+                FirstShield = CapturePR08Child(fake.FirstShield),
+                SecondShield = CapturePR08Child(fake.SecondShield),
             };
         }
 
@@ -359,6 +418,10 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.FollowSpeed = state.FollowSpeed;
             if ((fields & PR08ShieldSystemFields.DeployTime) != 0)
                 fake.DeployTime = state.DeployTime;
+            if ((fields & PR08ShieldSystemFields.FirstShieldStrength) != 0)
+                WritePR08ChildStrength(fake, 0, state.FirstShield);
+            if ((fields & PR08ShieldSystemFields.SecondShieldStrength) != 0)
+                WritePR08ChildStrength(fake, 1, state.SecondShield);
         }
 
         public void RestorePR08ShieldSystemState(
@@ -381,6 +444,36 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.FollowSpeed = original.FollowSpeed;
             if ((fields & PR08ShieldSystemFields.DeployTime) != 0)
                 fake.DeployTime = original.DeployTime;
+            if ((fields & PR08ShieldSystemFields.FirstShieldStrength) != 0)
+                WritePR08ChildStrength(fake, 0, original.FirstShield);
+            if ((fields & PR08ShieldSystemFields.SecondShieldStrength) != 0)
+                WritePR08ChildStrength(fake, 1, original.SecondShield);
+        }
+
+        private static PR08ShieldChildState CapturePR08Child(FakePR08ShieldChild child)
+        {
+            if (child == null || !child.Alive)
+                return new PR08ShieldChildState();
+
+            return new PR08ShieldChildState
+            {
+                Owner = child,
+                Strength = child.Strength,
+            };
+        }
+
+        private void WritePR08ChildStrength(
+            FakePR08ShieldSystem fake,
+            int childIndex,
+            PR08ShieldChildState state)
+        {
+            if (!IsPR08ShieldChildAlive(fake, childIndex, state.Owner))
+            {
+                throw new InvalidOperationException(
+                    "The fake PR08 shield-child binding must not write a missing or replaced child.");
+            }
+
+            ((FakePR08ShieldChild)state.Owner).Strength = state.Strength;
         }
 
         public bool IsPR101GuardianAlive(object generatedOwner)
@@ -573,18 +666,91 @@ namespace Blasphemous.Framework.Stats.Tests
             float radius,
             float frequency,
             float followSpeed,
-            float deployTime)
+            float deployTime,
+            float firstShieldStrength,
+            float secondShieldStrength)
         {
             Radius = radius;
             Frequency = frequency;
             FollowSpeed = followSpeed;
             DeployTime = deployTime;
+            FirstShield = new FakePR08ShieldChild(this, firstShieldStrength);
+            SecondShield = new FakePR08ShieldChild(this, secondShieldStrength);
         }
 
         internal float Radius { get; set; }
         internal float Frequency { get; set; }
         internal float FollowSpeed { get; set; }
         internal float DeployTime { get; set; }
+        internal FakePR08ShieldChild FirstShield { get; private set; }
+        internal FakePR08ShieldChild SecondShield { get; private set; }
+        internal bool Alive { get; set; } = true;
+
+        internal FakePR08ShieldChild ReplaceShield(int childIndex, float strength = 18f)
+        {
+            var replacement = new FakePR08ShieldChild(this, strength);
+            if (childIndex == 0)
+            {
+                FirstShield.Alive = false;
+                FirstShield = replacement;
+            }
+            else if (childIndex == 1)
+            {
+                SecondShield.Alive = false;
+                SecondShield = replacement;
+            }
+            else
+            {
+                throw new ArgumentOutOfRangeException(nameof(childIndex));
+            }
+            return replacement;
+        }
+
+        internal void RemoveShield(int childIndex)
+        {
+            if (childIndex == 0)
+            {
+                FirstShield.Alive = false;
+                FirstShield = null!;
+            }
+            else if (childIndex == 1)
+            {
+                SecondShield.Alive = false;
+                SecondShield = null!;
+            }
+            else
+            {
+                throw new ArgumentOutOfRangeException(nameof(childIndex));
+            }
+        }
+
+        internal void DestroyShield(int childIndex)
+        {
+            if (childIndex == 0)
+            {
+                FirstShield.Alive = false;
+            }
+            else if (childIndex == 1)
+            {
+                SecondShield.Alive = false;
+            }
+            else
+            {
+                throw new ArgumentOutOfRangeException(nameof(childIndex));
+            }
+        }
+    }
+
+    internal sealed class FakePR08ShieldChild
+    {
+        internal FakePR08ShieldChild(FakePR08ShieldSystem ownerSystem, float strength)
+        {
+            OwnerSystem = ownerSystem;
+            Strength = strength;
+        }
+
+        internal FakePR08ShieldSystem OwnerSystem { get; }
+        internal float Strength { get; set; }
         internal bool Alive { get; set; } = true;
     }
 

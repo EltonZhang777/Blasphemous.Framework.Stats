@@ -196,8 +196,9 @@ public sealed class PR202PrayerRuntimeTuning
 /// <remarks>
 /// Each field is a nullable override for one input of the generated
 /// <c>PenitentShieldSystem</c> created by PR08's native shield path. Omission leaves the native
-/// input untouched, while an explicit value (including zero) is an active override. Per-shield
-/// Strength values belong to a separate slice and are not part of this section.
+/// input untouched, while an explicit value (including zero) is an active override.
+/// <see cref="shieldStrength"/> is an ordered two-slot array for the two generated
+/// <c>PenitentShield</c> children, matching their native child order.
 /// </remarks>
 public sealed class PR08PrayerRuntimeTuning
 {
@@ -226,6 +227,15 @@ public sealed class PR08PrayerRuntimeTuning
     public float? deployTime;
 
     /// <summary>
+    /// Optional per-child Strength overrides in native child order: slot 0 is the first child and
+    /// slot 1 is the second. A null slot or a null/absent array leaves that child's captured
+    /// native Strength untouched; explicit zero is a supplied value. The JSON value must be an
+    /// array of exactly two numbers or nulls.
+    /// </summary>
+    [JsonProperty("shieldStrength", NullValueHandling = NullValueHandling.Ignore)]
+    public PR08ShieldStrengthTuning shieldStrength;
+
+    /// <summary>
     /// Unknown fields are retained so the runtime port can reject them with a concrete
     /// diagnostic instead of silently treating a typo as an omission.
     /// </summary>
@@ -244,7 +254,11 @@ public sealed class PR08PrayerRuntimeTuning
             return radius.HasValue
                 || frequency.HasValue
                 || followSpeed.HasValue
-                || deployTime.HasValue;
+                || deployTime.HasValue
+                || (shieldStrength != null
+                    && (shieldStrength.first.HasValue
+                        || shieldStrength.second.HasValue
+                        || !shieldStrength.IsShapeValid));
         }
     }
 
@@ -333,5 +347,123 @@ public sealed class PR101PrayerRuntimeTuning
         var names = new List<string>(UnrecognizedMembers.Keys);
         names.Sort(StringComparer.Ordinal);
         return string.Join(", ", names.ToArray());
+    }
+}
+
+/// <summary>
+/// Ordered Strength overrides for the two generated PR08 shield children. <see cref="first"/>
+/// belongs to native child index 0 and <see cref="second"/> to index 1. Values are deliberately
+/// separate slots, never one shared scalar or an order-independent collection.
+/// </summary>
+[JsonConverter(typeof(PR08ShieldStrengthTuningConverter))]
+public sealed class PR08ShieldStrengthTuning
+{
+    /// <summary>
+    /// Optional Strength override for the first generated shield child (native index 0).
+    /// </summary>
+    public float? first;
+
+    /// <summary>
+    /// Optional Strength override for the second generated shield child (native index 1).
+    /// </summary>
+    public float? second;
+
+    internal string InvalidShapeReason { get; set; }
+
+    internal bool IsShapeValid
+    {
+        get { return string.IsNullOrEmpty(InvalidShapeReason); }
+    }
+}
+
+/// <summary>
+/// JSON contract for <see cref="PR08ShieldStrengthTuning"/>. Deserialization retains a concrete
+/// shape diagnostic on the typed wrapper so the runtime port can reject it during Acquire
+/// instead of silently dropping malformed input during item deserialization.
+/// </summary>
+public sealed class PR08ShieldStrengthTuningConverter : JsonConverter
+{
+    private const string Shape =
+        "must be a JSON array of exactly two slots `[first,second]` in native shield-child order; " +
+        "each slot must be a number or null";
+
+    /// <inheritdoc/>
+    public override bool CanConvert(Type objectType)
+    {
+        return objectType == typeof(PR08ShieldStrengthTuning);
+    }
+
+    /// <inheritdoc/>
+    public override object ReadJson(
+        JsonReader reader,
+        Type objectType,
+        object existingValue,
+        JsonSerializer serializer)
+    {
+        JToken token = JToken.Load(reader);
+        var value = new PR08ShieldStrengthTuning();
+        if (token.Type == JTokenType.Null)
+            return null;
+
+        JArray array = token as JArray;
+        if (array == null || array.Count != 2)
+        {
+            value.InvalidShapeReason = Shape;
+            return value;
+        }
+
+        if (!TryReadSlot(array[0], out float? first))
+        {
+            value.InvalidShapeReason = Shape;
+            return value;
+        }
+        if (!TryReadSlot(array[1], out float? second))
+        {
+            value.InvalidShapeReason = Shape;
+            return value;
+        }
+
+        value.first = first;
+        value.second = second;
+        return value;
+    }
+
+    /// <inheritdoc/>
+    public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+    {
+        var tuning = (PR08ShieldStrengthTuning)value;
+        if (!tuning.IsShapeValid)
+            throw new JsonSerializationException(
+                "PR08 `shieldStrength` " + Shape + ".");
+
+        writer.WriteStartArray();
+        WriteSlot(writer, tuning.first);
+        WriteSlot(writer, tuning.second);
+        writer.WriteEndArray();
+    }
+
+    private static bool TryReadSlot(JToken token, out float? value)
+    {
+        if (token.Type == JTokenType.Null)
+        {
+            value = null;
+            return true;
+        }
+        if (token.Type == JTokenType.Integer || token.Type == JTokenType.Float)
+        {
+            value = token.Value<float>();
+            return true;
+        }
+
+        value = null;
+        return false;
+    }
+
+    private static void WriteSlot(JsonWriter writer, float? value)
+    {
+        if (value.HasValue)
+            writer.WriteValue(value.Value);
+        else
+            writer.WriteNull();
     }
 }

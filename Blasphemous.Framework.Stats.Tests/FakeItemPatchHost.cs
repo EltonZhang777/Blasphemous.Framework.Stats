@@ -28,7 +28,12 @@ namespace Blasphemous.Framework.Stats.Tests
             return target;
         }
 
-        internal void RemoveTarget(string itemId) => _targets.Remove(itemId);
+        internal void RemoveTarget(string itemId)
+        {
+            if (_targets.TryGetValue(itemId, out FakeItemTarget target))
+                target.Alive = false;
+            _targets.Remove(itemId);
+        }
 
         internal FakeItemTarget Target(string itemId) => _targets[itemId];
 
@@ -240,6 +245,7 @@ namespace Blasphemous.Framework.Stats.Tests
 
         internal string ItemId { get; }
         internal bool IsPrayer { get; }
+        internal bool Alive { get; set; } = true;
 
         internal bool CarryOnStart { get; set; }
         internal bool PreserveInNewGamePlus { get; set; }

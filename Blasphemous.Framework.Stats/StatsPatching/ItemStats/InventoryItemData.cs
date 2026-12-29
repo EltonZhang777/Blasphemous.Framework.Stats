@@ -64,6 +64,13 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
     public int? decipherMax;
 
     /// <summary>
+    /// Optional Prayer-owned runtime tuning. It is not a Values field, is never exported, and is
+    /// valid only on the native Prayer that owns the tuned behavior.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public PrayerRuntimeTuning runtimeTuning;
+
+    /// <summary>
     /// List of <see cref="ObjectEffectValues"/> that will be added to the item.
     /// </summary>
     public List<ObjectEffectValues> effectAdditions = [];

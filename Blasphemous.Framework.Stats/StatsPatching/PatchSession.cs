@@ -37,6 +37,12 @@ internal sealed class PatchSession
     internal IItemPatchHost Host { get; set; } = UnityItemPatchHost.Instance;
 
     /// <summary>
+    /// The Prayer runtime-state port the item appliers publish through. Tests substitute a fake
+    /// runtime host; production uses the single port owned by the running mod.
+    /// </summary>
+    internal PrayerRuntimeStatePort PrayerRuntimeState { get; set; } = PrayerRuntimeStatePort.Instance;
+
+    /// <summary>
     /// Whether a game scene is loaded, which decides if a deactivation can update item stats right away.
     /// </summary>
     internal Func<bool> IsGameSceneLoaded { get; set; } = () => SceneHelper.GameSceneLoaded;
@@ -101,7 +107,7 @@ internal sealed class PatchSession
     {
         if (!_appliers.TryGetValue(data, out ItemPatchApplier applier))
         {
-            applier = new ItemPatchApplier(data, Host);
+            applier = new ItemPatchApplier(data, Host, PrayerRuntimeState);
             _appliers[data] = applier;
         }
         return applier;

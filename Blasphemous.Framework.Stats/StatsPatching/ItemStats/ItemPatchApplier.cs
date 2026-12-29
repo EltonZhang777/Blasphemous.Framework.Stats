@@ -24,6 +24,7 @@ internal sealed class ItemPatchApplier
 {
     private readonly InventoryItemData _data;
     private readonly IItemPatchHost _host;
+    private readonly PrayerRuntimeStatePort _prayerRuntime;
 
     private readonly List<object> _addedComponents = [];
     private readonly List<DeletedEffect> _deletedEffects = [];
@@ -32,10 +33,14 @@ internal sealed class ItemPatchApplier
     private InheritanceCapture _inheritance;
     private PrayerCapture _prayer;
 
-    internal ItemPatchApplier(InventoryItemData data, IItemPatchHost host)
+    internal ItemPatchApplier(
+        InventoryItemData data,
+        IItemPatchHost host,
+        PrayerRuntimeStatePort prayerRuntime = null)
     {
         _data = data ?? throw new ArgumentNullException(nameof(data));
         _host = host ?? throw new ArgumentNullException(nameof(host));
+        _prayerRuntime = prayerRuntime ?? PrayerRuntimeStatePort.Instance;
     }
 
     /// <summary>
@@ -69,12 +74,14 @@ internal sealed class ItemPatchApplier
 
             // The game recreated the inventory object, so the previously applied values no longer exist on it
             ModLogExtensions.InfoIfDebugBuild($"Inventory object `{_data.itemId}` was recreated; re-applying patch data");
+            _prayerRuntime.ForgetForRecreatedTarget(this);
             Reset();
         }
 
         _appliedTarget = target;
 
         CaptureVanillaState(target);
+        ApplyPrayerRuntimeTuning(target);
         WriteInheritanceSettings(target);
         WritePrayerValues(target);
         DeleteVanillaEffects(target);
@@ -98,10 +105,13 @@ internal sealed class ItemPatchApplier
         {
             // The patched object no longer exists, so its patched values are already gone
             ModLogExtensions.InfoIfDebugBuild($"Skipping revert of `{_data.itemId}`: the patched inventory object no longer exists");
+            _prayerRuntime.Release(this, targetReachable: false);
             Reset();
             return false;
         }
 
+        // Stop publishing runtime overrides before restoring the generic item fields.
+        _prayerRuntime.Release(this);
         RestoreInheritanceSettings(target);
         RestorePrayerValues(target);
         RemoveAddedEffects();
@@ -171,6 +181,19 @@ internal sealed class ItemPatchApplier
                     "the native decipher cap is left unchanged.");
             }
         }
+    }
+
+    /// <summary>
+    /// Validates and publishes the typed runtime tuning through the single Prayer runtime port.
+    /// Diagnostics and runtime-pending results are owned by the port; the generic item patch
+    /// still applies its other fields when runtime tuning itself is rejected.
+    /// </summary>
+    private void ApplyPrayerRuntimeTuning(object target)
+    {
+        if (_data.runtimeTuning == null)
+            return;
+
+        _prayerRuntime.Acquire(this, target, _data.itemId, _data.runtimeTuning);
     }
 
     /// <summary>

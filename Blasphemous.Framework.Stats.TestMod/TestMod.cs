@@ -1,6 +1,7 @@
 using Blasphemous.CheatConsole;
 using Blasphemous.Framework.Stats.TestMod.Effects;
 using Blasphemous.Framework.Stats.TestMod.Probing;
+using Blasphemous.Framework.Stats.TestMod.RelicVerification;
 using Blasphemous.Framework.Stats.TestMod.Verification;
 using Blasphemous.ModdingAPI;
 
@@ -12,10 +13,12 @@ internal sealed class TestMod : BlasMod
     internal TestModRegistrationReport Registrations { get; private set; } =
         new TestModRegistrationReport(new AcceptedRegistration[0], new DiagnosticRegistration[0]);
     internal TestModJsonPatch JsonPatch { get; } = new TestModJsonPatch();
+    internal RelicVerificationSession RelicHarness { get; }
 
     internal TestMod()
         : base(ModInfo.ModId, ModInfo.ModName, ModInfo.ModAuthor, ModInfo.ModVersion)
     {
+        RelicHarness = new RelicVerificationSession(new UnityRelicVerificationIO(), ModInfo.ModId);
     }
 
     protected override void OnInitialize()

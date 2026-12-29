@@ -25,4 +25,11 @@
     <ProjectReference Include="..\Blasphemous.Framework.Stats.TestModB\Blasphemous.Framework.Stats.TestModB.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Compile the same game-independent harness model into the test assembly so the deterministic
+         session logic is exercised directly without adding InternalsVisibleTo or public test-mod types. -->
+    <Compile Include="..\Blasphemous.Framework.Stats.TestMod\RelicVerification\RelicVerificationModel.cs"
+             Link="TestModHarness\RelicVerificationModel.cs" />
+  </ItemGroup>
+
 </Project>

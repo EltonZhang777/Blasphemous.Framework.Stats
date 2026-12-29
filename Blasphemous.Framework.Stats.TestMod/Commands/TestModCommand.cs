@@ -1,5 +1,6 @@
 using Blasphemous.Framework.Stats.TestMod.Effects;
 using Blasphemous.Framework.Stats.TestMod.Probing;
+using Blasphemous.Framework.Stats.TestMod.RelicVerification;
 using Blasphemous.Framework.Stats.TestMod.Verification;
 using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.CheatConsole;
@@ -62,7 +63,7 @@ internal sealed class TestModCommand : AutoModCommand
 
     private void SubCommand_Help(string[] parameters)
     {
-        _output.Signal("[statstest] help: status | probes | events | registrations | scenarios | prepare <id> | check <id> | equip/unequip/add/remove <RB|PR|HE|RE> | full guidance: BepInEx log");
+        _output.Signal("[statstest] help: status | probes | events | registrations | scenarios | prepare <id> | check <id> | equip/unequip/add/remove <RB|PR|HE|RE> | relic <status|catalog|activate|observe|revert|reset> | full guidance: BepInEx log");
     }
 
     [ModSubCommand("status", "compact registration, lifecycle, and host-marker overview", null, 0)]
@@ -130,6 +131,58 @@ internal sealed class TestModCommand : AutoModCommand
     private void SubCommand_Registrations(string[] parameters)
     {
         Emit(RegistrationReport());
+    }
+
+    [ModSubCommand("relic", "explicit, repeatable, reversible Relic ItemFlag verification scenario", "<status|catalog|activate|observe|revert|reset>", 1)]
+    private void SubCommand_Relic(string[] parameters)
+    {
+        if (parameters.Length < 2)
+        {
+            WriteLine("Relic verification harness (TestMod only; data and engine flag state, no gameplay effect claim):");
+            WriteLine("  statstest relic status   - read-only harness state and live RE01 observation");
+            WriteLine("  statstest relic catalog  - static RE01/RE02/RE03/RE07 ItemFlag reference data; no mutation");
+            WriteLine("  statstest relic activate - gate on owned, equipped RE01; override its live ItemFlag flagName in place");
+            WriteLine("  statstest relic observe  - read-only observation compared with the expected values for the current phase");
+            WriteLine("  statstest relic revert   - revert the in-place override and observe the captured baseline");
+            WriteLine("  statstest relic reset    - revert when active, then clear harness history");
+            Catalog();
+            return;
+        }
+
+        string action = (parameters[1] ?? string.Empty).ToLowerInvariant();
+        RelicVerificationOutcome outcome;
+        switch (action)
+        {
+            case "status":
+                outcome = _mod.RelicHarness.Status();
+                break;
+            case "catalog":
+                Catalog();
+                return;
+            case "activate":
+                outcome = _mod.RelicHarness.Activate();
+                break;
+            case "observe":
+                outcome = _mod.RelicHarness.Observe();
+                break;
+            case "revert":
+                outcome = _mod.RelicHarness.Revert();
+                break;
+            case "reset":
+                outcome = _mod.RelicHarness.Reset();
+                break;
+            default:
+                WriteLine("Unknown relic action '" + action + "'. Use: status | catalog | activate | observe | revert | reset");
+                _output.Signal("[statstest] relic: unknown action; use status | catalog | activate | observe | revert | reset");
+                return;
+        }
+        Show(outcome.EvidenceLine, outcome.ConsoleLine);
+    }
+
+    private void Catalog()
+    {
+        Show(RelicVerificationCatalog.BuildLine(ModInfo.ModId),
+            "[statstest] relic catalog: RE01/RE02/RE03/RE07 reference data only; JSON evidence: BepInEx log");
     }
 
     [ModSubCommand("scenarios", "list scenario ids accepted by prepare and check", null, 0)]

@@ -1,7 +1,9 @@
 using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.Patches;
+using Blasphemous.Framework.Stats.Patches.RelicMechanicsPatches;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Blasphemous.Framework.Stats.StatsPatching.RelicMechanics;
 using Blasphemous.ModdingAPI;
 using Blasphemous.ModdingAPI.Helpers;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
@@ -30,6 +32,7 @@ internal sealed class PatchSession
     private readonly List<BaseStatsPatch> _registrations = [];
     private readonly Dictionary<BaseStatsPatch, PatchRuntimeState> _runtimeStates = [];
     private readonly Dictionary<InventoryItemData, ItemPatchApplier> _appliers = [];
+    private RelicMechanicsRuntime _relicMechanics;
 
     /// <summary>
     /// The game port the appliers and the item pass drive. Tests substitute a fake host.
@@ -42,7 +45,13 @@ internal sealed class PatchSession
     internal Func<bool> IsGameSceneLoaded { get; set; } = () => SceneHelper.GameSceneLoaded;
 
     /// <summary>
-    /// Reports a rejected item patch. Tests capture the diagnostics instead of reading the mod log.
+    /// The read-only mechanics port used by the Relic gate pass. Tests substitute a plain-data host.
+    /// </summary>
+    internal IRelicMechanicsHost RelicMechanicsHost { get; set; } = UnityRelicMechanicsHost.Instance;
+
+    /// <summary>
+    /// Reports a rejected item patch, a losing Relic gate claim, or a malformed Relic rule. Tests
+    /// capture the diagnostics instead of reading the mod log.
     /// </summary>
     internal Action<string> ReportConflict { get; set; } = message => ModLog.Warn(message);
     /// <summary>
@@ -140,10 +149,11 @@ internal sealed class PatchSession
     }
 
     /// <summary>
-    /// Activates a patch. While a game scene is loaded the item pass runs immediately, so the applied
-    /// effects and the prayer spec match the reported state instead of waiting for a level load.
+    /// Activates a patch. While a game scene is loaded the item and Relic mechanics passes run
+    /// immediately, so applied effects, bound Relic gates, and the prayer spec match the reported
+    /// state instead of waiting for a level load.
     /// </summary>
-    /// <returns><c>true</c> when the item pass ran immediately.</returns>
+    /// <returns><c>true</c> when the live passes ran immediately.</returns>
     internal bool Activate(BaseStatsPatch patch)
     {
         SetActive(patch, true);
@@ -155,14 +165,16 @@ internal sealed class PatchSession
         }
 
         RunItemPass();
+        RunRelicMechanicsPass();
         return true;
     }
     /// <summary>
-    /// Deactivates a patch. While a game scene is loaded the item pass runs immediately, so no interval
-    /// leaves hits disabled while the item effects are still applied; outside a scene the new activation
-    /// state is only recorded and the next level load applies it.
+    /// Deactivates a patch. While a game scene is loaded the item and Relic mechanics passes run
+    /// immediately, so no interval leaves hits disabled while item effects remain applied and a
+    /// deactivated Relic gate returns to vanilla evaluation; outside a scene the new activation state
+    /// is only recorded and the next level load reconciles it.
     /// </summary>
-    /// <returns><c>true</c> when the item pass ran immediately.</returns>
+    /// <returns><c>true</c> when the live passes ran immediately.</returns>
     internal bool Deactivate(BaseStatsPatch patch)
     {
         SetActive(patch, false);
@@ -174,6 +186,7 @@ internal sealed class PatchSession
         }
 
         RunItemPass();
+        RunRelicMechanicsPass();
         return true;
     }
 
@@ -256,6 +269,45 @@ internal sealed class PatchSession
 
         EffectDestructionTracker.Clear();
     }
+
+    /// <summary>
+    /// Runs one Relic mechanics pass over the current registration snapshot. Activation is refreshed
+    /// for every registered Relic mechanics patch, rule ownership is resolved by first active
+    /// registration, and bound gate results are reconciled with the live targets supplied by
+    /// <see cref="RelicMechanicsHost"/>.
+    /// </summary>
+    /// <remarks>
+    /// The pass never writes a target. Removing or replacing a binding makes the next named call
+    /// evaluate through the vanilla action again, including after a scene load or deactivation.
+    /// </remarks>
+    internal void RunRelicMechanicsPass()
+    {
+        BaseStatsPatch[] snapshot = CreateSnapshot();
+        RelicMechanicsPatch[] patches = snapshot.OfType<RelicMechanicsPatch>().ToArray();
+        if (patches.Length == 0)
+            return;
+
+        foreach (RelicMechanicsPatch patch in patches)
+            RefreshActivation(patch);
+
+        RelicMechanics.Reconcile(patches, IsActive, ReportConflict);
+
+        foreach (RelicMechanicsPatch patch in patches)
+            MarkApplied(patch, IsActive(patch) && RelicMechanics.IsApplied(patch));
+    }
+
+    /// <summary>
+    /// Answers a named Relic gate query from the production Harmony adapters. It returns <c>true</c>
+    /// only when the queried live handle is bound to an active, reconciled owner for this exact named
+    /// call site and Relic parameter.
+    /// </summary>
+    internal bool TryOverrideRelicGate(object target, RelicGateObservation observation, out bool forcedResult)
+    {
+        return RelicMechanics.TryOverrideRelicGate(target, observation, out forcedResult);
+    }
+
+    private RelicMechanicsRuntime RelicMechanics =>
+        _relicMechanics ??= new RelicMechanicsRuntime(new RelicGateOverridePass(() => RelicMechanicsHost));
 
     /// <summary>
     /// Assigns every item targeted by an active patch to the first active patch that reaches it in

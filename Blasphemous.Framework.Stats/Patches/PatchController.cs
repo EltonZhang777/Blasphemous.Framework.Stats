@@ -22,6 +22,7 @@ internal static class PatchController
         PatchPenitentStats();
         PatchEnemyStats();
         PatchItemStats();
+        PatchRelicMechanics();
     }
 
     /// <summary>
@@ -70,5 +71,13 @@ internal static class PatchController
 
         //// re-equip all objects
         //Core.InventoryManager.EquipItemsInLoadout(loadout);
+    }
+
+    /// <summary>
+    /// Reconciles active Relic mechanics rules with the live named gameplay gates in this scene.
+    /// </summary>
+    internal static void PatchRelicMechanics()
+    {
+        PatchSession.Current.RunRelicMechanicsPass();
     }
 }

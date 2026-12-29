@@ -99,7 +99,9 @@ namespace Blasphemous.Framework.Stats.Tests
         private static string? ExerciseJsonItemPatchPath()
         {
             JsonSerializerSettings settings = JsonSerializerSettingsFactory.CreateStatsPatchSettings();
-            var data = new InventoryItemData("RB01")
+            // The generic legacy JSON path is exercised through a non-bead item. Live beads are
+            // deliberately routed to BeadRuntime instead of this legacy inheritance writer.
+            var data = new InventoryItemData("RE01")
             {
                 inheritenceSettings = new BaseInventoryObjectValues { carryOnStart = true },
             };
@@ -122,7 +124,7 @@ namespace Blasphemous.Framework.Stats.Tests
             }
 
             var host = new FakeItemPatchHost();
-            FakeItemTarget target = host.AddTarget("RB01");
+            FakeItemTarget target = host.AddTarget("RE01");
             target.CarryOnStart = false;
             var session = new PatchSession { Host = host, IsGameSceneLoaded = () => true };
             session.Register(roundTripped);

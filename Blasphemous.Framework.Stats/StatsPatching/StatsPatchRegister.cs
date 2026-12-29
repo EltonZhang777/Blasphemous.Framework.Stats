@@ -1,6 +1,7 @@
 using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.EnemyStats;
 using Blasphemous.Framework.Stats.StatsPatching.EntitiesStats.PenitentStats;
+using Blasphemous.Framework.Stats.StatsPatching.Beads;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.ModdingAPI;
 using System.Collections.Generic;
@@ -21,6 +22,14 @@ public static class StatsPatchRegister
     internal static IEnumerable<EnemyStatsPatch> EnemyPatches => Session.Registrations.OfType<EnemyStatsPatch>();
     internal static IEnumerable<InventoryItemStatsPatch> ItemPatches => Session.Registrations.OfType<InventoryItemStatsPatch>();
     internal static int Total => Session.RegistrationCount;
+
+    /// <summary>
+    /// Returns a read-only snapshot of the bead runtime: normalized declarations, canonical identities,
+    /// current ownership, logical and physical lifecycle states, diagnostics, and semantic receipts.
+    /// Reading it never mutates ownership or performs cleanup. A receipt is runtime evidence only and
+    /// is never a gameplay acceptance verdict; in-game acceptance remains a separate verification step.
+    /// </summary>
+    public static BeadRuntimeObservation BeadObservation => Session.BeadObservation;
 
     internal static BaseStatsPatch AtIndex(int index) => Session.AtIndex(index);
 

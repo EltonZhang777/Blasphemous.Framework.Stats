@@ -1,10 +1,13 @@
 using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.Patches;
+using Blasphemous.Framework.Stats.StatsPatching.Beads;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
 using Blasphemous.ModdingAPI;
 using Blasphemous.ModdingAPI.Helpers;
+using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
+using Framework.Managers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -30,11 +33,40 @@ internal sealed class PatchSession
     private readonly List<BaseStatsPatch> _registrations = [];
     private readonly Dictionary<BaseStatsPatch, PatchRuntimeState> _runtimeStates = [];
     private readonly Dictionary<InventoryItemData, ItemPatchApplier> _appliers = [];
+    private IItemPatchHost _host = UnityItemPatchHost.Instance;
+    private IBeadWorld _beadHost = UnityBeadWorld.Instance;
+    private BeadRuntime _beadRuntime;
 
     /// <summary>
     /// The game port the appliers and the item pass drive. Tests substitute a fake host.
     /// </summary>
-    internal IItemPatchHost Host { get; set; } = UnityItemPatchHost.Instance;
+    internal IItemPatchHost Host
+    {
+        get => _host;
+        set
+        {
+            _host = value ?? UnityItemPatchHost.Instance;
+        }
+    }
+
+    /// <summary>
+    /// The single game port beneath the bead runtime. Tests substitute a mechanical fake world.
+    /// </summary>
+    internal IBeadWorld BeadHost
+    {
+        get => _beadHost;
+        set
+        {
+            _beadHost = value ?? UnityBeadWorld.Instance;
+            _beadRuntime = null;
+        }
+    }
+
+    /// <summary>The runtime that owns every live bead inventory entry.</summary>
+    internal BeadRuntime Beads => _beadRuntime ?? (_beadRuntime = new BeadRuntime(_beadHost));
+
+    /// <summary>A read-only snapshot of bead declarations, ownership, physical states, receipts, and diagnostics.</summary>
+    internal BeadRuntimeObservation BeadObservation => Beads.Observation;
 
     /// <summary>
     /// Whether a game scene is loaded, which decides if a deactivation can update item stats right away.
@@ -108,6 +140,154 @@ internal sealed class PatchSession
     }
 
     /// <summary>
+    /// Whether an entry is dispatched to the bead runtime. The world classifies through the bundled
+    /// inventory helper and requires a live rosary bead target; a helper-classified bead without a
+    /// live target still routes to the runtime as unavailable instead of falling into legacy mutation.
+    /// </summary>
+    internal bool IsBeadEntry(string itemId)
+    {
+        BeadTargetObservation target = Beads.InspectForClassification(itemId);
+        return target.ClassifiedAsBead || target.Status == BeadTargetStatus.Bead;
+    }
+
+    /// <summary>
+    /// Classify the facade's id family without resolving or observing a live inventory object. The
+    /// bundled helper owns the spelling rules and only reads the id; outside a loaded scene there
+    /// must be no world observation for the direct facade commands.
+    /// </summary>
+    private static bool IsBeadFamilyWithoutWorld(string itemId)
+    {
+        try
+        {
+            InventoryManager inventory = null;
+            try
+            {
+                inventory = Core.InventoryManager;
+            }
+            catch
+            {
+                // Offline process tests have no game Core. The bundled family parser does not
+                // dereference its receiver; the same helper still classifies known ids.
+            }
+            return inventory.TryGetItemTypeFromId(itemId, out InventoryManager.ItemType itemType)
+                && itemType == InventoryManager.ItemType.Bead;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private string DeclarationId(InventoryItemStatsPatch patch, int itemIndex)
+    {
+        return "patch:" + _registrations.IndexOf(patch).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + "/item:" + itemIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private List<KeyValuePair<string, BeadOccurrence>> FindBeadOccurrences(InventoryItemData data)
+    {
+        List<KeyValuePair<string, BeadOccurrence>> occurrences = [];
+        foreach (InventoryItemStatsPatch patch in _registrations.OfType<InventoryItemStatsPatch>())
+        {
+            if (patch.statsPatches == null)
+                continue;
+            for (int index = 0; index < patch.statsPatches.Count; index++)
+            {
+                if (ReferenceEquals(patch.statsPatches[index], data))
+                {
+                    occurrences.Add(new KeyValuePair<string, BeadOccurrence>(
+                        DeclarationId(patch, index), new BeadOccurrence(patch, index)));
+                }
+            }
+        }
+        return occurrences;
+    }
+
+    /// <summary>
+    /// Public direct-method facade for a bead entry. Returns false for non-bead entries so their
+    /// legacy/prayer path remains untouched.
+    /// </summary>
+    internal bool TryHandleBeadApply(InventoryItemData data)
+    {
+        if (data == null)
+            return false;
+        bool sceneLoaded = IsGameSceneLoaded();
+        if (!(sceneLoaded ? IsBeadEntry(data.itemId) : IsBeadFamilyWithoutWorld(data.itemId)))
+            return false;
+        List<KeyValuePair<string, BeadOccurrence>> occurrences = FindBeadOccurrences(data);
+        if (occurrences.Count == 0)
+        {
+            Beads.ReportFacadeRejected("apply", data.itemId, BeadIssueCodes.UnregisteredRequest,
+                "Direct apply was rejected: no registered inventory patch declares this bead entry.");
+            return true;
+        }
+
+        if (!sceneLoaded)
+        {
+            // No item pass or world call is safe outside a loaded scene. Evaluate activation, reject
+            // an inactive request, and otherwise only clear a prior durable facade revocation so the
+            // next safe pass can claim and attach this entry.
+            foreach (KeyValuePair<string, BeadOccurrence> occurrence in occurrences)
+                RefreshActivation(occurrence.Value.Patch);
+            if (!occurrences.Any(x => IsActive(x.Value.Patch)))
+            {
+                Beads.ReportFacadeRejected("apply", data.itemId, BeadIssueCodes.InactiveRequest,
+                    "Direct apply was rejected outside a loaded scene: no declaring patch is active; the deferred request was not accepted.");
+                return true;
+            }
+            Beads.ClearFacadeRevocation(occurrences.Select(x => x.Key));
+            return true;
+        }
+
+        bool active = occurrences.Any(x => IsActive(x.Value.Patch));
+        if (!active)
+        {
+            Beads.ReportFacadeRejected("apply", data.itemId, BeadIssueCodes.InactiveRequest,
+                "Direct apply was rejected: no declaring patch is active; ownership and game state were not changed.");
+            return true;
+        }
+
+        // Subject the request to the normal activation evaluation, normalized admission, ownership,
+        // and reconciliation path. No legacy applier is involved.
+        RunItemPass();
+        if (occurrences.Any(x => Beads.IsDeclaredActive(x.Key)))
+        {
+            // Explicit apply also clears an earlier facade revert, but only after activation has
+            // been evaluated. The normal owner table still decides whether it may attach.
+            if (Beads.ClearFacadeRevocation(occurrences.Select(x => x.Key)))
+                RunItemPass();
+        }
+        else
+        {
+            Beads.ReportFacadeRejected("apply", data.itemId, BeadIssueCodes.InactiveRequest,
+                "Direct apply was rejected after activation evaluation: no declaring patch is active.");
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Public direct-method facade revert for a bead entry. Logical ownership is revoked immediately;
+    /// physical cleanup is confirmed by the runtime and never inferred from this command returning.
+    /// </summary>
+    internal bool TryHandleBeadRevert(InventoryItemData data)
+    {
+        if (data == null)
+            return false;
+        bool sceneLoaded = IsGameSceneLoaded();
+        if (!(sceneLoaded ? IsBeadEntry(data.itemId) : IsBeadFamilyWithoutWorld(data.itemId)))
+            return false;
+        List<KeyValuePair<string, BeadOccurrence>> occurrences = FindBeadOccurrences(data);
+        if (occurrences.Count == 0)
+        {
+            Beads.ReportFacadeRejected("revert", data.itemId, BeadIssueCodes.UnregisteredRequest,
+                "Direct revert was rejected: no registered inventory patch declares this bead entry.");
+            return true;
+        }
+        Beads.RequestRevoke(occurrences.Select(x => x.Key), sceneLoaded);
+        return true;
+    }
+
+    /// <summary>
     /// Whether the patch is currently active. Activation is session-owned runtime state, not part of
     /// the serializable patch.
     /// </summary>
@@ -147,6 +327,13 @@ internal sealed class PatchSession
     internal bool Activate(BaseStatsPatch patch)
     {
         SetActive(patch, true);
+        if (_beadRuntime != null && patch is InventoryItemStatsPatch inventory && inventory.statsPatches != null)
+        {
+            List<string> declarationIds = [];
+            for (int index = 0; index < inventory.statsPatches.Count; index++)
+                declarationIds.Add(DeclarationId(inventory, index));
+            _beadRuntime.ClearFacadeRevocation(declarationIds);
+        }
 
         if (!IsGameSceneLoaded())
         {
@@ -169,6 +356,16 @@ internal sealed class PatchSession
 
         if (!IsGameSceneLoaded())
         {
+            // Bead logical ownership and decisions cannot survive until the next level load. Revoke
+            // them now without touching Unity; the next safe pass performs physical cleanup.
+            InventoryItemStatsPatch inventory = patch as InventoryItemStatsPatch;
+            if (inventory != null && inventory.statsPatches != null && _beadRuntime != null)
+            {
+                List<string> declarationIds = [];
+                for (int index = 0; index < inventory.statsPatches.Count; index++)
+                    declarationIds.Add(DeclarationId(inventory, index));
+                _beadRuntime.RevokeDeclaredInactive(declarationIds);
+            }
             ModLogExtensions.InfoIfDebugBuild($"Deferred deactivation of `{patch.name}` until the next level load");
             return false;
         }
@@ -192,6 +389,7 @@ internal sealed class PatchSession
         BaseStatsPatch[] snapshot = CreateSnapshot();
         HashSet<string> itemIdsToRefresh = [];
         Dictionary<string, float> explicitPrayerDurations = [];
+        Dictionary<InventoryItemData, bool> beadEntries = new Dictionary<InventoryItemData, bool>();
         EffectDestructionTracker.Clear();
 
         foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
@@ -199,15 +397,50 @@ internal sealed class PatchSession
             RefreshActivation(patch);
         }
 
-        // Every item is assigned to one owner before any item is touched: a patch that loses an item it
+        List<BeadDeclarationInput> beadInputs = [];
+        foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
+        {
+            if (patch.statsPatches == null)
+                continue;
+            for (int index = 0; index < patch.statsPatches.Count; index++)
+            {
+                InventoryItemData item = patch.statsPatches[index];
+                if (item == null)
+                    continue;
+                bool isBead;
+                if (!beadEntries.TryGetValue(item, out isBead))
+                {
+                    isBead = IsBeadEntry(item.itemId);
+                    beadEntries[item] = isBead;
+                }
+                if (!isBead)
+                    continue;
+                beadInputs.Add(new BeadDeclarationInput
+                {
+                    DeclarationId = DeclarationId(patch, index),
+                    SourcePatchName = patch.name,
+                    DeclaredItemId = item.itemId,
+                    Active = IsActive(patch),
+                    Data = item
+                });
+            }
+        }
+
+        // Bead declarations normalize, claim scopes, and reconcile only through BeadRuntime. The
+        // legacy applier and prayer aggregation below never see these entries.
+        Beads.Reconcile(beadInputs);
+
+        // Every non-bead item is assigned to one owner before any item is touched: a patch that loses an item it
         // still holds from an earlier pass has to release it before the winner captures the vanilla
         // state, otherwise the release writes the loser's captured values over the winner's.
-        Dictionary<string, KeyValuePair<InventoryItemStatsPatch, InventoryItemData>> itemOwners = ResolveItemOwners(snapshot);
+        Dictionary<string, KeyValuePair<InventoryItemStatsPatch, InventoryItemData>> itemOwners = ResolveItemOwners(snapshot, beadEntries);
 
         foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
         {
             foreach (InventoryItemData itemPatch in patch.statsPatches)
             {
+                if (IsBead(itemPatch, beadEntries))
+                    continue;
                 bool keepsItem = itemOwners.TryGetValue(itemPatch.itemId, out KeyValuePair<InventoryItemStatsPatch, InventoryItemData> claim)
                     && ReferenceEquals(claim.Value, itemPatch);
 
@@ -227,6 +460,9 @@ internal sealed class PatchSession
                 if (!IsActive(patch))
                     continue;
 
+                if (IsBead(itemPatch, beadEntries))
+                    continue;
+
                 if (!itemOwners.TryGetValue(itemPatch.itemId, out KeyValuePair<InventoryItemStatsPatch, InventoryItemData> claim))
                     continue;
 
@@ -243,7 +479,19 @@ internal sealed class PatchSession
                 if (itemPatch.prayerDuration.HasValue)
                     explicitPrayerDurations[itemPatch.itemId] = itemPatch.prayerDuration.Value;
             }
-            MarkApplied(patch, IsActive(patch) && appliedAny);
+            bool beadApplied = false;
+            if (IsActive(patch) && patch.statsPatches != null)
+            {
+                List<string> declarationIds = [];
+                for (int index = 0; index < patch.statsPatches.Count; index++)
+                {
+                    InventoryItemData item = patch.statsPatches[index];
+                    if (item != null && IsBead(item, beadEntries))
+                        declarationIds.Add(DeclarationId(patch, index));
+                }
+                beadApplied = Beads.HasLiveOwnershipOrObligation(declarationIds);
+            }
+            MarkApplied(patch, IsActive(patch) && (appliedAny || beadApplied));
         }
 
         // Settle only after every patch applied or reverted its own values,
@@ -252,7 +500,7 @@ internal sealed class PatchSession
 
         // The spec is a per-pass aggregate of the effect additions that actually reached their item,
         // so a rejected conflict and a reverted patch never contribute values, keyed by prayer target
-        PrayerSpec = ResolvePrayerSpec(snapshot);
+        PrayerSpec = ResolvePrayerSpec(snapshot, beadEntries);
 
         EffectDestructionTracker.Clear();
     }
@@ -261,7 +509,8 @@ internal sealed class PatchSession
     /// Assigns every item targeted by an active patch to the first active patch that reaches it in
     /// registration order, reporting every later claim as a conflict.
     /// </summary>
-    private Dictionary<string, KeyValuePair<InventoryItemStatsPatch, InventoryItemData>> ResolveItemOwners(BaseStatsPatch[] snapshot)
+    private Dictionary<string, KeyValuePair<InventoryItemStatsPatch, InventoryItemData>> ResolveItemOwners(
+        BaseStatsPatch[] snapshot, Dictionary<InventoryItemData, bool> beadEntries)
     {
         Dictionary<string, KeyValuePair<InventoryItemStatsPatch, InventoryItemData>> owners = [];
         foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
@@ -271,6 +520,8 @@ internal sealed class PatchSession
 
             foreach (InventoryItemData itemPatch in patch.statsPatches)
             {
+                if (IsBead(itemPatch, beadEntries))
+                    continue;
                 if (owners.TryGetValue(itemPatch.itemId, out KeyValuePair<InventoryItemStatsPatch, InventoryItemData> claim))
                 {
                     ReportItemConflict(itemPatch.itemId, claim.Key.name, patch.name);
@@ -283,7 +534,12 @@ internal sealed class PatchSession
 
         return owners;
     }
-    private PrayerHitSpec ResolvePrayerSpec(BaseStatsPatch[] snapshot)
+    private static bool IsBead(InventoryItemData item, Dictionary<InventoryItemData, bool> beadEntries)
+    {
+        return item != null && beadEntries.TryGetValue(item, out bool isBead) && isBead;
+    }
+
+    private PrayerHitSpec ResolvePrayerSpec(BaseStatsPatch[] snapshot, Dictionary<InventoryItemData, bool> beadEntries)
     {
         List<ObjectEffectValues> additions = [];
         foreach (InventoryItemStatsPatch patch in snapshot.OfType<InventoryItemStatsPatch>())
@@ -293,6 +549,8 @@ internal sealed class PatchSession
 
             foreach (InventoryItemData itemPatch in patch.statsPatches)
             {
+                if (IsBead(itemPatch, beadEntries))
+                    continue;
                 if (!GetApplier(itemPatch).IsApplied)
                     continue;
 
@@ -378,5 +636,17 @@ internal sealed class PatchSession
     {
         internal bool IsActive;
         internal bool IsApplied;
+    }
+
+    private sealed class BeadOccurrence
+    {
+        internal BeadOccurrence(InventoryItemStatsPatch patch, int itemIndex)
+        {
+            Patch = patch;
+            ItemIndex = itemIndex;
+        }
+
+        internal InventoryItemStatsPatch Patch { get; }
+        internal int ItemIndex { get; }
     }
 }

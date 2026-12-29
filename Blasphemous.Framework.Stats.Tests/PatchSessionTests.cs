@@ -141,9 +141,9 @@ namespace Blasphemous.Framework.Stats.Tests
         public void ActivatingWhileASceneIsLoadedAppliesImmediately()
         {
             var host = new FakeItemPatchHost();
-            host.AddTarget("RB01");
-            var session = new PatchSession { Host = host, IsGameSceneLoaded = () => true };
-            InventoryItemData data = CreateItemData("RB01");
+            host.AddTarget("RE01");
+            var session = new PatchSession { Host = host, BeadHost = new FakeBeadWorld(), IsGameSceneLoaded = () => true };
+            InventoryItemData data = CreateItemData("RE01");
             InventoryItemStatsPatch patch = CreateItemPatch("manual", data);
             session.Register(patch);
 
@@ -157,9 +157,9 @@ namespace Blasphemous.Framework.Stats.Tests
         public void ActivatingOutsideASceneDefersThePass()
         {
             var host = new FakeItemPatchHost();
-            host.AddTarget("RB01");
-            var session = new PatchSession { Host = host, IsGameSceneLoaded = () => false };
-            InventoryItemData data = CreateItemData("RB01");
+            host.AddTarget("RE01");
+            var session = new PatchSession { Host = host, BeadHost = new FakeBeadWorld(), IsGameSceneLoaded = () => false };
+            InventoryItemData data = CreateItemData("RE01");
             InventoryItemStatsPatch patch = CreateItemPatch("manual", data);
             session.Register(patch);
 

@@ -26,8 +26,10 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 /// </summary>
 /// <remarks>
 /// This is the serialized patch data. Applying and reverting it is the job of
-/// <see cref="ItemPatchApplier"/>, which keeps runtime state out of this type: the only writer of
-/// these values is the export path (<see cref="GetValueFrom(BaseInventoryObject)"/>).
+/// the patch session and the bead runtime. Non-bead entries retain the legacy
+/// <see cref="ItemPatchApplier"/>; live bead entries are normalized and owned by the bead runtime,
+/// which keeps runtime state out of this type. The only writer of these values is the export path
+/// (<see cref="GetValueFrom(BaseInventoryObject)"/>).
 /// </remarks>
 public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatchable
 {
@@ -192,9 +194,15 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// For a live bead entry, <see cref="SetValueToAllTargets"/> is a facade command to the bead
+    /// runtime: activation, normalized admission, ownership, and reconciliation still decide the
+    /// outcome. Calling it for a bead never writes a component directly and never bypasses ownership.
+    /// </remarks>
     public void SetValueToAllTargets()
     {
-        PatchSession.Current.GetApplier(this).Apply();
+        if (!PatchSession.Current.TryHandleBeadApply(this))
+            PatchSession.Current.GetApplier(this).Apply();
     }
 
     /// <summary>
@@ -211,9 +219,14 @@ public class InventoryItemData : IValueAccessor<BaseInventoryObject>, IStatsPatc
     /// <summary>
     /// Revert all changes done by the patch
     /// </summary>
+    /// <remarks>
+    /// For a live bead entry, this is a facade command to the bead runtime. It revokes logical
+    /// ownership immediately; physical cleanup is reported separately and is not assumed complete.
+    /// </remarks>
     public void RevertValueToAllTargets()
     {
-        PatchSession.Current.GetApplier(this).Revert();
+        if (!PatchSession.Current.TryHandleBeadRevert(this))
+            PatchSession.Current.GetApplier(this).Revert();
     }
 
     /// <inheritdoc/>

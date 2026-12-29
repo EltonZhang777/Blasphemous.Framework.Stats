@@ -131,19 +131,22 @@ namespace Blasphemous.Framework.Stats.Tests
         public void ReapplyingThroughTheSessionIsIdempotent()
         {
             var host = new FakeItemPatchHost();
-            FakeItemTarget target = host.AddTarget("RB01");
+            // This scenario covers the unchanged legacy item-patch contract for a non-bead item.
+            // Bead apply/reconcile/revert idempotence is covered against the real BeadRuntime in
+            // BeadRuntimeTests and BeadSessionIntegrationTests.
+            FakeItemTarget target = host.AddTarget("RE01");
             target.Components.Add(new FakeItemComponent(typeof(ItemFlag))
             {
                 Values = new ItemFlagValues { flagName = "vanilla" },
             });
-            InventoryItemData data = new InventoryItemData("RB01")
+            InventoryItemData data = new InventoryItemData("RE01")
             {
                 effectAdditions = [new ItemFlagValues { flagName = "added" }],
             };
             string before = Serialize(data);
 
             var session = new PatchSession { Host = host, IsGameSceneLoaded = () => true };
-            InventoryItemStatsPatch patch = CreateItemPatch("bead", data);
+            InventoryItemStatsPatch patch = CreateItemPatch("non-bead", data);
             session.Register(patch);
             session.SetActive(patch, true);
 

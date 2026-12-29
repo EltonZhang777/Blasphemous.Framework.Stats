@@ -2823,6 +2823,16 @@
     "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts.PowerSlashesSwordHeartEffectValues",
     "fields": [
       {
+        "name": "slashColor",
+        "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts.PowerSlashColor?",
+        "jsonName": "slashColor"
+      },
+      {
+        "name": "attackLevel",
+        "type": "System.Int32?",
+        "jsonName": "attackLevel"
+      },
+      {
         "name": "effectType",
         "type": "Framework.Inventory.ObjectEffect+EffectType?",
         "jsonName": "effectType"

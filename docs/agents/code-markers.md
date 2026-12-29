@@ -53,7 +53,6 @@ Marked anchors:
 - `Blasphemous.Framework.Stats/StatsPatching/ItemStats/SubComponents/Beads/GuiltPenitenceBeadEffectValues.cs` — `GuiltPenitenceBeadEffectValues`
 - `Blasphemous.Framework.Stats/StatsPatching/ItemStats/SubComponents/Prayers/HeavyAttackPrayerEffectValues.cs` — `HeavyAttackPrayerEffectValues` (PR10)
 - `Blasphemous.Framework.Stats/StatsPatching/ItemStats/SubComponents/Prayers/PenitentTeleportToPriedieuValues.cs` — `PenitentTeleportToPriedieuValues`
-- `Blasphemous.Framework.Stats/StatsPatching/ItemStats/SubComponents/SwordHearts/PowerSlashesSwordHeartEffectValues.cs` — `PowerSlashesSwordHeartEffectValues`
 
 ## Rules
 

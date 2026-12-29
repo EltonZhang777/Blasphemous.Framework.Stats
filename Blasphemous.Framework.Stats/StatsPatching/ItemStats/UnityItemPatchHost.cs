@@ -1,8 +1,10 @@
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
 using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Framework.Inventory;
 using Framework.Managers;
+using Gameplay.GameControllers.Penitent.Attack;
 using HarmonyLib;
 using System;
 using System.Collections.Generic;
@@ -15,7 +17,7 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 /// The production <see cref="IItemPatchHost"/>: maps the applier's opaque handles to the real
 /// <see cref="BaseInventoryObject"/> and <see cref="MonoBehaviour"/> instances.
 /// </summary>
-internal sealed class UnityItemPatchHost : IItemPatchHost
+internal sealed class UnityItemPatchHost : IItemPatchHost, ISwordHeartRuntimeHost
 {
     /// <summary>
     /// The host used by the running mod.
@@ -104,6 +106,110 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
             return;
 
         values.SetValueTo(component);
+    }
+
+    /// <inheritdoc/>
+    public bool IsPowerSlashEffectApplied(string itemId)
+    {
+        object target = ResolveTarget(itemId);
+        if (!(target is BaseInventoryObject inventory) || inventory == null)
+            return false;
+
+        foreach (PowerSlashesSwordHeartEffect effect in inventory.gameObject
+                     .GetComponents<PowerSlashesSwordHeartEffect>())
+        {
+            if (effect == null
+                || EffectDestructionTracker.IsPendingDestruction(effect)
+                || TrackedEffectHostRegistry<ObjectEffect>.IsPendingDestruction(effect))
+                continue;
+
+            if (effect.IsApplied)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public PowerSlashLiveState CapturePowerSlashState()
+    {
+        PenitentAttack attack = GetPenitentAttack();
+        if (attack == null)
+            return null;
+
+        Animator animator = GetSwordAnimator(attack);
+        return new PowerSlashLiveState(
+            attack.CurrentLevel,
+            attack.AttackColor.ToPowerSlashColor(),
+            animator != null,
+            animator != null ? animator.GetInteger("TYPE") : 0,
+            animator != null ? animator.GetInteger("LEVEL") : 0,
+            animator != null ? animator.GetInteger("COLOR") : 0);
+    }
+
+    /// <inheritdoc/>
+    public void ApplyPowerSlash(PowerSlashSelection selection)
+    {
+        if (selection == null)
+            return;
+
+        PenitentAttack attack = GetPenitentAttack();
+        if (attack == null)
+            return;
+
+        // The next native sword-slash evaluation consumes these two values. Animator parameters
+        // are written by that native evaluation, not by this adapter.
+        WritePowerSlashState(attack, selection.AttackLevel, selection.AttackColor);
+    }
+
+    /// <inheritdoc/>
+    public void RestorePowerSlash(PowerSlashLiveState state)
+    {
+        if (state == null)
+            return;
+
+        PenitentAttack attack = GetPenitentAttack();
+        if (attack == null)
+            return;
+
+        WritePowerSlashState(attack, state.AttackLevel, state.AttackColor);
+
+        if (!state.HasAnimator)
+            return;
+
+        Animator animator = GetSwordAnimator(attack);
+        if (animator == null)
+            return;
+
+        animator.SetInteger("TYPE", state.AnimatorType);
+        animator.SetInteger("LEVEL", state.AnimatorLevel);
+        animator.SetInteger("COLOR", state.AnimatorColor);
+    }
+
+    private static PenitentAttack GetPenitentAttack()
+    {
+        if (Core.Logic == null || Core.Logic.Penitent == null)
+            return null;
+
+        return Core.Logic.Penitent.PenitentAttack;
+    }
+
+    private static void WritePowerSlashState(
+        PenitentAttack attack,
+        int attackLevel,
+        PowerSlashColor color)
+    {
+        attack.CurrentLevel = attackLevel;
+        attack.AttackColor = color.ToNativeAttackColor();
+    }
+
+    private static Animator GetSwordAnimator(PenitentAttack attack)
+    {
+        PenitentSword sword = attack.CurrentPenitentWeapon as PenitentSword;
+        if (sword == null || sword.SlashAnimator == null)
+            return null;
+
+        return sword.SlashAnimator.SwordAnimator;
     }
 
     private bool RefuseTracked(object component, string action)

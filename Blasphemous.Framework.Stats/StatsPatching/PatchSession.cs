@@ -2,6 +2,7 @@ using Blasphemous.Framework.Stats.Components;
 using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
 using Blasphemous.ModdingAPI;
 using Blasphemous.ModdingAPI.Helpers;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
@@ -30,6 +31,12 @@ internal sealed class PatchSession
     private readonly List<BaseStatsPatch> _registrations = [];
     private readonly Dictionary<BaseStatsPatch, PatchRuntimeState> _runtimeStates = [];
     private readonly Dictionary<InventoryItemData, ItemPatchApplier> _appliers = [];
+
+    /// <summary>
+    /// The session-owned Sword Heart runtime state shared by item patch appliers and native
+    /// evaluation adapters. It is never stored in serializable patch data.
+    /// </summary>
+    internal SwordHeartRuntimeState SwordHearts { get; } = new SwordHeartRuntimeState();
 
     /// <summary>
     /// The game port the appliers and the item pass drive. Tests substitute a fake host.
@@ -101,7 +108,7 @@ internal sealed class PatchSession
     {
         if (!_appliers.TryGetValue(data, out ItemPatchApplier applier))
         {
-            applier = new ItemPatchApplier(data, Host);
+            applier = new ItemPatchApplier(data, Host, SwordHearts);
             _appliers[data] = applier;
         }
         return applier;

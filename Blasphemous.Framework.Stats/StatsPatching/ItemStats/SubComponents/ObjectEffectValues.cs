@@ -69,4 +69,14 @@ public class ObjectEffectValues : ValuesAdapter<ObjectEffect>
     /// model does not carry. Called before the addition's own JSON values are applied.
     /// </summary>
     internal virtual void InheritVanillaValues(ObjectEffectValues vanilla) { }
+
+    /// <summary>
+    /// Validates type-specific values before the applier creates or writes a component. The base
+    /// contract has no type-specific constraints, so every base value is valid.
+    /// </summary>
+    internal virtual bool TryValidate(out string diagnostic)
+    {
+        diagnostic = null;
+        return true;
+    }
 }

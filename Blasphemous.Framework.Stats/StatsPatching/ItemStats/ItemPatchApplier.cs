@@ -1,6 +1,8 @@
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.SwordHearts;
 using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
+using Framework.Inventory;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -22,6 +24,7 @@ internal sealed class ItemPatchApplier
 {
     private readonly InventoryItemData _data;
     private readonly IItemPatchHost _host;
+    private readonly SwordHeartRuntimeState _swordHearts;
 
     private readonly List<object> _addedComponents = [];
     private readonly List<DeletedEffect> _deletedEffects = [];
@@ -31,9 +34,18 @@ internal sealed class ItemPatchApplier
     private PrayerCapture _prayer;
 
     internal ItemPatchApplier(InventoryItemData data, IItemPatchHost host)
+        : this(data, host, new SwordHeartRuntimeState())
+    {
+    }
+
+    internal ItemPatchApplier(
+        InventoryItemData data,
+        IItemPatchHost host,
+        SwordHeartRuntimeState swordHearts)
     {
         _data = data ?? throw new ArgumentNullException(nameof(data));
         _host = host ?? throw new ArgumentNullException(nameof(host));
+        _swordHearts = swordHearts ?? throw new ArgumentNullException(nameof(swordHearts));
     }
 
     /// <summary>
@@ -67,7 +79,50 @@ internal sealed class ItemPatchApplier
 
             // The game recreated the inventory object, so the previously applied values no longer exist on it
             ModLogExtensions.InfoIfDebugBuild($"Inventory object `{_data.itemId}` was recreated; re-applying patch data");
+            ReleaseSwordHearts();
             Reset();
+        }
+
+        if (!TryPrepareEffects(
+            out PowerSlashesSwordHeartEffectValues powerSlashesAddition,
+            out string preparedDiagnostic))
+        {
+            _host.ReportDiagnostic(preparedDiagnostic);
+            return false;
+        }
+
+        if (powerSlashesAddition != null)
+        {
+            if (!_swordHearts.TryReservePowerSlash(
+                this,
+                _data.itemId,
+                powerSlashesAddition,
+                (ISwordHeartRuntimeHost)_host,
+                out string diagnostic))
+            {
+                _host.ReportDiagnostic(diagnostic);
+                return false;
+            }
+        }
+        else if (HasMatchingPowerSlashDeletion(target))
+        {
+            if (!(_host is ISwordHeartRuntimeHost runtimeHost))
+            {
+                _host.ReportDiagnostic(
+                    $"Cannot delete matched power-slash effect from `{_data.itemId}`: " +
+                    "the item patch host does not provide Sword Heart runtime state.");
+                return false;
+            }
+
+            if (!_swordHearts.TryOwnPowerSlashDeletion(
+                this,
+                _data.itemId,
+                runtimeHost,
+                out string diagnostic))
+            {
+                _host.ReportDiagnostic(diagnostic);
+                return false;
+            }
         }
 
         _appliedTarget = target;
@@ -96,10 +151,12 @@ internal sealed class ItemPatchApplier
         {
             // The patched object no longer exists, so its patched values are already gone
             ModLogExtensions.InfoIfDebugBuild($"Skipping revert of `{_data.itemId}`: the patched inventory object no longer exists");
+            ReleaseSwordHearts();
             Reset();
             return false;
         }
 
+        ReleaseSwordHearts();
         RestoreInheritanceSettings(target);
         RestorePrayerValues(target);
         RemoveAddedEffects();
@@ -236,7 +293,136 @@ internal sealed class ItemPatchApplier
             addition.InheritVanillaValues(FindDeletedEffect(addition.GetType()));
             _host.ApplyEffectValues(component, addition);
             _addedComponents.Add(component);
+
+            if (addition is PowerSlashesSwordHeartEffectValues)
+            {
+                if (!_swordHearts.CommitReservedPowerSlash(this, out string diagnostic))
+                {
+                    _host.ReportDiagnostic(diagnostic);
+                    _addedComponents.Remove(component);
+                    _host.DestroyComponent(component);
+                    continue;
+                }
+            }
         }
+
+        // No-op after commit, deletion-only ownership, or no reservation. Clears an uncommitted
+        // reservation when the addition was not created, restored, or tracked.
+        _swordHearts.DiscardReservedPowerSlash(this, _host as ISwordHeartRuntimeHost);
+    }
+
+    /// <summary>
+    /// Validates every effect deletion and addition before any target mutation. Invalid or
+    /// unsupported Sword Heart input is diagnosed and fails the apply instead of silently matching
+    /// nothing or leaving partial or false success.
+    /// </summary>
+    private bool TryPrepareEffects(
+        out PowerSlashesSwordHeartEffectValues powerSlashesAddition,
+        out string diagnostic)
+    {
+        powerSlashesAddition = null;
+        foreach (ObjectEffectValues deletion in _data.effectDeletions)
+        {
+            if (deletion == null)
+                continue;
+
+            if (!deletion.TryValidate(out string valueDiagnostic))
+            {
+                diagnostic =
+                    $"Invalid deletion condition in effectDeletions for inventory object `{_data.itemId}` " +
+                    $"({deletion.GetType().Name}): {valueDiagnostic}";
+                return false;
+            }
+
+            if (deletion is PowerSlashesSwordHeartEffectValues powerSlashes
+                && powerSlashes.attackLevel.HasValue)
+            {
+                diagnostic =
+                    $"Invalid power-slash deletion condition for inventory object `{_data.itemId}`: " +
+                    $"{nameof(PowerSlashesSwordHeartEffectValues)}.{nameof(PowerSlashesSwordHeartEffectValues.attackLevel)} " +
+                    "is a runtime-only selection and cannot match a native component snapshot. " +
+                    "Remove attackLevel from effectDeletions.";
+                return false;
+            }
+        }
+
+        foreach (ObjectEffectValues addition in _data.effectAdditions)
+        {
+            if (addition == null)
+            {
+                diagnostic = $"Effect addition for inventory object `{_data.itemId}` is null.";
+                return false;
+            }
+
+            if (!addition.TryValidate(out diagnostic))
+                return false;
+
+            if (addition is PowerSlashesSwordHeartEffectValues powerSlashes)
+            {
+                if (powerSlashesAddition != null)
+                {
+                    diagnostic =
+                        $"Inventory object `{_data.itemId}` has more than one power-slash effect addition; " +
+                        "only one Sword Heart power-slash override can be active.";
+                    return false;
+                }
+
+                if (!(_host is ISwordHeartRuntimeHost))
+                {
+                    diagnostic =
+                        $"Cannot apply power-slash effect addition to `{_data.itemId}`: " +
+                        "the item patch host does not provide Sword Heart runtime state.";
+                    return false;
+                }
+
+                powerSlashesAddition = powerSlashes;
+            }
+        }
+
+        diagnostic = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a validated power-slash deletion condition matches a non-tracked native power-slash
+    /// component on the target. This read-only preflight decides whether the applier must acquire
+    /// deletion-only Sword Heart ownership before removing the component.
+    /// </summary>
+    private bool HasMatchingPowerSlashDeletion(object target)
+    {
+        List<PowerSlashesSwordHeartEffectValues> conditions = _data.effectDeletions
+            .OfType<PowerSlashesSwordHeartEffectValues>()
+            .ToList();
+        if (conditions.Count == 0)
+            return false;
+
+        foreach (object component in _host.GetComponents(target))
+        {
+            if (_host.IsTrackedEffect(component))
+                continue;
+
+            Type componentType = _host.GetComponentType(component);
+            if (componentType == null || !typeof(PowerSlashesSwordHeartEffect).IsAssignableFrom(componentType))
+                continue;
+
+            ObjectEffectValues snapshot = _host.ReadEffectValues(component);
+            if (snapshot == null)
+                continue;
+
+            if (conditions.Any(condition => EffectTypeRegistry.Matches(snapshot, condition)))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Releases this applier's Sword Heart runtime state. An override that reached live state is
+    /// restored from its captured snapshot before the patch's other effects are rolled back.
+    /// </summary>
+    private void ReleaseSwordHearts()
+    {
+        _swordHearts.ReleasePowerSlash(this, _host as ISwordHeartRuntimeHost);
     }
 
     /// <summary>

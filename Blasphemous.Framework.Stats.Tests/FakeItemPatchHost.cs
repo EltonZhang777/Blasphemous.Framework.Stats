@@ -11,7 +11,7 @@ namespace Blasphemous.Framework.Stats.Tests
     /// A plain-data <see cref="IItemPatchHost"/> so the applier and the item pass can be exercised
     /// without the game runtime or any Unity type.
     /// </summary>
-    internal sealed class FakeItemPatchHost : IItemPatchHost
+    internal sealed partial class FakeItemPatchHost : IItemPatchHost
     {
         private readonly Dictionary<string, FakeItemTarget> _targets = [];
         private readonly List<string> _calls = [];
@@ -20,6 +20,17 @@ namespace Blasphemous.Framework.Stats.Tests
         internal IReadOnlyList<string> Calls => _calls;
         internal IReadOnlyList<string> Diagnostics => _diagnostics;
         internal int RecomputeEffectTimeCallCount { get; private set; }
+
+        internal IEnumerable<FakeItemTarget> Targets => _targets.Values;
+
+        /// <summary>Test hook for native component creation after the fake host adds it.</summary>
+        internal Action<FakeItemComponent> ComponentCreated { get; set; } = _ => { };
+
+        /// <summary>Test hook for native value application; exceptions emulate a failed native apply.</summary>
+        internal Action<FakeItemComponent, ObjectEffectValues> EffectValuesApplied { get; set; } = (_, _) => { };
+
+        /// <summary>Test hook for the native unequip/remove path run by <see cref="DisableComponent"/>.</summary>
+        internal Action<FakeItemComponent> ComponentDisabled { get; set; } = _ => { };
 
         internal FakeItemTarget AddTarget(string itemId, bool isPrayer = false)
         {
@@ -100,6 +111,7 @@ namespace Blasphemous.Framework.Stats.Tests
             var component = new FakeItemComponent(scriptType);
             ((FakeItemTarget)target).Components.Add(component);
             _calls.Add($"add:{scriptType.Name}");
+            ComponentCreated?.Invoke(component);
             return component;
         }
 
@@ -121,6 +133,7 @@ namespace Blasphemous.Framework.Stats.Tests
 
             fake.Disabled = true;
             _calls.Add($"disable:{fake.ScriptType.Name}");
+            ComponentDisabled?.Invoke(fake);
         }
 
         public ObjectEffectValues ReadEffectValues(object component)
@@ -153,6 +166,7 @@ namespace Blasphemous.Framework.Stats.Tests
             if (fake.Values == null)
                 fake.Values = values;
             _calls.Add($"apply-values:{fake.ScriptType.Name}");
+            EffectValuesApplied?.Invoke(fake, values);
         }
 
         private bool RefuseTracked(FakeItemComponent component, string action)
@@ -271,7 +285,7 @@ namespace Blasphemous.Framework.Stats.Tests
         internal List<FakeItemComponent> Components { get; } = [];
     }
 
-    internal class FakeItemComponent
+    internal partial class FakeItemComponent
     {
         internal FakeItemComponent(Type scriptType)
         {

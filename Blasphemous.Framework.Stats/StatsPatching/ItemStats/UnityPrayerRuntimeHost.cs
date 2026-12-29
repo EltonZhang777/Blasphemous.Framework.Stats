@@ -2,6 +2,7 @@ using Blasphemous.ModdingAPI;
 using Blasphemous.Framework.Stats.Extensions;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Framework.Inventory;
+using Framework.FrameworkCore.Attributes.Logic;
 using Framework.Managers;
 using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Entities;
@@ -9,7 +10,11 @@ using Gameplay.GameControllers.Penitent;
 using Gameplay.GameControllers.Penitent.Abilities;
 using Gameplay.GameControllers.Penitent.Attack;
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using Tools.Items;
 using UnityEngine;
+using GameAttribute = Framework.FrameworkCore.Attributes.Logic.Attribute;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 
@@ -211,6 +216,963 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
         attack.offset = original.Offset;
         attack.totalAreas = original.TotalAreas;
         attack.distanceBetweenAreas = original.DistanceBetweenAreas;
+    }
+
+    /// <inheritdoc/>
+    public bool IsTrackedPrayerEffect(object effect)
+    {
+        return effect is ObjectEffect nativeEffect
+            && TrackedEffectHostRegistry<ObjectEffect>.IsTracked(nativeEffect);
+    }
+
+    /// <inheritdoc/>
+    public string GetEffectOwnerPrayerId(object effect)
+    {
+        if (!(effect is Component component))
+            return null;
+
+        Prayer prayer = component.GetComponentInParent<Prayer>();
+        return prayer != null ? prayer.id : null;
+    }
+
+    /// <inheritdoc/>
+    public bool TryCapturePrayerEffectContribution(
+        object effect,
+        out PrayerEffectContribution contribution,
+        out string diagnostic)
+    {
+        contribution = null;
+        diagnostic = null;
+        try
+        {
+            if (IsTrackedPrayerEffect(effect))
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: the effect is a tracked " +
+                    "external host and is never captured by the framework; runtime result is pending.";
+                return false;
+            }
+            if (!(effect is ObjectEffect nativeEffect))
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: the handle is not a native " +
+                    "ObjectEffect; no contribution can be established and runtime result is pending.";
+                return false;
+            }
+
+            Type effectType = nativeEffect.GetType();
+            if (effectType == typeof(ObjectEffect_Stat))
+                return TryCaptureStat(nativeEffect, out contribution, out diagnostic);
+            if (effectType == typeof(HeavyAttackPrayerEffect))
+                return TryCaptureHeavy((HeavyAttackPrayerEffect)nativeEffect, out contribution, out diagnostic);
+            if (effectType == typeof(ItemTemporalEffect))
+                return TryCaptureTemporal((ItemTemporalEffect)nativeEffect, out contribution, out diagnostic);
+
+            if (nativeEffect is ObjectEffect_Stat || nativeEffect is ItemTemporalEffect)
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(nativeEffect)}`: effect subtype " +
+                    $"`{effectType.FullName}` is not a supported recorded-stat, temporal, or PR10 heavy " +
+                    "contribution; nothing is guessed and runtime result is pending.";
+                return false;
+            }
+
+            // Other native effect families do not own the shared raw-attribute, temporal, or PR10
+            // heavy state reconciled here. Their native apply/remove lifecycle stays untouched.
+            contribution = EmptyContribution(effectType.Name);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            contribution = null;
+            diagnostic =
+                $"Prayer effect residue for `{DescribeEffect(effect)}` could not be captured: " +
+                $"{exception.GetType().Name}: {exception.Message}; nothing was changed and runtime " +
+                "result is pending.";
+            return false;
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool TryRestorePrayerEffectContributionPart(
+        object effect,
+        PrayerEffectContribution contribution,
+        PrayerEffectRestorationPart part,
+        out string diagnostic)
+    {
+        diagnostic = null;
+        try
+        {
+            if (contribution == null)
+            {
+                diagnostic = "Prayer effect residue restoration has no recorded contribution.";
+                return false;
+            }
+            if ((contribution.Parts & part) == 0)
+            {
+                diagnostic =
+                    $"Prayer effect `{DescribeEffect(effect)}` has no recorded `{part}` contribution " +
+                    "to restore; nothing was changed and runtime result is pending.";
+                return false;
+            }
+            if (IsTrackedPrayerEffect(effect))
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: the effect became a tracked " +
+                    "external host and is never restored by the framework; runtime result is pending.";
+                return false;
+            }
+
+            switch (part)
+            {
+                case PrayerEffectRestorationPart.RawBonus:
+                    return TryRestoreRawBonus(contribution, out diagnostic);
+                case PrayerEffectRestorationPart.FervourCollection:
+                case PrayerEffectRestorationPart.Invulnerability:
+                case PrayerEffectRestorationPart.AttackLevel:
+                case PrayerEffectRestorationPart.AttackColor:
+                case PrayerEffectRestorationPart.GuiltDrop:
+                case PrayerEffectRestorationPart.SwordEquip:
+                    return TryRestoreTemporalPart(effect, contribution, part, out diagnostic);
+                case PrayerEffectRestorationPart.HeavyAttackFlag:
+                case PrayerEffectRestorationPart.HeavyAttackLevel:
+                    return TryRestoreHeavyPart(effect, contribution, part, out diagnostic);
+                default:
+                    diagnostic =
+                        $"Prayer effect `{DescribeEffect(effect)}` has unsupported recorded restoration " +
+                        $"part `{part}`; nothing was changed and runtime result is pending.";
+                    return false;
+            }
+        }
+        catch (Exception exception)
+        {
+            diagnostic =
+                $"Prayer effect residue for `{DescribeEffect(effect)}` could not restore `{part}`: " +
+                $"{exception.GetType().Name}: {exception.Message}; runtime result is pending.";
+            return false;
+        }
+    }
+
+    private bool TryCaptureStat(
+        ObjectEffect effect,
+        out PrayerEffectContribution contribution,
+        out string diagnostic)
+    {
+        contribution = null;
+        diagnostic = null;
+        ObjectEffect_Stat stat = (ObjectEffect_Stat)effect;
+        if (stat.effectMode == ObjectEffect_Stat.EffectMode.Current)
+        {
+            if (stat.IsApplied)
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: Current-mode resource " +
+                    "mutations are not reversible recorded raw bonuses (consumed heals and rewards stay " +
+                    "consumed); nothing is subtracted and runtime result is pending.";
+                return false;
+            }
+            contribution = EmptyContribution(nameof(ObjectEffect_Stat));
+            return true;
+        }
+        if (stat.effectMode != ObjectEffect_Stat.EffectMode.Bonus)
+        {
+            diagnostic =
+                $"Prayer effect residue for `{DescribeEffect(effect)}`: unsupported stat effect mode " +
+                $"`{stat.effectMode}`; nothing was changed and runtime result is pending.";
+            return false;
+        }
+
+        bool applied = stat.IsApplied;
+        RawBonus bonus = TraverseUtils.GetValue<RawBonus>(
+            effect, "bonus", TraverseUtils.TraverseAccessType.Field);
+        if (!applied && bonus == null)
+        {
+            contribution = EmptyContribution(nameof(ObjectEffect_Stat));
+            return true;
+        }
+        if (!TryGetLivePenitentStats(out Penitent penitent, out diagnostic))
+            return false;
+
+        GameAttribute attribute = penitent.Stats.GetByType(stat.statType);
+        if (attribute == null)
+        {
+            diagnostic =
+                $"Prayer effect residue for `{DescribeEffect(effect)}`: the native attribute " +
+                $"`{stat.statType}` is unreachable, so the exact raw-bonus contribution cannot be " +
+                "established; nothing was changed and runtime result is pending.";
+            return false;
+        }
+
+        bool present = bonus != null && ContainsExact(attribute, bonus);
+        if (!applied && !present)
+        {
+            contribution = EmptyContribution(nameof(ObjectEffect_Stat));
+            return true;
+        }
+        if (applied && !present)
+        {
+            diagnostic =
+                $"Prayer effect residue for `{DescribeEffect(effect)}`: the effect is applied but its " +
+                "exact native RawBonus reference is not present on the attribute; the contribution " +
+                "cannot be established and runtime result is pending.";
+            return false;
+        }
+
+        contribution = new PrayerEffectContribution
+        {
+            Kind = nameof(ObjectEffect_Stat),
+            Parts = PrayerEffectRestorationPart.RawBonus,
+            Attribute = attribute,
+            RawBonus = bonus,
+        };
+        return true;
+    }
+
+    private bool TryCaptureHeavy(
+        HeavyAttackPrayerEffect effect,
+        out PrayerEffectContribution contribution,
+        out string diagnostic)
+    {
+        contribution = null;
+        diagnostic = null;
+        if (effect.effectMode != ObjectEffect_Stat.EffectMode.Bonus)
+        {
+            diagnostic =
+                $"Prayer effect residue for `{DescribeEffect(effect)}`: heavy Prayer effect mode " +
+                $"`{effect.effectMode}` is not a supported recorded raw-bonus contribution; nothing " +
+                "was changed and runtime result is pending.";
+            return false;
+        }
+        if (!TryGetLivePenitent(out Penitent penitent, out PenitentAttack controller, out diagnostic))
+            return false;
+
+        int previousLevel = TraverseUtils.GetValue<int>(
+            effect, "prevLevel", TraverseUtils.TraverseAccessType.Field);
+        RawBonus bonus = TraverseUtils.GetValue<RawBonus>(
+            effect, "bonus", TraverseUtils.TraverseAccessType.Field);
+        GameAttribute attribute = penitent.Stats != null
+            ? penitent.Stats.GetByType(effect.statType)
+            : null;
+        bool bonusPresent = bonus != null && attribute != null && ContainsExact(attribute, bonus);
+        bool applied = effect.IsApplied;
+        bool flagResidue = controller.IsHeavyAttackPrayerEquipped;
+        bool levelResidue = IsValidAttackLevel(previousLevel)
+            && previousLevel != 2
+            && controller.CurrentLevel == 2;
+
+        if (applied)
+        {
+            if (!IsValidAttackLevel(previousLevel))
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: the recorded previous attack " +
+                    $"level `{previousLevel}` is invalid, so the heavy contribution cannot be established; " +
+                    "nothing was changed and runtime result is pending.";
+                return false;
+            }
+            if (!bonusPresent)
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: the applied heavy effect's " +
+                    "exact native RawBonus reference is missing or unreachable; the contribution cannot " +
+                    "be established and runtime result is pending.";
+                return false;
+            }
+
+            contribution = new PrayerEffectContribution
+            {
+                Kind = nameof(HeavyAttackPrayerEffect),
+                Parts = PrayerEffectRestorationPart.RawBonus
+                    | PrayerEffectRestorationPart.HeavyAttackFlag
+                    | PrayerEffectRestorationPart.HeavyAttackLevel,
+                Attribute = attribute,
+                RawBonus = bonus,
+                Controller = controller,
+                PreviousAttackLevel = previousLevel,
+            };
+        }
+        else
+        {
+            if (bonus != null && attribute == null)
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: the heavy effect holds a " +
+                    $"native RawBonus reference but attribute `{effect.statType}` is unreachable; the " +
+                    "contribution cannot be established and runtime result is pending.";
+                return false;
+            }
+            if (!flagResidue && !levelResidue && !bonusPresent)
+            {
+                contribution = EmptyContribution(nameof(HeavyAttackPrayerEffect));
+                return true;
+            }
+            if (!IsValidAttackLevel(previousLevel))
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: heavy flag, attack level, or " +
+                    $"RawBonus residue is present but the recorded previous level `{previousLevel}` is " +
+                    "invalid; nothing is guessed and runtime result is pending.";
+                return false;
+            }
+
+            PrayerEffectRestorationPart parts = PrayerEffectRestorationPart.None;
+            if (bonusPresent)
+                parts |= PrayerEffectRestorationPart.RawBonus;
+            if (flagResidue)
+                parts |= PrayerEffectRestorationPart.HeavyAttackFlag;
+            if (levelResidue)
+                parts |= PrayerEffectRestorationPart.HeavyAttackLevel;
+            contribution = new PrayerEffectContribution
+            {
+                Kind = nameof(HeavyAttackPrayerEffect),
+                Parts = parts,
+                Attribute = attribute,
+                RawBonus = bonus,
+                Controller = controller,
+                PreviousAttackLevel = previousLevel,
+            };
+        }
+
+        return true;
+    }
+
+    private bool TryCaptureTemporal(
+        ItemTemporalEffect effect,
+        out PrayerEffectContribution contribution,
+        out string diagnostic)
+    {
+        contribution = null;
+        diagnostic = null;
+        List<ItemTemporalEffect.PenitentEffects> effects = TraverseUtils.GetValue<
+            List<ItemTemporalEffect.PenitentEffects>>(
+            effect, "effects", TraverseUtils.TraverseAccessType.Field);
+        if (effects == null)
+        {
+            diagnostic =
+                $"Prayer effect residue for `{DescribeEffect(effect)}`: the temporal effect list is " +
+                "unreachable; nothing is guessed and runtime result is pending.";
+            return false;
+        }
+
+        if (effects.Count == 0)
+        {
+            contribution = EmptyContribution(nameof(ItemTemporalEffect));
+            return true;
+        }
+
+        bool applied = effect.IsApplied;
+        if (!TryGetLivePenitent(out Penitent penitent, out PenitentAttack controller, out diagnostic))
+            return false;
+
+        int previousLevel = TraverseUtils.GetValue<int>(
+            effect, "previousAttackLevel", TraverseUtils.TraverseAccessType.Field);
+        PenitentSword.AttackColor previousColor = TraverseUtils.GetValue<PenitentSword.AttackColor>(
+            effect, "previousColor", TraverseUtils.TraverseAccessType.Field);
+        bool hasUnknownEffect = false;
+        PrayerEffectRestorationPart parts = PrayerEffectRestorationPart.None;
+        for (int i = 0; i < effects.Count; i++)
+        {
+            ItemTemporalEffect.PenitentEffects item = effects[i];
+            switch (item)
+            {
+                case ItemTemporalEffect.PenitentEffects.StopFervourRecolection:
+                    if (applied || !penitent.obtainsFervour)
+                        parts |= PrayerEffectRestorationPart.FervourCollection;
+                    break;
+                case ItemTemporalEffect.PenitentEffects.Invulnerable:
+                    if (applied || (penitent.Status != null && penitent.Status.Invulnerable))
+                        parts |= PrayerEffectRestorationPart.Invulnerability;
+                    break;
+                case ItemTemporalEffect.PenitentEffects.Level2Attack:
+                    if (applied || (IsValidAttackLevel(previousLevel)
+                        && previousLevel != 2
+                        && controller.CurrentLevel == 2))
+                    {
+                        if (!IsValidAttackLevel(previousLevel))
+                        {
+                            diagnostic =
+                                $"Prayer effect residue for `{DescribeEffect(effect)}`: the recorded " +
+                                $"previous attack level `{previousLevel}` is invalid; the temporal " +
+                                "contribution cannot be established and runtime result is pending.";
+                            return false;
+                        }
+                        parts |= PrayerEffectRestorationPart.AttackLevel;
+                    }
+                    break;
+                case ItemTemporalEffect.PenitentEffects.RedAttack:
+                    if (applied || controller.AttackColor == PenitentSword.AttackColor.Red)
+                        parts |= PrayerEffectRestorationPart.AttackColor;
+                    break;
+                case ItemTemporalEffect.PenitentEffects.StopGuiltDrop:
+                    if (applied || !penitent.GuiltDrop)
+                        parts |= PrayerEffectRestorationPart.GuiltDrop;
+                    break;
+                case ItemTemporalEffect.PenitentEffects.DisableUnEquipSword:
+                    if (applied || !penitent.AllowEquipSwords)
+                        parts |= PrayerEffectRestorationPart.SwordEquip;
+                    break;
+                default:
+                    hasUnknownEffect = true;
+                    break;
+            }
+        }
+
+        if (hasUnknownEffect)
+        {
+            diagnostic =
+                $"Prayer effect residue for `{DescribeEffect(effect)}`: the temporal effect list contains " +
+                "an unknown PenitentEffects value; its contribution cannot be established and runtime " +
+                "result is pending.";
+            return false;
+        }
+        if (parts == PrayerEffectRestorationPart.None)
+        {
+            contribution = EmptyContribution(nameof(ItemTemporalEffect));
+            return true;
+        }
+        if ((parts & PrayerEffectRestorationPart.AttackLevel) != 0
+            && !IsValidAttackLevel(previousLevel))
+        {
+            diagnostic =
+                $"Prayer effect residue for `{DescribeEffect(effect)}`: the recorded previous attack " +
+                $"level `{previousLevel}` is invalid; nothing was changed and runtime result is pending.";
+            return false;
+        }
+        if ((parts & PrayerEffectRestorationPart.AttackColor) != 0
+            && !Enum.IsDefined(typeof(PenitentSword.AttackColor), previousColor))
+        {
+            diagnostic =
+                $"Prayer effect residue for `{DescribeEffect(effect)}`: recorded previous attack color " +
+                $"`{previousColor}` is invalid; nothing was changed and runtime result is pending.";
+            return false;
+        }
+
+        contribution = new PrayerEffectContribution
+        {
+            Kind = nameof(ItemTemporalEffect),
+            Parts = parts,
+            Controller = controller,
+            PreviousAttackLevel = previousLevel,
+            PreviousAttackColor = previousColor,
+        };
+        return true;
+    }
+
+    private bool TryCheckHeavyIsolation(
+        HeavyAttackPrayerEffect effect,
+        GameAttribute attribute,
+        out string diagnostic)
+    {
+        diagnostic = null;
+        if (!TryEnumeratePrayerEffects(
+            out List<KeyValuePair<string, ObjectEffect>> siblings,
+            out diagnostic))
+            return false;
+
+        for (int i = 0; i < siblings.Count; i++)
+        {
+            ObjectEffect sibling = siblings[i].Value;
+            if (ReferenceEquals(sibling, effect) || sibling == null)
+                continue;
+
+            if (sibling is HeavyAttackPrayerEffect otherHeavy)
+            {
+                bool otherResidue = otherHeavy.IsApplied;
+                if (!otherResidue)
+                {
+                    RawBonus otherBonus = TraverseUtils.GetValue<RawBonus>(
+                        otherHeavy, "bonus", TraverseUtils.TraverseAccessType.Field);
+                    GameAttribute otherAttribute = attribute != null
+                        ? GetPenitentAttribute(otherHeavy.statType)
+                        : null;
+                    otherResidue = otherBonus != null
+                        && otherAttribute != null
+                        && ContainsExact(otherAttribute, otherBonus);
+                }
+                if (otherResidue)
+                {
+                    diagnostic =
+                        $"Prayer effect residue for `{DescribeEffect(effect)}`: heavy Prayer state is " +
+                        $"also claimed by `{siblings[i].Key}` ({sibling.GetType().Name}); the shared " +
+                        "heavy flag/attack level cannot be isolated, so nothing is restored and runtime " +
+                        "result is pending.";
+                    return false;
+                }
+            }
+
+            if (sibling is ItemTemporalEffect temporal
+                && temporal.IsApplied
+                && HasEffect(temporal, ItemTemporalEffect.PenitentEffects.Level2Attack))
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: the attack level is also " +
+                    $"claimed by active temporal effect on `{siblings[i].Key}`; the shared field cannot " +
+                    "be isolated, so nothing is restored and runtime result is pending.";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private bool TryCheckTemporalIsolation(
+        ItemTemporalEffect effect,
+        PrayerEffectRestorationPart parts,
+        out string diagnostic)
+    {
+        diagnostic = null;
+        if (!TryEnumeratePrayerEffects(
+            out List<KeyValuePair<string, ObjectEffect>> siblings,
+            out diagnostic))
+            return false;
+
+        for (int i = 0; i < siblings.Count; i++)
+        {
+            ObjectEffect sibling = siblings[i].Value;
+            if (ReferenceEquals(sibling, effect) || sibling == null)
+                continue;
+
+            if (sibling is PenitentGuardianEffect guardian
+                && guardian.IsApplied
+                && (parts & PrayerEffectRestorationPart.Invulnerability) != 0)
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: Invulnerable is also managed " +
+                    $"by an active guardian effect on `{siblings[i].Key}`; the shared field cannot be " +
+                    "isolated, so nothing is restored and runtime result is pending.";
+                return false;
+            }
+
+            if (sibling is HeavyAttackPrayerEffect heavy
+                && heavy.IsApplied
+                && (parts & PrayerEffectRestorationPart.AttackLevel) != 0)
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: the attack level is also " +
+                    $"claimed by an active PR10 heavy effect on `{siblings[i].Key}`; the shared field " +
+                    "cannot be isolated, so nothing is restored and runtime result is pending.";
+                return false;
+            }
+
+            if (!(sibling is ItemTemporalEffect temporal) || !temporal.IsApplied)
+                continue;
+
+            PrayerEffectRestorationPart overlap = PartsForTemporal(temporal) & parts;
+            if (overlap != PrayerEffectRestorationPart.None)
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{DescribeEffect(effect)}`: temporal state `{overlap}` is " +
+                    $"also claimed by active temporal effect on `{siblings[i].Key}`; the shared field(s) " +
+                    "cannot be isolated, so nothing is restored and runtime result is pending.";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private bool TryRestoreRawBonus(
+        PrayerEffectContribution contribution,
+        out string diagnostic)
+    {
+        diagnostic = null;
+        if (!(contribution.Attribute is GameAttribute attribute)
+            || !(contribution.RawBonus is RawBonus bonus))
+        {
+            diagnostic =
+                "Prayer effect residue restoration has no exact recorded attribute/RawBonus reference; " +
+                "nothing was changed and runtime result is pending.";
+            return false;
+        }
+        if (!ContainsExact(attribute, bonus))
+        {
+            diagnostic = null;
+            return true;
+        }
+
+        attribute.RemoveRawBonus(bonus);
+        if (ContainsExact(attribute, bonus))
+        {
+            diagnostic =
+                "Prayer effect residue restoration removed the exact RawBonus but it is still present " +
+                "on the native attribute; runtime result is pending.";
+            return false;
+        }
+        return true;
+    }
+
+    private bool TryRestoreTemporalPart(
+        object effectHandle,
+        PrayerEffectContribution contribution,
+        PrayerEffectRestorationPart part,
+        out string diagnostic)
+    {
+        diagnostic = null;
+        if (!TryGetLivePenitent(out Penitent penitent, out PenitentAttack controller, out diagnostic))
+            return false;
+        if (!ReferenceEquals(contribution.Controller, controller))
+        {
+            diagnostic =
+                "Prayer temporal effect residue could not be restored: the recorded equipped-sword " +
+                "controller is replaced or unreachable; runtime result is pending.";
+            return false;
+        }
+        if (!(effectHandle is ItemTemporalEffect effect))
+        {
+            diagnostic =
+                "Prayer temporal effect residue could not be restored: the recorded effect handle is " +
+                "unreachable; nothing was changed and runtime result is pending.";
+            return false;
+        }
+        if (part == PrayerEffectRestorationPart.Invulnerability && !effect.IsApplied)
+        {
+            diagnostic =
+                $"Prayer effect residue for `{DescribeEffect(effect)}`: a failed or partial temporal " +
+                "effect left shared Invulnerable state, but ownership cannot be established from an " +
+                "unapplied effect; nothing was cleared and runtime result is pending.";
+            return false;
+        }
+        if (!TryCheckTemporalIsolation(effect, part, out diagnostic))
+            return false;
+
+        switch (part)
+        {
+            case PrayerEffectRestorationPart.FervourCollection:
+                if (penitent.obtainsFervour)
+                    return true;
+                penitent.obtainsFervour = true;
+                if (!penitent.obtainsFervour)
+                {
+                    diagnostic =
+                        "Prayer temporal effect residue could not restore Fervour collection; runtime " +
+                        "result is pending.";
+                    return false;
+                }
+                return true;
+            case PrayerEffectRestorationPart.Invulnerability:
+                if (penitent.Status == null)
+                {
+                    diagnostic =
+                        "Prayer temporal effect residue could not restore invulnerability: the Penitent " +
+                        "status is unreachable; runtime result is pending.";
+                    return false;
+                }
+                if (!penitent.Status.Invulnerable)
+                    return true;
+                penitent.Status.Invulnerable = false;
+                if (penitent.Status.Invulnerable)
+                {
+                    diagnostic =
+                        "Prayer temporal effect residue could not restore invulnerability; runtime " +
+                        "result is pending.";
+                    return false;
+                }
+                return true;
+            case PrayerEffectRestorationPart.AttackLevel:
+                return TryRestoreAttackLevel(controller, contribution.PreviousAttackLevel, out diagnostic);
+            case PrayerEffectRestorationPart.AttackColor:
+                if (controller.AttackColor == contribution.PreviousAttackColor)
+                    return true;
+                controller.AttackColor = contribution.PreviousAttackColor;
+                if (controller.AttackColor != contribution.PreviousAttackColor)
+                {
+                    diagnostic =
+                        "Prayer temporal effect residue could not restore the previous attack color; " +
+                        "runtime result is pending.";
+                    return false;
+                }
+                return true;
+            case PrayerEffectRestorationPart.GuiltDrop:
+                if (penitent.GuiltDrop)
+                    return true;
+                penitent.GuiltDrop = true;
+                if (!penitent.GuiltDrop)
+                {
+                    diagnostic =
+                        "Prayer temporal effect residue could not restore guilt drop; runtime result is " +
+                        "pending.";
+                    return false;
+                }
+                return true;
+            case PrayerEffectRestorationPart.SwordEquip:
+                if (penitent.AllowEquipSwords)
+                    return true;
+                penitent.AllowEquipSwords = true;
+                if (!penitent.AllowEquipSwords)
+                {
+                    diagnostic =
+                        "Prayer temporal effect residue could not restore sword equipping; runtime result " +
+                        "is pending.";
+                    return false;
+                }
+                return true;
+            default:
+                diagnostic =
+                    $"Prayer temporal effect residue has unsupported restoration part `{part}`; nothing " +
+                    "was changed and runtime result is pending.";
+                return false;
+        }
+    }
+
+    private bool TryRestoreHeavyPart(
+        object effectHandle,
+        PrayerEffectContribution contribution,
+        PrayerEffectRestorationPart part,
+        out string diagnostic)
+    {
+        diagnostic = null;
+        if (!TryGetLivePenitent(out Penitent penitent, out PenitentAttack controller, out diagnostic))
+            return false;
+        if (!ReferenceEquals(contribution.Controller, controller))
+        {
+            diagnostic =
+                "Prayer heavy effect residue could not be restored: the recorded equipped-sword " +
+                "controller is replaced or unreachable; runtime result is pending.";
+            return false;
+        }
+        if (!(effectHandle is HeavyAttackPrayerEffect effect))
+        {
+            diagnostic =
+                "Prayer heavy effect residue could not be restored: the recorded effect handle is " +
+                "unreachable; nothing was changed and runtime result is pending.";
+            return false;
+        }
+        if (!TryCheckHeavyIsolation(
+                effect,
+                GetPenitentAttribute(effect.statType),
+                out diagnostic))
+            return false;
+
+        switch (part)
+        {
+            case PrayerEffectRestorationPart.HeavyAttackFlag:
+                if (!controller.IsHeavyAttackPrayerEquipped)
+                    return true;
+                controller.IsHeavyAttackPrayerEquipped = false;
+                if (controller.IsHeavyAttackPrayerEquipped)
+                {
+                    diagnostic =
+                        "Prayer heavy effect residue could not clear IsHeavyAttackPrayerEquipped; runtime " +
+                        "result is pending.";
+                    return false;
+                }
+                return true;
+            case PrayerEffectRestorationPart.HeavyAttackLevel:
+                return TryRestoreAttackLevel(controller, contribution.PreviousAttackLevel, out diagnostic);
+            default:
+                diagnostic =
+                    $"Prayer heavy effect residue has unsupported restoration part `{part}`; nothing was " +
+                    "changed and runtime result is pending.";
+                return false;
+        }
+    }
+
+    private static bool TryRestoreAttackLevel(
+        PenitentAttack controller,
+        int previousLevel,
+        out string diagnostic)
+    {
+        diagnostic = null;
+        if (!IsValidAttackLevel(previousLevel))
+        {
+            diagnostic =
+                $"Prayer effect residue could not restore the previous attack level `{previousLevel}`: " +
+                "the recorded value is invalid; nothing was changed and runtime result is pending.";
+            return false;
+        }
+        if (controller.CurrentLevel == previousLevel)
+            return true;
+        controller.CurrentLevel = previousLevel;
+        if (controller.CurrentLevel != previousLevel)
+        {
+            diagnostic =
+                $"Prayer effect residue could not restore the previous attack level `{previousLevel}`; " +
+                "runtime result is pending.";
+            return false;
+        }
+        return true;
+    }
+
+    private bool TryEnumeratePrayerEffects(
+        out List<KeyValuePair<string, ObjectEffect>> effects,
+        out string diagnostic)
+    {
+        effects = new List<KeyValuePair<string, ObjectEffect>>();
+        diagnostic = null;
+        if (Core.InventoryManager == null)
+        {
+            diagnostic =
+                "Prayer effect residue could not check sibling Prayer ownership: the inventory manager " +
+                "is unreachable; nothing was restored and runtime result is pending.";
+            return false;
+        }
+        try
+        {
+            ReadOnlyCollection<Prayer> prayers = Core.InventoryManager.GetAllPrayers();
+            if (prayers != null)
+            {
+                for (int i = 0; i < prayers.Count; i++)
+                {
+                    Prayer prayer = prayers[i];
+                    if (prayer == null)
+                        continue;
+                    ObjectEffect[] components = prayer.GetComponents<ObjectEffect>();
+                    string prayerId = string.IsNullOrEmpty(prayer.id) ? "<unknown>" : prayer.id;
+                    for (int j = 0; j < components.Length; j++)
+                    {
+                        if (components[j] != null)
+                            effects.Add(new KeyValuePair<string, ObjectEffect>(prayerId, components[j]));
+                    }
+                }
+            }
+            return true;
+        }
+        catch (Exception exception)
+        {
+            diagnostic =
+                "Prayer effect residue could not enumerate sibling Prayers: " +
+                $"{exception.GetType().Name}: {exception.Message}; nothing was restored and runtime " +
+                "result is pending.";
+            return false;
+        }
+    }
+
+    private static bool TryGetLivePenitentStats(out Penitent penitent, out string diagnostic)
+    {
+        penitent = Core.Logic != null ? Core.Logic.Penitent : null;
+        diagnostic = null;
+        if (penitent == null || penitent.Stats == null)
+        {
+            penitent = null;
+            diagnostic =
+                "Prayer effect residue could not resolve the live Penitent or stats; nothing was " +
+                "changed and runtime result is pending.";
+            return false;
+        }
+        return true;
+    }
+
+    private static bool TryGetLivePenitent(
+        out Penitent penitent,
+        out PenitentAttack controller,
+        out string diagnostic)
+    {
+        penitent = Core.Logic != null ? Core.Logic.Penitent : null;
+        controller = penitent != null ? penitent.PenitentAttack : null;
+        diagnostic = null;
+        if (penitent == null || penitent.Stats == null || controller == null)
+        {
+            penitent = null;
+            controller = null;
+            diagnostic =
+                "Prayer effect residue could not resolve the live Penitent, stats, or equipped-sword " +
+                "controller; nothing was changed and runtime result is pending.";
+            return false;
+        }
+        return true;
+    }
+
+    private static GameAttribute GetPenitentAttribute(EntityStats.StatsTypes statType)
+    {
+        Penitent penitent = Core.Logic != null ? Core.Logic.Penitent : null;
+        return penitent != null && penitent.Stats != null
+            ? penitent.Stats.GetByType(statType)
+            : null;
+    }
+
+    private static bool ContainsExact(GameAttribute attribute, RawBonus bonus)
+    {
+        ReadOnlyCollection<RawBonus> bonuses = attribute.GetRawBonus();
+        if (bonuses == null)
+            return false;
+        for (int i = 0; i < bonuses.Count; i++)
+        {
+            if (ReferenceEquals(bonuses[i], bonus))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool TryGetTemporalPart(
+        ItemTemporalEffect.PenitentEffects item,
+        out PrayerEffectRestorationPart part)
+    {
+        switch (item)
+        {
+            case ItemTemporalEffect.PenitentEffects.StopFervourRecolection:
+                part = PrayerEffectRestorationPart.FervourCollection;
+                return true;
+            case ItemTemporalEffect.PenitentEffects.Invulnerable:
+                part = PrayerEffectRestorationPart.Invulnerability;
+                return true;
+            case ItemTemporalEffect.PenitentEffects.Level2Attack:
+                part = PrayerEffectRestorationPart.AttackLevel;
+                return true;
+            case ItemTemporalEffect.PenitentEffects.RedAttack:
+                part = PrayerEffectRestorationPart.AttackColor;
+                return true;
+            case ItemTemporalEffect.PenitentEffects.StopGuiltDrop:
+                part = PrayerEffectRestorationPart.GuiltDrop;
+                return true;
+            case ItemTemporalEffect.PenitentEffects.DisableUnEquipSword:
+                part = PrayerEffectRestorationPart.SwordEquip;
+                return true;
+            default:
+                part = PrayerEffectRestorationPart.None;
+                return false;
+        }
+    }
+
+    private static PrayerEffectRestorationPart PartsForTemporal(ItemTemporalEffect temporal)
+    {
+        PrayerEffectRestorationPart parts = PrayerEffectRestorationPart.None;
+        List<ItemTemporalEffect.PenitentEffects> effects = TraverseUtils.GetValue<
+            List<ItemTemporalEffect.PenitentEffects>>(
+            temporal, "effects", TraverseUtils.TraverseAccessType.Field);
+        if (effects == null)
+            return parts;
+        for (int i = 0; i < effects.Count; i++)
+        {
+            if (TryGetTemporalPart(effects[i], out PrayerEffectRestorationPart part))
+                parts |= part;
+        }
+        return parts;
+    }
+
+    private static bool HasEffect(
+        ItemTemporalEffect temporal,
+        ItemTemporalEffect.PenitentEffects effect)
+    {
+        List<ItemTemporalEffect.PenitentEffects> effects = TraverseUtils.GetValue<
+            List<ItemTemporalEffect.PenitentEffects>>(
+            temporal, "effects", TraverseUtils.TraverseAccessType.Field);
+        return effects != null && effects.Contains(effect);
+    }
+
+    private static bool IsValidAttackLevel(int level)
+    {
+        return level >= 1 && level <= 2;
+    }
+
+    private static PrayerEffectContribution EmptyContribution(string kind)
+    {
+        return new PrayerEffectContribution
+        {
+            Kind = kind,
+            Parts = PrayerEffectRestorationPart.None,
+        };
+    }
+
+    private static string DescribeEffect(object effect)
+    {
+        if (effect == null)
+            return "<null>";
+        Type type = effect.GetType();
+        if (effect is Component component)
+        {
+            Prayer prayer = component.GetComponentInParent<Prayer>();
+            if (prayer != null)
+                return $"{prayer.id}/{type.Name}";
+        }
+        return type.FullName ?? type.Name;
     }
 
     /// <inheritdoc/>

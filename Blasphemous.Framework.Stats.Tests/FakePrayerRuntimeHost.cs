@@ -11,7 +11,7 @@ namespace Blasphemous.Framework.Stats.Tests
     /// without Unity. Fake item targets come from <see cref="FakeItemPatchHost"/>; this host owns
     /// the single fake equipped-sword controller and records every read, write and diagnostic.
     /// </summary>
-    internal sealed class FakePrayerRuntimeHost : IPrayerRuntimeHost
+    internal sealed partial class FakePrayerRuntimeHost : IPrayerRuntimeHost
     {
         private readonly List<string> _calls = [];
         private readonly List<string> _routeCalls = [];

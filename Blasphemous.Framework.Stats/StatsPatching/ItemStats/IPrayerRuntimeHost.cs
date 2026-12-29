@@ -106,6 +106,40 @@ internal interface IPrayerRuntimeHost
     /// Restores the captured PR09 storm inputs after the native storm frame.
     /// </summary>
     void RestorePR09StormController(object controller, PR09StormControllerState original);
+    /// <summary>
+    /// Whether an effect handle belongs to a tracked external C# host. Tracked hosts are never
+    /// captured, cleared, or restored by Prayer residue reconciliation.
+    /// </summary>
+    bool IsTrackedPrayerEffect(object effect);
+
+    /// <summary>
+    /// The native Prayer id that owns an effect component, or <c>null</c> when no owner can be
+    /// named (for example because the component is not attached to a live Prayer).
+    /// </summary>
+    string GetEffectOwnerPrayerId(object effect);
+
+    /// <summary>
+    /// Captures the exact runtime contribution an effect still owns. Returns <c>true</c> with an
+    /// empty <see cref="PrayerEffectContribution.Parts"/> when no contribution remains (native
+    /// cleanup already ran or the effect never wrote one). Returns <c>false</c> with a concrete
+    /// diagnostic when the contribution cannot be established safely; the host must not write
+    /// anything in that case.
+    /// </summary>
+    bool TryCapturePrayerEffectContribution(
+        object effect,
+        out PrayerEffectContribution contribution,
+        out string diagnostic);
+
+    /// <summary>
+    /// Restores one recorded contribution part. A part whose target value is already present is a
+    /// successful no-op. Returns <c>false</c> with a concrete diagnostic when the part cannot be
+    /// restored safely, without guessing or touching another owner.
+    /// </summary>
+    bool TryRestorePrayerEffectContributionPart(
+        object effect,
+        PrayerEffectContribution contribution,
+        PrayerEffectRestorationPart part,
+        out string diagnostic);
 
     /// <summary>
     /// Reports a rejected tuning value, lost runtime owner, or runtime-pending restoration.

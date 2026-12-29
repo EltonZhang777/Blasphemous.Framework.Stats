@@ -2,6 +2,7 @@ using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 
@@ -35,6 +36,8 @@ internal sealed class PrayerRuntimeStatePort
     private readonly List<PR09Binding> _pr09DeferredRestorations = new List<PR09Binding>();
     private PR07Binding _pr07Binding;
     private PR09Binding _pr09Binding;
+    private readonly Dictionary<object, EffectCleanupRecord> _effectCleanups =
+        new Dictionary<object, EffectCleanupRecord>(ReferenceComparer.Instance);
 
     /// <summary>
     /// The port owned by the running mod.
@@ -61,6 +64,126 @@ internal sealed class PrayerRuntimeStatePort
     /// The Prayer identities and states whose restoration is still runtime-pending.
     /// </summary>
     internal IEnumerable<string> PendingRestorations => _pendingRestorations;
+
+    /// <summary>
+    /// Reconciles the runtime residue of one Prayer effect that the framework is removing. The
+    /// first call captures and records this effect's exact contribution; later calls only clean
+    /// what remains pending and never repeat a successful restoration. Native cleanup that
+    /// already ran is observed as an empty contribution and causes no write. Tracked external
+    /// hosts are refused before any capture or write.
+    /// </summary>
+    internal PrayerEffectReconcileResult ReconcileEffect(object effect)
+    {
+        if (effect == null)
+            return PrayerEffectReconcileResult.NothingToDoResult;
+
+        bool tracked;
+        try
+        {
+            tracked = _host.IsTrackedPrayerEffect(effect);
+        }
+        catch (Exception exception)
+        {
+            string errorDiagnostic =
+                $"Prayer effect residue for tracked-host check on `{effect.GetType().FullName}` could " +
+                $"not be established: {exception.GetType().Name}: {exception.Message}; nothing was " +
+                "captured or changed and runtime result is pending.";
+            _host.ReportDiagnostic(errorDiagnostic);
+            return PrayerEffectReconcileResult.Pending(
+                PrayerEffectRestorationPart.None,
+                errorDiagnostic);
+        }
+        if (tracked)
+        {
+            string trackedDiagnostic =
+                $"Prayer effect residue for `{effect.GetType().FullName}`: the effect is a tracked " +
+                "external host; it is never captured, cleared, or restored by the framework and is " +
+                "left intact.";
+            _host.ReportDiagnostic(trackedDiagnostic);
+            return PrayerEffectReconcileResult.TrackedResult(trackedDiagnostic);
+        }
+
+        if (_effectCleanups.TryGetValue(effect, out EffectCleanupRecord existing))
+        {
+            if (existing.Cleaned)
+            {
+                return PrayerEffectReconcileResult.AlreadyCleanedResult(existing.RestoredParts);
+            }
+            if (existing.CaptureFailed)
+            {
+                return PrayerEffectReconcileResult.Pending(
+                    existing.PendingParts,
+                    existing.LastDiagnostic);
+            }
+            return RestorePendingParts(effect, existing);
+        }
+
+        string prayerId;
+        try
+        {
+            prayerId = _host.GetEffectOwnerPrayerId(effect) ?? "<unknown>";
+        }
+        catch (Exception)
+        {
+            prayerId = "<unknown>";
+        }
+        PrayerEffectContribution contribution = null;
+        string captureDiagnostic = null;
+        bool captured;
+        try
+        {
+            captured = _host.TryCapturePrayerEffectContribution(
+                effect,
+                out contribution,
+                out captureDiagnostic);
+        }
+        catch (Exception exception)
+        {
+            captured = false;
+            captureDiagnostic =
+                $"Prayer effect residue for `{prayerId}` ({effect.GetType().FullName}) could not be " +
+                $"captured: {exception.GetType().Name}: {exception.Message}; nothing was changed and " +
+                "runtime result is pending.";
+        }
+
+        if (!captured || contribution == null)
+        {
+            string kind = contribution != null && !string.IsNullOrEmpty(contribution.Kind)
+                ? contribution.Kind
+                : effect.GetType().Name;
+            string diagnostic = string.IsNullOrEmpty(captureDiagnostic)
+                ? $"Prayer effect residue for `{prayerId}` ({kind}) could not be established; nothing " +
+                  "was changed and runtime result is pending."
+                : captureDiagnostic;
+            var failedRecord = new EffectCleanupRecord(prayerId, kind)
+            {
+                CaptureFailed = true,
+                PendingParts = contribution != null
+                    ? contribution.Parts
+                    : PrayerEffectRestorationPart.None,
+                LastDiagnostic = diagnostic,
+            };
+            _effectCleanups[effect] = failedRecord;
+            AddPendingEntry(failedRecord);
+            _host.ReportDiagnostic(diagnostic);
+            return PrayerEffectReconcileResult.Pending(failedRecord.PendingParts, diagnostic);
+        }
+
+        if (contribution.Parts == PrayerEffectRestorationPart.None)
+            return PrayerEffectReconcileResult.NothingToDoResult;
+
+        var record = new EffectCleanupRecord(
+            prayerId,
+            string.IsNullOrEmpty(contribution.Kind)
+                ? effect.GetType().Name
+                : contribution.Kind)
+        {
+            Contribution = contribution,
+            PendingParts = contribution.Parts,
+        };
+        _effectCleanups[effect] = record;
+        return RestorePendingParts(effect, record);
+    }
 
     /// <summary>
     /// The currently published PR04 equipped-sword Life-drain override, or <c>null</c> when no
@@ -1183,6 +1306,111 @@ internal sealed class PrayerRuntimeStatePort
         PR202GrabSuppression
     }
 
+    private PrayerEffectReconcileResult RestorePendingParts(
+        object effect,
+        EffectCleanupRecord record)
+    {
+        PrayerEffectRestorationPart pending = record.PendingParts;
+        string firstFailureDiagnostic = null;
+        while (pending != PrayerEffectRestorationPart.None)
+        {
+            PrayerEffectRestorationPart part = FirstPart(pending);
+            pending &= ~part;
+            string diagnostic = null;
+            bool restored;
+            try
+            {
+                restored = _host.TryRestorePrayerEffectContributionPart(
+                    effect,
+                    record.Contribution,
+                    part,
+                    out diagnostic);
+            }
+            catch (Exception exception)
+            {
+                restored = false;
+                diagnostic =
+                    $"Prayer effect residue for `{record.PrayerId}` ({record.Kind}) could not restore " +
+                    $"`{part}`: {exception.GetType().Name}: {exception.Message}; runtime result is " +
+                    "pending.";
+            }
+            if (restored)
+            {
+                record.PendingParts &= ~part;
+                record.RestoredParts |= part;
+                continue;
+            }
+
+            if (string.IsNullOrEmpty(diagnostic))
+            {
+                diagnostic =
+                    $"Prayer effect residue for `{record.PrayerId}` ({record.Kind}) could not restore " +
+                    $"`{part}`; nothing was guessed and runtime result is pending.";
+            }
+            if (firstFailureDiagnostic == null)
+                firstFailureDiagnostic = diagnostic;
+        }
+
+        if (record.PendingParts == PrayerEffectRestorationPart.None)
+        {
+            record.Cleaned = true;
+            record.LastDiagnostic = null;
+            RemovePendingEntry(record);
+            return PrayerEffectReconcileResult.ReconciledResult(record.RestoredParts);
+        }
+
+        record.LastDiagnostic = firstFailureDiagnostic
+            ?? $"Prayer effect residue for `{record.PrayerId}` ({record.Kind}) remains runtime-pending " +
+               $"for `{record.PendingParts}`; no additional value was guessed.";
+        UpdatePendingEntry(record);
+        if (!record.PendingReported)
+        {
+            record.PendingReported = true;
+            _host.ReportDiagnostic(record.LastDiagnostic);
+        }
+        return PrayerEffectReconcileResult.Pending(record.PendingParts, record.LastDiagnostic);
+    }
+
+    private static PrayerEffectRestorationPart FirstPart(PrayerEffectRestorationPart pending)
+    {
+        int value = (int)pending;
+        return (PrayerEffectRestorationPart)(value & -value);
+    }
+
+    private void AddPendingEntry(EffectCleanupRecord record)
+    {
+        UpdatePendingEntry(record);
+    }
+
+    private void UpdatePendingEntry(EffectCleanupRecord record)
+    {
+        string entry =
+            $"{record.PrayerId}: prayer-effect residue ({record.Kind}: {record.PendingParts})";
+        if (record.PendingEntry == null)
+        {
+            _pendingRestorations.Add(entry);
+            record.PendingEntry = entry;
+            return;
+        }
+        if (string.Equals(record.PendingEntry, entry, StringComparison.Ordinal))
+            return;
+
+        int index = _pendingRestorations.IndexOf(record.PendingEntry);
+        if (index >= 0)
+            _pendingRestorations[index] = entry;
+        else
+            _pendingRestorations.Add(entry);
+        record.PendingEntry = entry;
+    }
+
+    private void RemovePendingEntry(EffectCleanupRecord record)
+    {
+        if (record.PendingEntry == null)
+            return;
+        _pendingRestorations.Remove(record.PendingEntry);
+        record.PendingEntry = null;
+    }
+
     private sealed class Binding
     {
         internal Binding(
@@ -1263,6 +1491,132 @@ internal sealed class PrayerRuntimeStatePort
         internal int ScopeDepth { get; set; }
         internal int ReportedDerivedPoolSize { get; set; }
         internal bool Lost { get; set; }
+    }
+
+    private sealed class EffectCleanupRecord
+    {
+        internal EffectCleanupRecord(string prayerId, string kind)
+        {
+            PrayerId = prayerId;
+            Kind = kind;
+        }
+
+        internal string PrayerId { get; }
+        internal string Kind { get; }
+        internal PrayerEffectContribution Contribution { get; set; }
+        internal PrayerEffectRestorationPart RestoredParts { get; set; }
+        internal PrayerEffectRestorationPart PendingParts { get; set; }
+        internal bool CaptureFailed { get; set; }
+        internal bool Cleaned { get; set; }
+        internal bool PendingReported { get; set; }
+        internal string PendingEntry { get; set; }
+        internal string LastDiagnostic { get; set; }
+    }
+
+    private sealed class ReferenceComparer : IEqualityComparer<object>
+    {
+        internal static readonly ReferenceComparer Instance = new ReferenceComparer();
+
+        public new bool Equals(object x, object y)
+        {
+            return ReferenceEquals(x, y);
+        }
+
+        public int GetHashCode(object obj)
+        {
+            return RuntimeHelpers.GetHashCode(obj);
+        }
+    }
+}
+
+/// <summary>
+/// Outcome of reconciling one Prayer effect's runtime residue.
+/// </summary>
+internal enum PrayerEffectReconcileStatus
+{
+    /// <summary>The effect owns no remaining contribution; no write was needed.</summary>
+    NothingToDo,
+
+    /// <summary>The recorded contribution was restored without guessing.</summary>
+    Reconciled,
+
+    /// <summary>This effect was already cleaned; no second cleanup ran.</summary>
+    AlreadyCleaned,
+
+    /// <summary>The contribution was not fully established or restored; retryable pending state.</summary>
+    RuntimePending,
+
+    /// <summary>The effect is a tracked external host and was refused before capture.</summary>
+    RefusedTracked,
+}
+
+/// <summary>
+/// Result of reconciling one effect through <see cref="PrayerRuntimeStatePort.ReconcileEffect"/>.
+/// </summary>
+internal readonly struct PrayerEffectReconcileResult
+{
+    internal static readonly PrayerEffectReconcileResult NothingToDoResult =
+        new PrayerEffectReconcileResult(
+            PrayerEffectReconcileStatus.NothingToDo,
+            PrayerEffectRestorationPart.None,
+            PrayerEffectRestorationPart.None,
+            null);
+
+    private PrayerEffectReconcileResult(
+        PrayerEffectReconcileStatus status,
+        PrayerEffectRestorationPart restoredParts,
+        PrayerEffectRestorationPart pendingParts,
+        string diagnostic)
+    {
+        Status = status;
+        RestoredParts = restoredParts;
+        PendingParts = pendingParts;
+        Diagnostic = diagnostic;
+    }
+
+    internal PrayerEffectReconcileStatus Status { get; }
+    internal PrayerEffectRestorationPart RestoredParts { get; }
+    internal PrayerEffectRestorationPart PendingParts { get; }
+    internal string Diagnostic { get; }
+    internal bool Reconciled => Status == PrayerEffectReconcileStatus.Reconciled;
+    internal bool RuntimePending => Status == PrayerEffectReconcileStatus.RuntimePending;
+
+    internal static PrayerEffectReconcileResult ReconciledResult(PrayerEffectRestorationPart restored)
+    {
+        return new PrayerEffectReconcileResult(
+            PrayerEffectReconcileStatus.Reconciled,
+            restored,
+            PrayerEffectRestorationPart.None,
+            null);
+    }
+
+    internal static PrayerEffectReconcileResult AlreadyCleanedResult(PrayerEffectRestorationPart restored)
+    {
+        return new PrayerEffectReconcileResult(
+            PrayerEffectReconcileStatus.AlreadyCleaned,
+            restored,
+            PrayerEffectRestorationPart.None,
+            null);
+    }
+
+    internal static PrayerEffectReconcileResult Pending(
+        PrayerEffectRestorationPart pending,
+        string diagnostic)
+    {
+        return new PrayerEffectReconcileResult(
+            PrayerEffectReconcileStatus.RuntimePending,
+            PrayerEffectRestorationPart.None,
+            pending,
+            diagnostic);
+    }
+
+    internal static PrayerEffectReconcileResult TrackedResult(string diagnostic)
+    {
+        return new PrayerEffectReconcileResult(
+            PrayerEffectReconcileStatus.RefusedTracked,
+            PrayerEffectRestorationPart.None,
+            PrayerEffectRestorationPart.None,
+            diagnostic);
     }
 }
 

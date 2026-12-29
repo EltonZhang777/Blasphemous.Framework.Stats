@@ -40,7 +40,10 @@ internal sealed class ItemPatchApplier
     {
         _data = data ?? throw new ArgumentNullException(nameof(data));
         _host = host ?? throw new ArgumentNullException(nameof(host));
-        _prayerRuntime = prayerRuntime ?? PrayerRuntimeStatePort.Instance;
+        // Non-Unity hosts opt into Prayer runtime state explicitly. Production appliers always
+        // resolve the single running-mod port through the Unity host.
+        _prayerRuntime = prayerRuntime
+            ?? (_host is UnityItemPatchHost ? PrayerRuntimeStatePort.Instance : null);
     }
 
     /// <summary>
@@ -74,7 +77,7 @@ internal sealed class ItemPatchApplier
 
             // The game recreated the inventory object, so the previously applied values no longer exist on it
             ModLogExtensions.InfoIfDebugBuild($"Inventory object `{_data.itemId}` was recreated; re-applying patch data");
-            _prayerRuntime.ForgetForRecreatedTarget(this);
+            _prayerRuntime?.ForgetForRecreatedTarget(this);
             Reset();
         }
 
@@ -105,13 +108,13 @@ internal sealed class ItemPatchApplier
         {
             // The patched object no longer exists, so its patched values are already gone
             ModLogExtensions.InfoIfDebugBuild($"Skipping revert of `{_data.itemId}`: the patched inventory object no longer exists");
-            _prayerRuntime.Release(this, targetReachable: false);
+            _prayerRuntime?.Release(this, targetReachable: false);
             Reset();
             return false;
         }
 
         // Stop publishing runtime overrides before restoring the generic item fields.
-        _prayerRuntime.Release(this);
+        _prayerRuntime?.Release(this);
         RestoreInheritanceSettings(target);
         RestorePrayerValues(target);
         RemoveAddedEffects();
@@ -193,7 +196,7 @@ internal sealed class ItemPatchApplier
         if (_data.runtimeTuning == null)
             return;
 
-        _prayerRuntime.Acquire(this, target, _data.itemId, _data.runtimeTuning);
+        _prayerRuntime?.Acquire(this, target, _data.itemId, _data.runtimeTuning);
     }
 
     /// <summary>
@@ -284,6 +287,7 @@ internal sealed class ItemPatchApplier
                 continue;
 
             _host.DisableComponent(component);
+            ReconcilePrayerEffectResidue(target, component);
             _host.DestroyComponent(component);
             _deletedEffects.Add(new DeletedEffect(snapshot));
             ModLogExtensions.WarnIfDebugBuild($"Disabling MonoBehavior of type `{snapshot.GetType()}` on inventory object `{_data.itemId}`!");
@@ -307,8 +311,29 @@ internal sealed class ItemPatchApplier
             // An addition that replaces a deleted vanilla effect inherits the values the JSON model does
             // not carry (layer masks, VFX prefabs, ...) before its own JSON overrides are applied
             addition.InheritVanillaValues(FindDeletedEffect(addition.GetType()));
-            _host.ApplyEffectValues(component, addition);
             _addedComponents.Add(component);
+            try
+            {
+                _host.ApplyEffectValues(component, addition);
+            }
+            catch (Exception exception) when (CanReconcilePrayerEffects(target))
+            {
+                PrayerEffectReconcileResult result = _prayerRuntime.ReconcileEffect(component);
+                string status = result.Reconciled
+                    ? "the recorded contribution was reconciled exactly once"
+                    : result.Status == PrayerEffectReconcileStatus.NothingToDo
+                        ? "no recorded runtime contribution remained"
+                        : $"runtime result is {result.Status}";
+                _host.ReportDiagnostic(
+                    $"Applying effect addition `{addition.GetType().FullName}` to Prayer " +
+                    $"`{_data.itemId}` failed: {exception.GetType().Name}: {exception.Message}; {status}.");
+                if (result.Status != PrayerEffectReconcileStatus.RuntimePending
+                    && result.Status != PrayerEffectReconcileStatus.RefusedTracked)
+                {
+                    _addedComponents.Remove(component);
+                    _host.DestroyComponent(component);
+                }
+            }
         }
     }
 
@@ -325,7 +350,22 @@ internal sealed class ItemPatchApplier
             if (RefuseTracked(component, "recreate a deleted vanilla effect on"))
                 continue;
 
-            _host.ApplyEffectValues(component, deleted.Values);
+            try
+            {
+                _host.ApplyEffectValues(component, deleted.Values);
+            }
+            catch (Exception exception) when (CanReconcilePrayerEffects(target))
+            {
+                PrayerEffectReconcileResult result = _prayerRuntime.ReconcileEffect(component);
+                _host.ReportDiagnostic(
+                    $"Recreating deleted effect `{deleted.Values.GetType().FullName}` on Prayer " +
+                    $"`{_data.itemId}` failed: {exception.GetType().Name}: {exception.Message}; " +
+                    $"runtime result is {result.Status}.");
+                if (result.Status != PrayerEffectReconcileStatus.RuntimePending
+                    && result.Status != PrayerEffectReconcileStatus.RefusedTracked)
+                    _host.DestroyComponent(component);
+                continue;
+            }
             ModLogExtensions.WarnIfDebugBuild($"Successfully reverted vanilla ObjectEffect `{component}` of type `{component.GetType()}`!");
         }
     }
@@ -354,8 +394,24 @@ internal sealed class ItemPatchApplier
             if (RefuseTracked(component, "destroy JSON-added effect"))
                 continue;
 
+            ReconcilePrayerEffectResidue(_appliedTarget, component);
             _host.DestroyComponent(component);
         }
+    }
+
+    private bool CanReconcilePrayerEffects(object target)
+    {
+        return _prayerRuntime != null
+            && target != null
+            && _host.IsPrayer(target);
+    }
+
+    private void ReconcilePrayerEffectResidue(object target, object component)
+    {
+        if (!CanReconcilePrayerEffects(target))
+            return;
+
+        _prayerRuntime.ReconcileEffect(component);
     }
 
     /// <summary>

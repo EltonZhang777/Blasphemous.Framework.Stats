@@ -70,6 +70,12 @@ public sealed class PrayerRuntimeTuning
     public PR203PrayerRuntimeTuning pr203;
 
     /// <summary>
+    /// Runtime tuning owned by the native Prayer <c>PR12</c> (Cante Jondo of the Three Sisters).
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public PR12PrayerRuntimeTuning pr12;
+
+    /// <summary>
     /// Unknown sections are retained so the runtime port can reject them with a concrete
     /// diagnostic instead of silently treating a typo as an omission.
     /// </summary>
@@ -279,6 +285,44 @@ public sealed class PR202PrayerRuntimeTuning
     internal bool HasUnrecognizedMembers
     {
         get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal string DescribeUnrecognizedMembers()
+    {
+        if (!HasUnrecognizedMembers)
+            return string.Empty;
+
+        var names = new List<string>(UnrecognizedMembers.Keys);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(", ", names.ToArray());
+    }
+}
+
+/// <summary>
+/// Runtime tuning for the native Prayer <c>PR12</c> (Cante Jondo of the Three Sisters).
+/// </summary>
+public sealed class PR12PrayerRuntimeTuning
+{
+    /// <summary>
+    /// Optional override for the native radial attack's per-target accepted-hit delay decay.
+    /// Omission preserves the native <c>0.8</c> coefficient. Zero is a supplied override; the
+    /// value must be finite and non-negative. This tuning changes only the delay progression
+    /// between accepted targets in PR12's native damage coroutine, not the global slow-time system.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? delayDecayCoefficient;
+
+    [JsonExtensionData]
+    private IDictionary<string, JToken> UnrecognizedMembers { get; set; }
+
+    internal bool HasUnrecognizedMembers
+    {
+        get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal bool HasAnyValue
+    {
+        get { return delayDecayCoefficient.HasValue; }
     }
 
     internal string DescribeUnrecognizedMembers()

@@ -1,4 +1,5 @@
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.System;
@@ -312,6 +313,17 @@ internal sealed class ItemPatchApplier
             // not carry (layer masks, VFX prefabs, ...) before its own JSON overrides are applied
             addition.InheritVanillaValues(FindDeletedEffect(addition.GetType()));
             _addedComponents.Add(component);
+            if (addition is PenitentAreaAttackValues pr12)
+            {
+                string invalidRawInputs = pr12.DescribeInvalidRawInputs();
+                if (invalidRawInputs != null)
+                {
+                    _host.ReportDiagnostic(
+                        $"Applying effect addition `{addition.GetType().FullName}` to Prayer " +
+                        $"`{_data.itemId}`: invalid PR12 raw radial input(s): {invalidRawInputs}; " +
+                        "invalid inputs were not written.");
+                }
+            }
             try
             {
                 _host.ApplyEffectValues(component, addition);

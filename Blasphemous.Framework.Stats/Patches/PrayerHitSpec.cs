@@ -26,13 +26,15 @@ internal sealed class PrayerHitSpec
     private bool _pr12;
     private bool _pr14;
 
+    private const float PR12NativePrayerBonusEfficiency = 0.5f;
+
     internal PrayerHitSpec()
     {
         // The per-prayer efficiencies are the ones the deleted HitPatchController used to seed
         PR03 = CreateEntry(() => _pr03, 1f);
         PR07 = CreateEntry(() => _pr07, 0.35f);
         PR09 = CreateEntry(() => _pr09, 1f);
-        PR12 = CreateEntry(() => _pr12, 0.5f);
+        PR12 = CreateEntry(() => _pr12, PR12NativePrayerBonusEfficiency);
         PR14 = CreateEntry(() => _pr14, 1f);
     }
 
@@ -168,6 +170,8 @@ internal sealed class PrayerHitSpec
             case PenitentAreaAttackValues pr12:
                 _pr12 = true;
                 pr12.hitData?.CopyNonNullValuesTo(PR12);
+                PrayerRawInputPrecedence.ApplyRawPrayerDamage(
+                    PR12, pr12.ValidRawDamage, pr12.hitData, PR12NativePrayerBonusEfficiency);
                 break;
 
             case PenitentCrawlerOrbsEffectValues pr14:

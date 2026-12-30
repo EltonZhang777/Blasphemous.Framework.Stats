@@ -1,7 +1,7 @@
-# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203 and PR03 beam areas): in-game verification (PENDING)
+# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam areas and PR12 delay decay): in-game verification (PENDING)
 
 **Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
-slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR203 trap-loop, PR201 gates or generated-portal numerics, PR202, or the PR03 generated beam-area inputs).** The automated fake-host, pure-gate and synthetic-IL tests prove the
+slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR203 trap-loop, PR201 gates or generated-portal numerics, PR202, the PR03 generated beam-area inputs, or the PR12 delay-decay coefficient).** The automated fake-host, pure-gate and synthetic-IL tests prove the
 typed sections, validation, owned capture or boolean publication, generated-owner identity capture, deferred application, dirty restoration, isolation, recreation and pending
 diagnostics. For PR203 they also pin the native-equivalent trap damage, phase-wait and pulse-count arithmetic, including the native positive-duration-addition pulse condition. For PR03 they pin the generated beam-area input binding and Release/fake-host behavior. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203 or PR03 beam-area branch. A green `dotnet test` run is not in-game evidence and must
  not be reported as such, and no runtime claim here extends beyond behavior actually observed on the cherub systems and children in PR05 checks below, the shield instances in PR08 checks below, the toxic-cloud effects and generated clouds in PR15 checks below, the guardian instances in PR101 checks below, the portal/placement owners in PR201 checks below, the trap owners in PR203 checks below, or the PR03 generated beam areas and placement/capture checks below. PR03 raw damage and explicit `hitData` precedence are covered in
@@ -1942,6 +1942,42 @@ later captured, record the live owner's observed behavior and note that the earl
 record remains. If this cannot be observed in live play, record `PENDING`; fake-host tests cover
 the branch only.
 
+## PR12 raw radial inputs and delay decay (ticket #173; live evidence PENDING for #175)
+
+**Status: PENDING.** No live-game observation was made for #173. Its Release build, Values
+round-trip/read/write tests, fake-host lifecycle and precedence tests, and synthetic iterator tests
+are automated evidence only. They do not prove a native PR12 cast, Unity coroutine scheduling,
+damage to an actual enemy, or restoration in a running game.
+
+The #173 worker implements the raw radial Values and coefficient; #175 owns scoped in-game evidence.
+The following rows must be executed and recorded by that live pass (or another authorized tester):
+
+- [ ] **PR12-L1 — Fresh addition and radial damage.** Add a fresh PR12 `PenitentAreaAttackValues`
+  with distinct finite non-negative `attackRangeRadius`, `rawDamage`, `delayBetweenHitsSeconds`,
+  `slowTimeDuration`, `force`, `unavoidable`, and a valid `damageType`; verify the live component
+  reflects them, explicit zeros/false are distinguishable from omission, and an enemy inside the
+  new radius but outside the original radius is damaged. Raw-only `rawDamage` should follow PR12's
+  native seeded efficiency `0.5`: `Amount × (1 + 0.5 × (PSM − 1))`, so raw 210 is expected to give
+  315 at PSM 2 and 420 at PSM 3, and raw zero an explicit final zero. Observe raw-only `rawDamage`
+  and explicit `hitData` separately; confirm explicit `hitData`, including zero or an
+  efficiency-only object, masks raw and keeps its efficiency or the seeded `0.5`. With neither an
+  effective raw amount nor final hit data, retain the original hit; invalid raw must not drive it.
+  Values for `DamageElement`, masks, references, sound and curves are not authored. These are
+  expectations for the PENDING live check, not observations.
+- [ ] **PR12-L2 — Delay progression and slow time.** With at least three accepted targets, compare
+  default/omitted tuning against explicit positive and zero `runtimeTuning.pr12.delayDecayCoefficient`;
+  observe the accepted-target wait progression and `slowTimeDuration` separately. Confirm the
+  coefficient changes only this native coroutine's per-target wait decay and does not rewrite the
+  global slow-time system or another Prayer's timing.
+- [ ] **PR12-L3 — Restoration and consumed targets.** Deactivate/revert and confirm changed radial
+  fields, captured native inspector inputs (including excluded `DamageElement`, mask/reference/sound/
+  curve fields), and timing return to their captured/native behavior. Confirm a target already
+  damaged in an earlier cast is not retroactively changed. If live timing/restoration cannot be
+  observed, leave the row **PENDING** rather than inferring a pass from automated tests.
+- [ ] **PR12-L4 — Validation.** Supply an undefined damage type and unsafe numeric inputs on a fresh
+  addition; record the diagnostic, no write of the invalid field, and preservation of valid siblings.
+  Recreated/reverted snapshots must retain captured native restoration.
+
 ## Evidence record to fill when a player runs this
 
 | Field | Value |
@@ -1960,8 +1996,9 @@ the branch only.
 | P10-P17 observed PR03 beam-area capture, tick/loop/unavoidable/range behavior, restore, isolation, validation and pending-owner results | PENDING |
 | PR15-1–PR15-9 observed toxic-cloud behavior and any deviations (#168) | PENDING |
 | C1-C8 observed PR05 cherub-system attack distance/enemy-check timing, per-child base projectile damage, efficiency, restore and loss behavior and any deviations (#165) | PENDING |
+| PR12-L1–PR12-L4 observed radial damage, delay/slow-time progression, restoration, consumed-target and validation behavior (#173/#175) | PENDING |
 | Screenshots/video or debugger notes | PENDING |
 | Verdict per row (pass / fail / not exercised) | PENDING |
 
 Only after the live rows are actually run may this document's status change from `PENDING` to a
-dated, attributed result. Automated #170 coverage is limited to the Release build and fake-host/unit tests described in the ticket report; P10-P17 remain PENDING, and no live game run or deployment was performed for #170.
+dated, attributed result. Automated #170 coverage is limited to the Release build and fake-host/unit tests described in the ticket report; P10-P17 remain PENDING, and no live game run or deployment was performed for #170. Automated #173 coverage is limited to the Release build, fake-host/unit tests and synthetic enumerator described in that ticket's report; PR12-L1–PR12-L4 remain PENDING for #175, and no live game run or deployment was performed for #173.

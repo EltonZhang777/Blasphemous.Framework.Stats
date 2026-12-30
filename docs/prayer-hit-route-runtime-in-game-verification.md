@@ -291,11 +291,16 @@ executed run):
   carrying only efficiency/multiplier fields; an explicit hitData or omitted raw input leaves the
   entry's seeded efficiency and meaning untouched. If neither raw nor `hitData` supplies an
   effective input, `FinalDamage` stays null and `CreateHit(originalHit)` keeps the fresh prefab's
-  40 at strength 1, unscaled. The contract is reusable by later PR07/PR09/PR12/PR14 slices:
-  effective raw-only input pins efficiency to 1 so it always gives undamped `rawDamage × PSM`
-  despite those routes' lower legacy seeds; explicit hitData or omitted raw leaves those seeds
-  and all legacy fallbacks unchanged. Only PR03 calls it in this build; the other four routes are
-  not wired and keep their existing hitData handling and legacy fallbacks.
+  40 at strength 1, unscaled. This #170 document records PR03's contract: its three-argument
+  effective raw-only form pins efficiency to 1 and gives `rawDamage × PSM` (raw 40 at PSM 2.5
+  gives 100); explicit hitData or omitted raw leaves PR03's seeded efficiency and all fallbacks
+  unchanged. Since #173 the shared precedence also supports a four-argument route-efficiency
+  overload and PR12 calls it with its native seeded `0.5`, so PR12 raw-only gives
+  `Amount × (1 + 0.5 × (PSM − 1))` (raw 210 gives 315 at PSM 2 and 420 at PSM 3; raw zero is
+  effective). PR03's efficiency-1 contract and tests are unchanged, and the PR03 probe below
+  does not change PR12's independent route-efficiency contract or its PENDING #175 live evidence.
+  PR07, PR09 and PR14 remain unwired in this delivery and keep their existing hitData handling
+  and legacy fallbacks.
 - The PR03 prefix also opens a transient beam-spawn scope for generated-area runtime tuning. That
   scope is owned by [prayer-runtime-tuning-in-game-verification.md](prayer-runtime-tuning-in-game-verification.md#pr03-generated-beam-area-inputs-ticket-170)
   and is separate from this damage-precedence check.
@@ -419,9 +424,11 @@ the raw hit formula as final health loss if reduction or resistance was active.
    rawDamage omitted and hitData omitted/null must keep its native `DamageAmount` (55) unchanged
    by the Values writer, while the active route's hit remains the legacy 40. Do not describe this
    as a repair of the legacy fallback.
-3. While the PR03 raw-only probe is active, cast PR07, PR09, PR12, and PR14 and confirm their
-   existing route behavior and hit values are unchanged: only PR03 calls the shared precedence
-   contract in this build, and no raw input leaks into the other four routes.
+3. While the PR03 raw-only probe is active, cast PR07, PR09, and PR14 and confirm their existing
+   route behavior and hit values are unchanged: those three routes remain unwired and keep their
+   legacy hitData handling and fallbacks. PR03's probe must not affect PR12's independently wired
+   raw precedence (since #173, using the route-efficiency overload with seeded `0.5`). PR12's
+   own in-game observation is PENDING for #175 and is not evidence for #170.
 
 ### R11. Deactivate/revert restores native PR03 damage and repeated lifecycle stays clean
 

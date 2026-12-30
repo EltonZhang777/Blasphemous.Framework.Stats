@@ -42,6 +42,26 @@ internal static class PrayerRuntimeGates
     internal const string PR203TrapLoopState =
         "trap-loop pulse count, show wait, charge lapse, between-pulse wait, hide wait, " +
         "base lightning damage and pulse-growth coefficient";
+    internal const string PR12Id = "PR12";
+    internal const string PR12DelayDecayState = "accepted-target delay-decay coefficient";
+    internal const float PR12NativeDelayDecayCoefficient = 0.8f;
+
+    /// <summary>
+    /// Whether a PR12 accepted-target delay-decay coefficient satisfies the finite,
+    /// non-negative invariant. Zero is supplied explicitly and no balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR12DelayDecayCoefficient(float coefficient)
+    {
+        return IsFinite(coefficient) && coefficient >= 0f;
+    }
+
+    /// <summary>
+    /// Formats a PR12 delay-decay coefficient invariantly for diagnostics.
+    /// </summary>
+    internal static string FormatPR12DelayDecayCoefficient(float coefficient)
+    {
+        return coefficient.ToString("R", CultureInfo.InvariantCulture);
+    }
 
     /// <summary>
     /// Resolves the coefficient used by PR04's native equipped-sword Life-drain branch.

@@ -452,6 +452,49 @@ internal sealed class PrayerRuntimeStatePort
     internal int PR03BeamAreaOwnerCount => _pr03BeamAreaOwners.Count;
 
     /// <summary>
+    /// The currently published PR12 accepted-target delay-decay coefficient, or <c>null</c> when
+    /// the native <c>0.8</c> progression is left untouched.
+    /// </summary>
+    internal float? PR12DelayDecayCoefficientOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR12Id, out Binding binding)
+                && binding.Gate == GateKind.PR12DelayDecay
+                    ? binding.PR12DelayDecayCoefficientOverride
+                    : null;
+        }
+    }
+
+    /// <summary>
+    /// Resolves the PR12 accepted-target delay-decay coefficient. Returns <c>false</c> and leaves
+    /// the native progression untouched when no override is published.
+    /// </summary>
+    internal bool TryResolvePR12DelayDecayOverride(out float coefficient)
+    {
+        if (_bindings.TryGetValue(PrayerRuntimeGates.PR12Id, out Binding binding)
+            && binding.Gate == GateKind.PR12DelayDecay
+            && binding.PR12DelayDecayCoefficientOverride.HasValue)
+        {
+            coefficient = binding.PR12DelayDecayCoefficientOverride.Value;
+            return true;
+        }
+        coefficient = 0f;
+        return false;
+    }
+
+    /// <summary>
+    /// The effective PR12 delay-decay coefficient: the published override when present, otherwise
+    /// the native <c>0.8</c>.
+    /// </summary>
+    internal float ResolvePR12DelayDecayCoefficient()
+    {
+        return TryResolvePR12DelayDecayOverride(out float coefficient)
+            ? coefficient
+            : PrayerRuntimeGates.PR12NativeDelayDecayCoefficient;
+    }
+
+    /// <summary>
     /// Whether a native PR03 beam spawn is currently in progress. Other consumers of
     /// <c>BossSpawnedAreaAttack</c> (for example PR09 storm areas or boss attacks) never see the
     /// PR03 generated-owner binding unless this PR03-owned scope is active.
@@ -1020,6 +1063,25 @@ internal sealed class PrayerRuntimeStatePort
             return PrayerRuntimeApplyResult.RejectedResult;
         }
 
+        if (tuning.pr12 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR12Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR12 " +
+                $"{PrayerRuntimeGates.PR12DelayDecayState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR12Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr12 != null && tuning.pr12.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR12 runtime " +
+                $"tuning field(s) `{tuning.pr12.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR12-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
         if (tuning.pr08 != null
             && !string.Equals(nativeId, PrayerRuntimeGates.PR08Id, StringComparison.Ordinal))
         {
@@ -1089,6 +1151,11 @@ internal sealed class PrayerRuntimeStatePort
         if (tuning.pr03 != null && tuning.pr03.HasAnyValue)
         {
             return AcquirePR03BeamArea(owner, target, nativeId, tuning.pr03);
+        }
+
+        if (tuning.pr12 != null && tuning.pr12.HasAnyValue)
+        {
+            return AcquirePR12DelayDecay(owner, target, nativeId, tuning.pr12);
         }
 
         if (tuning.pr08 != null && tuning.pr08.HasAnyValue)
@@ -1343,6 +1410,79 @@ internal sealed class PrayerRuntimeStatePort
             null,
             null,
             overrides);
+        return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private PrayerRuntimeApplyResult AcquirePR12DelayDecay(
+        object owner,
+        object target,
+        string nativeId,
+        PR12PrayerRuntimeTuning tuning)
+    {
+        float coefficient = tuning.delayDecayCoefficient.Value;
+        if (!PrayerRuntimeGates.IsValidPR12DelayDecayCoefficient(coefficient))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                $"{PrayerRuntimeGates.PR12DelayDecayState} " +
+                $"`{PrayerRuntimeGates.FormatPR12DelayDecayCoefficient(coefficient)}` " +
+                "must be a finite, non-negative number.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner) || existing.Gate != GateKind.PR12DelayDecay)
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{PrayerRuntimeGates.PR12DelayDecayState} is already owned by another active patch; " +
+                    "the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    string lostDiagnostic =
+                        $"Prayer runtime state for `{nativeId}` ({PrayerRuntimeGates.PR12DelayDecayState}) " +
+                        "could not be kept active: the patched Prayer target is destroyed or " +
+                        "replaced; runtime result is pending.";
+                    RecordPending(nativeId, PrayerRuntimeGates.PR12DelayDecayState, lostDiagnostic);
+                    return PrayerRuntimeApplyResult.RuntimePendingResult;
+                }
+
+                if (existing.PR12DelayDecayCoefficientOverride == coefficient)
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+
+                existing.PR12DelayDecayCoefficientOverride = coefficient;
+                return PrayerRuntimeApplyResult.PublishedResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            GateKind.PR12DelayDecay,
+            null,
+            0f,
+            null,
+            null,
+            null,
+            pr12DelayDecayCoefficientOverride: coefficient);
         return PrayerRuntimeApplyResult.PublishedResult;
     }
 
@@ -4067,6 +4207,9 @@ internal sealed class PrayerRuntimeStatePort
         if (binding.Gate == GateKind.PR03BeamArea)
             return ReleasePR03BeamAreaOwners(binding, recreatedTarget: false);
 
+        if (binding.Gate == GateKind.PR12DelayDecay)
+            return PrayerRuntimeReleaseResult.RestoredResult;
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return PrayerRuntimeReleaseResult.RestoredResult;
 
@@ -4826,7 +4969,8 @@ internal sealed class PrayerRuntimeStatePort
         PR201PortalRuntime,
         PR15ToxicCloud,
         PR05CherubSystem,
-        PR203TrapLoop
+        PR203TrapLoop,
+        PR12DelayDecay
     }
 
     private PrayerEffectReconcileResult RestorePendingParts(
@@ -4953,7 +5097,8 @@ internal sealed class PrayerRuntimeStatePort
             PR201PlacementState originalPR201Placement = null,
             PR15ToxicCloudOverride pr15ToxicCloudOverride = null,
             PR05CherubSystemOverride pr05CherubSystemOverride = null,
-            PR203TrapLoopOverride pr203TrapLoopOverride = null)
+            PR203TrapLoopOverride pr203TrapLoopOverride = null,
+            float? pr12DelayDecayCoefficientOverride = null)
         {
             Owner = owner;
             NativePrayerId = nativePrayerId;
@@ -4972,6 +5117,7 @@ internal sealed class PrayerRuntimeStatePort
             PR05CherubSystemOverride = pr05CherubSystemOverride;
             PR203TrapLoopOverride = pr203TrapLoopOverride;
             PR03BeamAreaOverride = pr03BeamAreaOverride;
+            PR12DelayDecayCoefficientOverride = pr12DelayDecayCoefficientOverride;
         }
 
         internal object Owner { get; }
@@ -4993,6 +5139,7 @@ internal sealed class PrayerRuntimeStatePort
         internal PR05CherubSystemOverride PR05CherubSystemOverride { get; set; }
         internal PR203TrapLoopOverride PR203TrapLoopOverride { get; set; }
         internal PR03BeamAreaOverride PR03BeamAreaOverride { get; set; }
+        internal float? PR12DelayDecayCoefficientOverride { get; set; }
         internal int ScopeDepth { get; set; }
         internal HashSet<string> PR15ReportedStructuralFailures { get; } =
             new HashSet<string>(StringComparer.Ordinal);

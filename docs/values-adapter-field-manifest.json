@@ -1618,6 +1618,26 @@
         "jsonName": "slowTimeDuration"
       },
       {
+        "name": "rawDamage",
+        "type": "System.Single?",
+        "jsonName": "rawDamage"
+      },
+      {
+        "name": "force",
+        "type": "System.Single?",
+        "jsonName": "force"
+      },
+      {
+        "name": "unavoidable",
+        "type": "System.Boolean?",
+        "jsonName": "unavoidable"
+      },
+      {
+        "name": "damageType",
+        "type": "Gameplay.GameControllers.Entities.DamageArea+DamageType?",
+        "jsonName": "damageType"
+      },
+      {
         "name": "hitData",
         "type": "Blasphemous.Framework.Stats.Patches.HitPatchData",
         "jsonName": "hitData"

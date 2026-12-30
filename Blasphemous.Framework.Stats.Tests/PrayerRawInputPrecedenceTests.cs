@@ -7,14 +7,13 @@ using Xunit;
 namespace Blasphemous.Framework.Stats.Tests
 {
     /// <summary>
-    /// Covers the shared raw Prayer-damage precedence contract: raw-only inputs drive the
-    /// native-equivalent undamped Prayer-strength calculation (`damage × PSM`) through the existing hit-data arithmetic,
-    /// explicit hit data (damage, multiplier, zero or an explicit object without damage) wins over
-    /// raw input, and neither-input active routes keep their legacy result exactly. The contract is
-    /// exercised with the seeded PR03, PR07, PR09, PR12 and PR14 entries without changing any
-    /// legacy fallback: effective raw input bypasses lower legacy seeds, while explicit hit data
-    /// and neither-input entries retain them. The tests evaluate the production final-damage arithmetic with the Prayer
-    /// strength multiplier supplied explicitly, because the game stat singletons are reference-only
+    /// Covers the shared raw Prayer-damage precedence contract. The existing three-argument
+    /// overload tests pin efficiency to 1 for undamped `damage × PSM`, including direct helper
+    /// calls on lower-seeded entries; explicit hit data masks raw input, and omitted raw input
+    /// leaves legacy fallbacks unchanged. The route-efficiency overload is covered separately
+    /// with its retained native seed (PR12's `0.5`), raw zero and explicit-hitData masking.
+    /// The tests evaluate the production final-damage arithmetic with the Prayer strength
+    /// multiplier supplied explicitly, because the game stat singletons are reference-only
     /// under the unit-test host.
     /// </summary>
     [Collection("VanillaItemEffectRegistry")]
@@ -159,9 +158,10 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.True(PrayerRawInputPrecedence.ApplyRawPrayerDamage(pr12, 210f, null));
             Assert.True(PrayerRawInputPrecedence.ApplyRawPrayerDamage(pr14, 18f, null));
 
-            // Raw-only is undamped native Prayer damage: raw × PSM, even where the route's legacy
-            // seeded efficiency is lower (PR07 0.35, PR12 0.5). This helper does not wire those
-            // later routes; it fixes the shared precedence they can adopt without legacy changes.
+            // These assertions pin the existing three-argument helper's undamped raw × PSM
+            // contract even on lower-seeded entries. They are not the integrated PR12 route:
+            // since #173 PR12 uses the four-argument route-efficiency overload with 0.5, covered
+            // below; PR07/PR09/PR14 remain unwired.
             Assert.Equal(180f, pr07.ResolveFinalDamage(GameStrength, 2f));
             Assert.Equal(40f, pr09.ResolveFinalDamage(GameStrength, 2f));
             Assert.Equal(420f, pr12.ResolveFinalDamage(GameStrength, 2f));
@@ -217,6 +217,42 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.False(PrayerRawInputPrecedence.ApplyRawPrayerDamage(effective, 100f, hitData));
 
             Assert.Equal(expectedFromHitData, effective.ResolveFinalDamage(GameStrength, prayerStrengthMultiplier));
+        }
+
+        [Fact]
+        public void RouteEfficiencyOverloadKeepsRawOnlyNativeEfficiencyAndExplicitMasking()
+        {
+            HitPatchData rawOnly = SeedEntry(0.5f);
+            Assert.True(PrayerRawInputPrecedence.ApplyRawPrayerDamage(rawOnly, 210f, null, 0.5f));
+            Assert.Equal(210f, rawOnly.basePrayerDamage);
+            Assert.Equal(0.5f, rawOnly.prayerBonusEfficiency);
+            Assert.Equal(315f, rawOnly.ResolveFinalDamage(GameStrength, 2f));
+            Assert.Equal(420f, rawOnly.ResolveFinalDamage(GameStrength, 3f));
+
+            HitPatchData rawZero = SeedEntry(0.5f);
+            Assert.True(PrayerRawInputPrecedence.ApplyRawPrayerDamage(rawZero, 0f, null, 0.5f));
+            Assert.Equal(0f, rawZero.basePrayerDamage);
+            Assert.Equal(0.5f, rawZero.prayerBonusEfficiency);
+            float? zeroFinalDamage = rawZero.ResolveFinalDamage(GameStrength, 3f);
+            Assert.True(zeroFinalDamage.HasValue);
+            Assert.Equal(0f, zeroFinalDamage.GetValueOrDefault(-1f));
+
+            HitPatchData invalidRaw = SeedEntry(0.5f);
+            Assert.False(PrayerRawInputPrecedence.ApplyRawPrayerDamage(invalidRaw, null, null, 0.5f));
+            Assert.Null(invalidRaw.basePrayerDamage);
+            Assert.Equal(0.5f, invalidRaw.prayerBonusEfficiency);
+            Assert.Null(invalidRaw.ResolveFinalDamage(GameStrength, 2f));
+
+            HitPatchData explicitEntry = SeedEntry(0.5f);
+            var explicitHitData = new HitPatchData { prayerBonusEfficiency = 0.75f };
+            Assert.False(PrayerRawInputPrecedence.ApplyRawPrayerDamage(explicitEntry, 210f, explicitHitData, 0.5f));
+            Assert.Null(explicitEntry.basePrayerDamage);
+            Assert.Equal(0.5f, explicitEntry.prayerBonusEfficiency);
+            Assert.Equal(0.75f, explicitHitData.prayerBonusEfficiency);
+            Assert.Null(explicitEntry.ResolveFinalDamage(GameStrength, 3f));
+
+            Assert.Throws<ArgumentNullException>(
+                () => PrayerRawInputPrecedence.ApplyRawPrayerDamage(null!, 10f, null, 0.5f));
         }
 
         private static HitPatchData SeedEntry(float prayerBonusEfficiency)

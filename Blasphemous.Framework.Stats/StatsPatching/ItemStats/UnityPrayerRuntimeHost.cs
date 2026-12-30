@@ -998,6 +998,52 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
     }
 
     /// <inheritdoc/>
+    public bool IsPR03BeamAreaAlive(object generatedOwner)
+    {
+        return generatedOwner is BossSpawnedAreaAttack area
+            && IsUnityAlive(area);
+    }
+
+    /// <inheritdoc/>
+    public PR03BeamAreaState ReadPR03BeamAreaState(object generatedOwner)
+    {
+        BossSpawnedAreaAttack area = (BossSpawnedAreaAttack)generatedOwner;
+        return new PR03BeamAreaState
+        {
+            TimeBetweenTicks = area.timeBetweenTicks,
+            LoopSeconds = area.loopSeconds,
+            Unavoidable = area.unavoidable,
+            GroundDetectionRange = area.RangeGroundDetection,
+        };
+    }
+
+    /// <inheritdoc/>
+    public void WritePR03BeamAreaState(
+        object generatedOwner,
+        PR03BeamAreaState state,
+        PR03BeamAreaFields fields)
+    {
+        BossSpawnedAreaAttack area = (BossSpawnedAreaAttack)generatedOwner;
+        if ((fields & PR03BeamAreaFields.TimeBetweenTicks) != 0)
+            area.timeBetweenTicks = state.TimeBetweenTicks;
+        if ((fields & PR03BeamAreaFields.LoopSeconds) != 0)
+            area.loopSeconds = state.LoopSeconds;
+        if ((fields & PR03BeamAreaFields.Unavoidable) != 0)
+            area.unavoidable = state.Unavoidable;
+        if ((fields & PR03BeamAreaFields.GroundDetectionRange) != 0)
+            area.RangeGroundDetection = state.GroundDetectionRange;
+    }
+
+    /// <inheritdoc/>
+    public void RestorePR03BeamAreaState(
+        object generatedOwner,
+        PR03BeamAreaState original,
+        PR03BeamAreaFields fields)
+    {
+        WritePR03BeamAreaState(generatedOwner, original, fields);
+    }
+
+    /// <inheritdoc/>
     public bool IsTrackedPrayerEffect(object effect)
     {
         return effect is ObjectEffect nativeEffect

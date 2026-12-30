@@ -415,6 +415,34 @@ internal interface IPrayerRuntimeHost
         PR203TrapLoopFields fields);
 
     /// <summary>
+    /// Whether a captured PR03 generated beam-area handle still reaches the same live
+    /// <c>BossSpawnedAreaAttack</c> instance spawned by PR03's beam path.
+    /// </summary>
+    bool IsPR03BeamAreaAlive(object generatedOwner);
+
+    /// <summary>
+    /// Reads the original PR03 generated beam-area inputs before the binding's first write.
+    /// </summary>
+    PR03BeamAreaState ReadPR03BeamAreaState(object generatedOwner);
+
+    /// <summary>
+    /// Writes only the supplied PR03 generated beam-area inputs. Fields outside
+    /// <paramref name="fields"/> keep their native values.
+    /// </summary>
+    void WritePR03BeamAreaState(
+        object generatedOwner,
+        PR03BeamAreaState state,
+        PR03BeamAreaFields fields);
+
+    /// <summary>
+    /// Restores the captured original PR03 generated beam-area inputs on a live owner.
+    /// </summary>
+    void RestorePR03BeamAreaState(
+        object generatedOwner,
+        PR03BeamAreaState original,
+        PR03BeamAreaFields fields);
+
+    /// <summary>
     /// Whether an effect handle belongs to a tracked external C# host. Tracked hosts are never
     /// captured, cleared, or restored by Prayer residue reconciliation.
     /// </summary>
@@ -1166,4 +1194,76 @@ internal enum PR203TrapLoopFields
         | WaitTimeToHideEachTrap
         | BaseLightningDamage
         | EffectTimeToPulsesRatio,
+}
+
+/// <summary>
+/// The four inputs carried by one generated PR03 <c>BossSpawnedAreaAttack</c> beam instance.
+/// Instances are identified by reference, never by pooled prefab identity.
+/// </summary>
+internal sealed class PR03BeamAreaState
+{
+    internal float TimeBetweenTicks;
+    internal float LoopSeconds;
+    internal bool Unavoidable;
+    internal float GroundDetectionRange;
+
+    internal PR03BeamAreaState Copy()
+    {
+        return new PR03BeamAreaState
+        {
+            TimeBetweenTicks = TimeBetweenTicks,
+            LoopSeconds = LoopSeconds,
+            Unavoidable = Unavoidable,
+            GroundDetectionRange = GroundDetectionRange,
+        };
+    }
+}
+
+/// <summary>
+/// Effective PR03 runtime tuning of the spawned beam area's inputs. A <c>null</c> field omits
+/// that override and leaves the native input untouched; an explicit zero or <c>false</c> is a
+/// supplied value. The shadowed area-prefab damage is not part of this binding.
+/// </summary>
+internal sealed class PR03BeamAreaOverride
+{
+    internal float? TimeBetweenTicks;
+    internal float? LoopSeconds;
+    internal bool? Unavoidable;
+    internal float? GroundDetectionRange;
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return TimeBetweenTicks.HasValue
+                || LoopSeconds.HasValue
+                || Unavoidable.HasValue
+                || GroundDetectionRange.HasValue;
+        }
+    }
+
+    internal bool SameAs(PR03BeamAreaOverride other)
+    {
+        if (other == null)
+            return false;
+
+        return TimeBetweenTicks == other.TimeBetweenTicks
+            && LoopSeconds == other.LoopSeconds
+            && Unavoidable == other.Unavoidable
+            && GroundDetectionRange == other.GroundDetectionRange;
+    }
+}
+
+/// <summary>
+/// Bit mask of generated PR03 beam-area inputs written or restored by one binding step.
+/// </summary>
+[System.Flags]
+internal enum PR03BeamAreaFields
+{
+    None = 0,
+    TimeBetweenTicks = 1,
+    LoopSeconds = 2,
+    Unavoidable = 4,
+    GroundDetectionRange = 8,
+    All = TimeBetweenTicks | LoopSeconds | Unavoidable | GroundDetectionRange,
 }

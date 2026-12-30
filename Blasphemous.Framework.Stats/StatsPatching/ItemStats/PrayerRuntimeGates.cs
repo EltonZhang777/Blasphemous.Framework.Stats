@@ -21,6 +21,9 @@ internal static class PrayerRuntimeGates
     internal const string PR07MultishotState = "multishot slow-time and attack inputs";
     internal const string PR09Id = "PR09";
     internal const string PR09StormState = "storm timing, placement and attack inputs";
+    internal const string PR03Id = "PR03";
+    internal const string PR03BeamAreaState =
+        "beam-area tick interval, loop duration, unavoidability and ground-detection range";
     internal const string PR08Id = "PR08";
     internal const string PR08ShieldSystemState =
         "shield-system radius, frequency, follow speed and deploy time, and generated shield-child Strength values in native child order";
@@ -75,6 +78,26 @@ internal static class PrayerRuntimeGates
     internal static string FormatCoefficient(float coefficient)
     {
         return coefficient.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Whether one PR03 generated beam-area numeric input satisfies the finite, non-negative
+    /// invariant shared by tick interval, loop duration and ground-detection range. Zero is a
+    /// supplied value and no balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR03BeamAreaInput(float value)
+    {
+        return !float.IsNaN(value)
+            && !float.IsInfinity(value)
+            && value >= 0f;
+    }
+
+    /// <summary>
+    /// Formats a PR03 beam-area input invariantly for diagnostics.
+    /// </summary>
+    internal static string FormatPR03BeamAreaInput(float value)
+    {
+        return value.ToString("R", CultureInfo.InvariantCulture);
     }
 
     /// <summary>

@@ -26,11 +26,22 @@ public class HitPatchData
     public float? BaseAttackDamage => Core.Logic.Penitent.Stats.Strength.Final;
 
     [JsonIgnore]
-    public float? FinalDamage => HitPatchController.CalculateFinalDamageWithBonuses(
-        baseDamage,
-        finalMultiplier,
-        new KeyValuePair<float?, float?>(BaseAttackDamage, attackDamageMultiplier),
-        new KeyValuePair<float?, float?>(basePrayerDamage, HitPatchController.CalculatePrayerDamageMultiplier(prayerBonusEfficiency)));
+    public float? FinalDamage => ResolveFinalDamage(BaseAttackDamage, Core.Logic.Penitent.Stats.PrayerStrengthMultiplier.Final);
+
+    /// <summary>
+    /// Evaluates the same final-damage arithmetic as <see cref="FinalDamage"/> with the live
+    /// attack damage and Prayer strength multiplier supplied explicitly. The existing hit routes
+    /// keep reading the live game values through <see cref="FinalDamage"/>; this overload lets the
+    /// shared raw-input contract be verified without Unity or the game stat singletons.
+    /// </summary>
+    internal float? ResolveFinalDamage(float? baseAttackDamage, float prayerStrengthMultiplier)
+    {
+        return HitPatchController.CalculateFinalDamageWithBonuses(
+            baseDamage,
+            finalMultiplier,
+            new KeyValuePair<float?, float?>(baseAttackDamage, attackDamageMultiplier),
+            new KeyValuePair<float?, float?>(basePrayerDamage, HitPatchController.CalculatePrayerDamageMultiplier(prayerBonusEfficiency, prayerStrengthMultiplier)));
+    }
 
     /// <summary>
     /// Create a <see cref="Hit"/> with the values of this instance.

@@ -1,10 +1,11 @@
-# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201, PR202 and PR203): in-game verification (PENDING)
+# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203 and PR03 beam areas): in-game verification (PENDING)
 
 **Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
-slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR203 trap-loop, PR201 gates or generated-portal numerics, or PR202).** The automated fake-host, pure-gate and synthetic-IL tests prove the
+slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR203 trap-loop, PR201 gates or generated-portal numerics, PR202, or the PR03 generated beam-area inputs).** The automated fake-host, pure-gate and synthetic-IL tests prove the
 typed sections, validation, owned capture or boolean publication, generated-owner identity capture, deferred application, dirty restoration, isolation, recreation and pending
-diagnostics. For PR203 they also pin the native-equivalent trap damage, phase-wait and pulse-count arithmetic, including the native positive-duration-addition pulse condition. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence and must
- not be reported as such, and no runtime claim here extends beyond behavior actually observed on the cherub systems and children in PR05 checks below, the shield instances in PR08 checks below, the toxic-cloud effects and generated clouds in PR15 checks below, the guardian instances in PR101 checks below, or the portal/placement owners in PR201 checks below. Runtime tuning for other Prayers is not implemented by these slices. Implementation workers did not launch the game, deploy a profile, change a save, or change runtime configuration; all live rows remain PENDING for a future tester.
+diagnostics. For PR203 they also pin the native-equivalent trap damage, phase-wait and pulse-count arithmetic, including the native positive-duration-addition pulse condition. For PR03 they pin the generated beam-area input binding and Release/fake-host behavior. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203 or PR03 beam-area branch. A green `dotnet test` run is not in-game evidence and must
+ not be reported as such, and no runtime claim here extends beyond behavior actually observed on the cherub systems and children in PR05 checks below, the shield instances in PR08 checks below, the toxic-cloud effects and generated clouds in PR15 checks below, the guardian instances in PR101 checks below, the portal/placement owners in PR201 checks below, the trap owners in PR203 checks below, or the PR03 generated beam areas and placement/capture checks below. PR03 raw damage and explicit `hitData` precedence are covered in
+[prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr03-raw-beam-damage-and-explicit-hitdata-precedence-ticket-170). Runtime tuning for other Prayers is not implemented by these slices. Implementation workers did not launch the game, deploy a profile, change a save, or change runtime configuration; all live rows remain PENDING for a future tester.
 
 ## What only the live game can establish for PR04
 
@@ -1747,6 +1748,200 @@ that entry still apply.
    captured, record the observed behavior and note that the earlier pending record remains. If
    this cannot be observed in live play, record `PENDING`; fake-host tests cover the branch only.
 
+## PR03 generated beam-area inputs (ticket #170)
+
+### Static evidence and scope
+
+Static evidence from the decompiled game source and exported prefabs (read outside this
+repository, not executable evidence):
+
+- PR03's `PenitentLightBeamEffect` spawns a native `BossSpawnedAreaAttack` beam area. The
+  effect's own `DamageAmount: 55` is applied through the native damage path and scales with
+  `PrayerStrengthMultiplier` (PSM). The area prefab `Assets/Prefab/PenitentVerticalBeam.prefab`
+  carries `DamageAmount: 40`, `timeBetweenTicks: 0.28`, `loopSeconds: 1`, `unavoidable: 1`, and
+  `RangeGroundDetection: 8`. The native PR03 spawn replaces the prefab's 40 with the effect's
+  55, so the shadowed area-prefab damage is not a raw-damage or tuning source.
+- In `BossSpawnedAreaAttack`, native `OnObjectReuse` sets the first tick counter, calls
+  `SetCustomTimes(preparationSeconds, loopSeconds)` (the loop duration is kept in the private
+  actual-loop field), enters the preparation phase, and calls the ground-snap path when
+  `snapToGround` is set; that path reads `RangeGroundDetection`. During the looping phase,
+  `CheckTick` resets its counter from `timeBetweenTicks` and performs attacks. `CreateHit` takes
+  damage from `DamageAmount * _hitStrength` and reads `unavoidable` when building the hit.
+- `BossSpawnedAreaAttack` is shared with PR09 storms and boss attacks. The always-declared
+  `BossSpawnedAreaAttack_OnObjectReuse_PR03GeneratedOwner_Patch` calls the port's PR03
+  synchronization only while the PR03 hit patch has opened a transient beam-spawn scope and a
+  `runtimeTuning.pr03` binding is published for native PR03. Outside that scope it performs no
+  read, write, or diagnostic; unpatched PR09 storms, other Prayers, and boss attacks remain
+  native. Unit tests fake the host and call the port directly; they do not execute Harmony or
+  create real beam areas in Unity.
+
+The typed JSON section is owned only by native PR03. It accepts only `timeBetweenTicks` (`float?`),
+`loopSeconds` (`float?`), `unavoidable` (`bool?`), and `groundDetectionRange` (`float?`). Each
+numeric input must be finite and non-negative; explicit zero or `false` is supplied, and omission
+or `null` keeps the captured native input. The framework adds no balance upper bound. Unknown
+fields (including `damageAmount` or `areaPrefabDamage`), wrong-Prayer declarations, and non-Prayer
+declarations are rejected with diagnostics and never remapped. Activation publishes the typed
+inputs only; it does not resolve or eagerly write generated owners. The first live native reuse
+captures the area's original four inputs before writing, supplied changes wait for the next native
+reuse of that same owner, and release restores only dirty captured inputs on still-reachable
+owners. A destroyed, replaced, or unreachable owner is diagnosed as runtime-pending rather than
+claimed restored.
+
+### Local PR03 beam-area probe
+
+Use the same Release deployment, `ModLog`, local-only uncommitted probe, and no-hot-reload rules
+as the PR04 and PR08 checks above. Example probe document:
+
+```json
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.InventoryItemStatsPatch, StatsFramework",
+  "name": "local_pr03_beam_area_probe",
+  "activeType": "Manually",
+  "statsPatches": [
+    {
+      "itemId": "PR03",
+      "runtimeTuning": {
+        "pr03": {
+          "timeBetweenTicks": 0.5,
+          "loopSeconds": 2.0,
+          "unavoidable": false,
+          "groundDetectionRange": 3.0
+        }
+      }
+    }
+  ]
+}
+```
+
+Keep a save where PR03 is owned and can be equipped, and record the live PSM and the native
+area inputs before activating anything (from a debugger/instrumentation observer or the exported
+prefab defaults above). Register, activate, and deactivate with
+`statspatch activate local_pr03_beam_area_probe` and
+`statspatch deactivate local_pr03_beam_area_probe` in a level. Create separate local probes for
+each single-field variant, explicit zero, and invalid values: one full probe can show that inputs
+change, but it cannot attribute tick cadence, loop duration, dodging, and vertical placement to
+individual fields. Never commit or ship a probe. Visual observations alone may not isolate every
+field; when instrumentation is unavailable, record that row as not exercised instead of
+inferring a live result from the unit tests.
+
+### P10. Activation publishes only; first PR03 cast captures and writes the generated area
+
+1. Activate the full probe while PR03 is not casting. Confirm activation itself does not mutate
+   an unrelated existing area and does not change PR03's item-component `DamageAmount` (still
+   55) or the shadowed prefab's `DamageAmount` (still 40).
+2. Cast PR03 and observe the generated `BossSpawnedAreaAttack`. If a debugger/instrumentation
+   observer is available, inspect the area before its first hooked native `OnObjectReuse`:
+   originals should still be `0.28 / 1 / true / 8`; after that native reuse reads them, the four
+   inputs should be `0.5 / 2 / false / 3`. Otherwise record only visible changes and mark
+   unobserved fields not exercised.
+3. Confirm no runtime diagnostic is logged for valid fields and that no `PR09` storm area or
+   other generated area is associated with PR03.
+
+### P11. Tick interval and loop duration reach later native uses
+
+1. Using separate single-field probes, set `timeBetweenTicks` to a clearly different value
+   (for example `0.5` versus native `0.28`) and observe the interval between native damage
+   applications on a stationary target. Record tick counts over a measured window rather than
+   inferring frame timing from the unit tests.
+2. Separately set `loopSeconds` to a clearly different value (for example `2.0` versus native
+   `1.0`) and observe how long the active beam area keeps applying ticks. Keep the cast duration
+   and target conditions unchanged; PR03's cast base and native `PrayerDurationAddition` behavior
+   are outside this tuning section.
+3. Change a supplied value while the probe is active and the same area remains live; the changed
+   input is expected to reach that owner at its next native reuse, not eagerly at activation or
+   mid-tick. Record the observed timing or mark it not exercised.
+
+### P12. Unavoidability false can be distinguished from native true
+
+1. With the native baseline, cast PR03 on a target and record whether dodging, dashing, or
+   otherwise evading the vertical beam prevents the hit under the current game conditions.
+2. Activate a single-field probe with `unavoidable: false` and repeat the same movement/evasion
+   trial. Confirm whether avoidance behavior differs from the native baseline; explicit `false`
+   must be accepted without an omission diagnostic.
+3. If timing or another game state prevents distinguishing the two outcomes, record that row as
+   not exercised and leave it `PENDING`; do not claim an avoidance result from fake-host evidence.
+
+### P13. Ground-detection range changes beam placement near a ledge
+
+1. With native `RangeGroundDetection` 8, cast PR03 at positions near a platform edge or a height
+   difference where native ground snapping is visibly observable, and record the beam's vertical
+   placement relative to the Penitent and the target surface.
+2. Activate a single-field probe with `groundDetectionRange: 3` (or another clearly smaller
+   finite non-negative value) and repeat at the same positions. Observe whether the beam's
+   ground-snap placement changes relative to the native cast. Do not attribute target damage or
+   cast timing differences to this input if placement is unchanged.
+3. If placement cannot be isolated visually in live play, record the row as not exercised and
+   `PENDING`; prefer explicit zero or equal-original checks in P14 only when the resulting
+   behavior can be observed safely.
+
+### P14. Explicit zero/false and equal-original inputs
+
+1. Register a local probe with an explicit `loopSeconds: 0` or `groundDetectionRange: 0` (numeric
+   zero, not null or omitted), and a separate one with `unavoidable: false`. Confirm the value is
+   accepted without an omission diagnostic and record what the live area actually does; extreme
+   zero behavior is not assumed from static source.
+2. Separately supply a value equal to the captured native input (for example
+   `timeBetweenTicks: 0.28`) alongside one visibly different input. Static port behavior writes
+   only supplied inputs differing from captured originals, so the equal input must not be
+   attributed any behavior change; confirm deactivation restores the observed native baseline for
+   the changed input.
+
+### P15. Deactivate/revert restores live areas and future casts stay native
+
+1. With the full probe active and a beam area confirmed live, trigger
+   `statspatch deactivate local_pr03_beam_area_probe` in a level. If the live owner is still
+   reachable, inspect it: dirty captured inputs should return to the native originals
+   (`0.28 / 1 / true / 8` unless the probe used a different baseline) and the publication must
+   be gone so future native hooks stop injecting values. Do not claim visible restoration for a
+   field or owner you could not observe; record the limitation.
+2. Cast PR03 again after deactivation with no probe active: tick interval, loop duration,
+   unavoidability, and ground-snap placement must match the native baseline. Confirm the
+   item-component `DamageAmount` is still 55 and no PR03 beam-area diagnostic appears.
+3. Activate/deactivate the probe repeatedly without restarting. Each active period behaves once
+   as above and each release restores the live original once; record any duplicate diagnostic,
+   doubled value, or lingering override as a failure. Change level or reload while active and
+   confirm a recreated native PR03 target/area is captured from its own pre-write originals; a
+   lost older area must be recorded as pending below rather than expected to restore across the
+   level boundary. Activate two local PR03 runtime probes and confirm only the first active
+   claimant publishes, with the conflict logged.
+
+### P16. Ownership, unknown-field, invalid-value, and other-Prayer isolation
+
+Use locally modified probes, stopping the game between variants. Confirm `ModLog` names the item
+and reason, no PR03 binding publishes for rejected tuning, generated areas stay native, and
+unrelated generic changes on that entry still apply.
+
+1. Mismatch: target `PR09` (or another native Prayer) with a `pr03` section. Expect a diagnostic
+   stating the PR03 beam-area tuning is owned only by native Prayer PR03 and that native Prayer
+   ids are never remapped.
+2. Non-Prayer: target an item such as `RB01` with the same section. Expect `runtime tuning is
+   valid only on a native Prayer`.
+3. Unknown field: include `"damageAmount": 99` or `"areaPrefabDamage": 99` inside `pr03`. Expect
+   an `unsupported PR03 runtime tuning field(s)` diagnostic naming the field(s) and `never
+   remapped`; it must not act as an alias, damage override, or omission.
+4. Invalid typed value: use a negative number such as `timeBetweenTicks: -1`, `loopSeconds: -1`,
+   or `groundDetectionRange: -1`, and any non-finite JSON value the reader accepts. Expect a
+   diagnostic naming the PR03 beam-area state/field and a finite, non-negative requirement; no
+   host read or write occurs.
+5. With a valid PR03 probe active, cast PR09 and other Prayers and trigger ordinary boss attacks
+   that use `BossSpawnedAreaAttack`. Confirm their native behavior and counts are unchanged, no
+   area is associated with PR03 outside the PR03 beam-spawn scope, and no PR03 host read/write
+   diagnostic appears for them.
+
+### P17. Destroyed, replaced, or unreachable beam-area owner is runtime-pending
+
+Do not manufacture this by editing save data. If a natural transition or debugger-aided
+inspection during ordinary play can show a captured `BossSpawnedAreaAttack` destroyed or
+unreachable before release, deactivate or let the next relevant native reuse observe it. Expect
+a diagnostic naming `PR03`, `beam-area tick interval, loop duration, unavoidability and
+ground-detection range`, the lost owner, and `runtime result is pending.` Any still-live owner
+must be restored to its captured dirty inputs, while the overall release/result is reported as
+pending, never as full restoration. The publication must be gone and future casts must not
+receive new injections. If one lost owner occurs while another remains live or a replacement is
+later captured, record the live owner's observed behavior and note that the earlier pending
+record remains. If this cannot be observed in live play, record `PENDING`; fake-host tests cover
+the branch only.
+
 ## Evidence record to fill when a player runs this
 
 | Field | Value |
@@ -1762,10 +1957,11 @@ that entry still apply.
 | P1-P17 observed PR08 shield-system and child-Strength behavior and any deviations (#163/#164) | PENDING |
 | A1-A9 observed PR101 guardian behavior and any deviations (#166) | PENDING |
 | T1-T8 observed PR203 trap-loop behavior and any deviations (#169) | PENDING |
+| P10-P17 observed PR03 beam-area capture, tick/loop/unavoidable/range behavior, restore, isolation, validation and pending-owner results | PENDING |
 | PR15-1–PR15-9 observed toxic-cloud behavior and any deviations (#168) | PENDING |
 | C1-C8 observed PR05 cherub-system attack distance/enemy-check timing, per-child base projectile damage, efficiency, restore and loss behavior and any deviations (#165) | PENDING |
 | Screenshots/video or debugger notes | PENDING |
 | Verdict per row (pass / fail / not exercised) | PENDING |
 
 Only after the live rows are actually run may this document's status change from `PENDING` to a
-dated, attributed result.
+dated, attributed result. Automated #170 coverage is limited to the Release build and fake-host/unit tests described in the ticket report; P10-P17 remain PENDING, and no live game run or deployment was performed for #170.

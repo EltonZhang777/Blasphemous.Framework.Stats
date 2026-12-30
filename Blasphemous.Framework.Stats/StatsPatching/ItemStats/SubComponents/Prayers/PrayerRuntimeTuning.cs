@@ -35,6 +35,12 @@ public sealed class PrayerRuntimeTuning
     public PR202PrayerRuntimeTuning pr202;
 
     /// <summary>
+    /// Runtime tuning owned by the native Prayer <c>PR03</c> (Debla of the Lights).
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public PR03PrayerRuntimeTuning pr03;
+
+    /// <summary>
     /// Runtime tuning owned by the native Prayer <c>PR08</c>.
     /// </summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -273,6 +279,81 @@ public sealed class PR202PrayerRuntimeTuning
     internal bool HasUnrecognizedMembers
     {
         get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal string DescribeUnrecognizedMembers()
+    {
+        if (!HasUnrecognizedMembers)
+            return string.Empty;
+
+        var names = new List<string>(UnrecognizedMembers.Keys);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(", ", names.ToArray());
+    }
+}
+
+/// <summary>
+/// Runtime tuning for the native Prayer <c>PR03</c> (Debla of the Lights).
+/// </summary>
+/// <remarks>
+/// Each field is a nullable override for one input of the pooled <c>BossSpawnedAreaAttack</c>
+/// instance spawned by PR03's beam. Omission leaves the native input untouched, while an explicit
+/// value (including zero or <c>false</c>) is an active override. The shadowed damage on the area
+/// prefab is not a tuning input: PR03's effective raw beam damage is the effect's own
+/// <c>DamageAmount</c> input on <c>PenitentLightBeamEffectValues</c>.
+/// </remarks>
+public sealed class PR03PrayerRuntimeTuning
+{
+    /// <summary>
+    /// Optional override for the generated beam area's <c>timeBetweenTicks</c> tick interval, in
+    /// seconds. Zero is a supplied override; the value must be finite and non-negative.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? timeBetweenTicks;
+
+    /// <summary>
+    /// Optional override for the generated beam area's <c>loopSeconds</c> loop duration, in
+    /// seconds. Zero is a supplied override; the value must be finite and non-negative.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? loopSeconds;
+
+    /// <summary>
+    /// Optional override for the generated beam area's <c>unavoidable</c> hit flag.
+    /// <c>false</c> is a supplied override.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public bool? unavoidable;
+
+    /// <summary>
+    /// Optional override for the generated beam area's <c>RangeGroundDetection</c>
+    /// ground-detection range. Zero is a supplied override; the value must be finite and
+    /// non-negative.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? groundDetectionRange;
+
+    /// <summary>
+    /// Unknown fields are retained so the runtime port can reject them with a concrete
+    /// diagnostic instead of silently treating a typo as an omission.
+    /// </summary>
+    [JsonExtensionData]
+    private IDictionary<string, JToken> UnrecognizedMembers { get; set; }
+
+    internal bool HasUnrecognizedMembers
+    {
+        get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return timeBetweenTicks.HasValue
+                || loopSeconds.HasValue
+                || unavoidable.HasValue
+                || groundDetectionRange.HasValue;
+        }
     }
 
     internal string DescribeUnrecognizedMembers()

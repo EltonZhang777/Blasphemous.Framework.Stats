@@ -1963,6 +1963,11 @@
         "jsonName": "penitentColorWhileCasting"
       },
       {
+        "name": "rawDamage",
+        "type": "System.Int32?",
+        "jsonName": "rawDamage"
+      },
+      {
         "name": "hitData",
         "type": "Blasphemous.Framework.Stats.Patches.HitPatchData",
         "jsonName": "hitData"

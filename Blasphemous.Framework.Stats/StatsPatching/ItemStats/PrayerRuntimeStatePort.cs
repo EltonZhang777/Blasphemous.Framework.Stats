@@ -59,6 +59,9 @@ internal sealed class PrayerRuntimeStatePort
         new GeneratedOwnerLedger<PR15ToxicCloudEffectState>();
     private readonly GeneratedOwnerLedger<PR15GeneratedCloudState> _pr15GeneratedCloudOwners =
         new GeneratedOwnerLedger<PR15GeneratedCloudState>();
+    private readonly GeneratedOwnerLedger<PR03BeamAreaState> _pr03BeamAreaOwners =
+        new GeneratedOwnerLedger<PR03BeamAreaState>();
+    private int _pr03BeamAreaSpawnDepth;
     private readonly Dictionary<object, EffectCleanupRecord> _effectCleanups =
         new Dictionary<object, EffectCleanupRecord>(ReferenceComparer.Instance);
 
@@ -427,6 +430,52 @@ internal sealed class PrayerRuntimeStatePort
     /// </summary>
     internal int PR15ToxicCloudOwnerCount =>
         _pr15ToxicCloudEffectOwners.Count + _pr15GeneratedCloudOwners.Count;
+
+    /// <summary>
+    /// The currently published PR03 generated beam-area inputs, or <c>null</c> when inactive.
+    /// </summary>
+    internal PR03BeamAreaOverride PR03BeamAreaOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR03Id, out Binding binding)
+                && binding.Gate == GateKind.PR03BeamArea
+                    ? binding.PR03BeamAreaOverride
+                    : null;
+        }
+    }
+
+    /// <summary>
+    /// Number of live-or-captured PR03 generated beam-area instances currently bound to the
+    /// published PR03 override.
+    /// </summary>
+    internal int PR03BeamAreaOwnerCount => _pr03BeamAreaOwners.Count;
+
+    /// <summary>
+    /// Whether a native PR03 beam spawn is currently in progress. Other consumers of
+    /// <c>BossSpawnedAreaAttack</c> (for example PR09 storm areas or boss attacks) never see the
+    /// PR03 generated-owner binding unless this PR03-owned scope is active.
+    /// </summary>
+    internal bool IsPR03BeamAreaSpawnActive => _pr03BeamAreaSpawnDepth > 0;
+
+    /// <summary>
+    /// Marks the start of one PR03 beam spawn. The PR03 beam route opens this scope around the
+    /// native spawn (or the custom PR03 hit spawn), and the pooled area's native
+    /// <c>OnObjectReuse</c> passes through <see cref="SynchronizePR03BeamAreaOnReuse"/> inside it.
+    /// </summary>
+    internal void BeginPR03BeamAreaSpawn()
+    {
+        _pr03BeamAreaSpawnDepth++;
+    }
+
+    /// <summary>
+    /// Marks the end of one PR03 beam spawn. Repeated calls without a matching begin are a no-op.
+    /// </summary>
+    internal void EndPR03BeamAreaSpawn()
+    {
+        if (_pr03BeamAreaSpawnDepth > 0)
+            _pr03BeamAreaSpawnDepth--;
+    }
 
     /// <summary>
     /// The controller captured for the published PR07 multishot route, or <c>null</c> when no
@@ -1018,6 +1067,30 @@ internal sealed class PrayerRuntimeStatePort
             return PrayerRuntimeApplyResult.RejectedResult;
         }
 
+        if (tuning.pr03 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR03Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR03 " +
+                $"{PrayerRuntimeGates.PR03BeamAreaState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR03Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr03 != null && tuning.pr03.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR03 runtime " +
+                $"tuning field(s) `{tuning.pr03.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR03-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr03 != null && tuning.pr03.HasAnyValue)
+        {
+            return AcquirePR03BeamArea(owner, target, nativeId, tuning.pr03);
+        }
+
         if (tuning.pr08 != null && tuning.pr08.HasAnyValue)
         {
             return AcquirePR08ShieldSystem(owner, target, nativeId, tuning.pr08);
@@ -1188,6 +1261,247 @@ internal sealed class PrayerRuntimeStatePort
             null,
             null);
         return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private PrayerRuntimeApplyResult AcquirePR03BeamArea(
+        object owner,
+        object target,
+        string nativeId,
+        PR03PrayerRuntimeTuning tuning)
+    {
+        if (!ValidatePR03BeamAreaInput(nativeId, "timeBetweenTicks", tuning.timeBetweenTicks)
+            || !ValidatePR03BeamAreaInput(nativeId, "loopSeconds", tuning.loopSeconds)
+            || !ValidatePR03BeamAreaInput(nativeId, "groundDetectionRange", tuning.groundDetectionRange))
+        {
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        var overrides = new PR03BeamAreaOverride
+        {
+            TimeBetweenTicks = tuning.timeBetweenTicks,
+            LoopSeconds = tuning.loopSeconds,
+            Unavoidable = tuning.unavoidable,
+            GroundDetectionRange = tuning.groundDetectionRange,
+        };
+
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner) || existing.Gate != GateKind.PR03BeamArea)
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{PrayerRuntimeGates.PR03BeamAreaState} is already owned by another active patch; " +
+                    "the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    string lostDiagnostic =
+                        $"Prayer runtime state for `{nativeId}` ({PrayerRuntimeGates.PR03BeamAreaState}) " +
+                        "could not be kept active: the patched Prayer target is destroyed or " +
+                        "replaced; runtime result is pending.";
+                    RecordPending(nativeId, PrayerRuntimeGates.PR03BeamAreaState, lostDiagnostic);
+                    return PrayerRuntimeApplyResult.RuntimePendingResult;
+                }
+
+                if (existing.PR03BeamAreaOverride.SameAs(overrides))
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+
+                // Bound beam areas keep their already written values until the next PR03 beam
+                // spawn passes through the native OnObjectReuse point.
+                existing.PR03BeamAreaOverride = overrides;
+                return PrayerRuntimeApplyResult.PublishedResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        // No state is captured here: BossSpawnedAreaAttack instances are pooled outside item
+        // components by PR03's native spawn path, so each instance is captured on its first
+        // native reuse inside an active PR03 beam spawn scope.
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            GateKind.PR03BeamArea,
+            null,
+            0f,
+            null,
+            null,
+            null,
+            null,
+            overrides);
+        return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private bool ValidatePR03BeamAreaInput(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR03BeamAreaInput(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR03BeamAreaState} `{fieldName}` value " +
+            $"`{PrayerRuntimeGates.FormatPR03BeamAreaInput(value.Value)}` " +
+            "must be a finite, non-negative number.");
+        return false;
+    }
+
+    /// <summary>
+    /// Native <c>BossSpawnedAreaAttack.OnObjectReuse</c> hook for a pooled area. Only a reuse
+    /// inside a PR03-owned beam spawn scope is eligible; other Prayers and boss attacks sharing
+    /// the same pooled area type never enter this path, so no host read, write or diagnostic is
+    /// produced for them. Returns whether the PR03 override is currently published for captured
+    /// generated beam-area owners.
+    /// </summary>
+    internal bool SynchronizePR03BeamAreaOnReuse(object generatedOwner)
+    {
+        if (_pr03BeamAreaSpawnDepth == 0)
+            return false;
+
+        return SynchronizePR03BeamArea(generatedOwner, PR03BeamAreaFields.All);
+    }
+
+    /// <summary>
+    /// Captures or updates one PR03 generated beam area at its native <c>OnObjectReuse</c> read
+    /// point. The first observation of a live instance inside the published PR03 binding records
+    /// its original inputs before any write; later uses apply changed published values. The beam
+    /// route's custom spawn and the vanilla PR03 spawn both reach this point inside the transient
+    /// PR03 beam spawn scope.
+    /// </summary>
+    internal bool SynchronizePR03BeamArea(
+        object generatedOwner,
+        PR03BeamAreaFields eligibleFields)
+    {
+        if (generatedOwner == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR03Id, out Binding binding)
+            || binding.Gate != GateKind.PR03BeamArea)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR03BeamAreaAlive(generatedOwner))
+        {
+            if (_pr03BeamAreaOwners.Remove(generatedOwner, out GeneratedOwnerLedger<PR03BeamAreaState>.Entry lost)
+                && ReferenceEquals(lost.Publication, binding))
+            {
+                RecordPending(
+                    PrayerRuntimeGates.PR03Id,
+                    PrayerRuntimeGates.PR03BeamAreaState,
+                    $"Prayer runtime state for `{PrayerRuntimeGates.PR03Id}` " +
+                    $"({PrayerRuntimeGates.PR03BeamAreaState}) could not be kept active: " +
+                    "a generated beam-area owner is destroyed, replaced, or unreachable; " +
+                    "runtime result is pending.");
+            }
+            return false;
+        }
+
+        if (!_pr03BeamAreaOwners.TryGet(generatedOwner, out GeneratedOwnerLedger<PR03BeamAreaState>.Entry entry))
+        {
+            PR03BeamAreaState original = _host.ReadPR03BeamAreaState(generatedOwner);
+            entry = _pr03BeamAreaOwners.Bind(binding, generatedOwner, original);
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            // A publication always releases its generated-owner entries; keep this guard so a
+            // stale capture can never be mistaken for the current publication's original.
+            return false;
+        }
+
+        PR03BeamAreaOverride overrides = binding.PR03BeamAreaOverride;
+        PR03BeamAreaState desired = ComposePR03BeamAreaState(entry.Original, overrides);
+        PR03BeamAreaFields fields =
+            DiffPR03BeamAreaState(entry.Applied, desired) & eligibleFields;
+        if (fields != PR03BeamAreaFields.None)
+        {
+            _host.WritePR03BeamAreaState(generatedOwner, desired, fields);
+            entry.Applied = MergePR03BeamAreaState(entry.Applied, desired, fields);
+            entry.DirtyFields = UpdatePR03DirtyFields(
+                entry.DirtyFields,
+                entry.Original,
+                desired,
+                fields);
+        }
+        return true;
+    }
+
+    private static PR03BeamAreaState MergePR03BeamAreaState(
+        PR03BeamAreaState applied,
+        PR03BeamAreaState desired,
+        PR03BeamAreaFields fields)
+    {
+        PR03BeamAreaState merged = applied.Copy();
+        if ((fields & PR03BeamAreaFields.TimeBetweenTicks) != 0)
+            merged.TimeBetweenTicks = desired.TimeBetweenTicks;
+        if ((fields & PR03BeamAreaFields.LoopSeconds) != 0)
+            merged.LoopSeconds = desired.LoopSeconds;
+        if ((fields & PR03BeamAreaFields.Unavoidable) != 0)
+            merged.Unavoidable = desired.Unavoidable;
+        if ((fields & PR03BeamAreaFields.GroundDetectionRange) != 0)
+            merged.GroundDetectionRange = desired.GroundDetectionRange;
+        return merged;
+    }
+
+    private static PR03BeamAreaState ComposePR03BeamAreaState(
+        PR03BeamAreaState original,
+        PR03BeamAreaOverride overrides)
+    {
+        PR03BeamAreaState desired = original.Copy();
+        if (overrides.TimeBetweenTicks.HasValue)
+            desired.TimeBetweenTicks = overrides.TimeBetweenTicks.Value;
+        if (overrides.LoopSeconds.HasValue)
+            desired.LoopSeconds = overrides.LoopSeconds.Value;
+        if (overrides.Unavoidable.HasValue)
+            desired.Unavoidable = overrides.Unavoidable.Value;
+        if (overrides.GroundDetectionRange.HasValue)
+            desired.GroundDetectionRange = overrides.GroundDetectionRange.Value;
+        return desired;
+    }
+
+    private static PR03BeamAreaFields DiffPR03BeamAreaState(
+        PR03BeamAreaState applied,
+        PR03BeamAreaState desired)
+    {
+        PR03BeamAreaFields fields = PR03BeamAreaFields.None;
+        if (applied.TimeBetweenTicks != desired.TimeBetweenTicks)
+            fields |= PR03BeamAreaFields.TimeBetweenTicks;
+        if (applied.LoopSeconds != desired.LoopSeconds)
+            fields |= PR03BeamAreaFields.LoopSeconds;
+        if (applied.Unavoidable != desired.Unavoidable)
+            fields |= PR03BeamAreaFields.Unavoidable;
+        if (applied.GroundDetectionRange != desired.GroundDetectionRange)
+            fields |= PR03BeamAreaFields.GroundDetectionRange;
+        return fields;
+    }
+
+    private static int UpdatePR03DirtyFields(
+        int dirtyFields,
+        PR03BeamAreaState original,
+        PR03BeamAreaState desired,
+        PR03BeamAreaFields changed)
+    {
+        if ((changed & PR03BeamAreaFields.TimeBetweenTicks) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR03BeamAreaFields.TimeBetweenTicks, original.TimeBetweenTicks != desired.TimeBetweenTicks);
+        if ((changed & PR03BeamAreaFields.LoopSeconds) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR03BeamAreaFields.LoopSeconds, original.LoopSeconds != desired.LoopSeconds);
+        if ((changed & PR03BeamAreaFields.Unavoidable) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR03BeamAreaFields.Unavoidable, original.Unavoidable != desired.Unavoidable);
+        if ((changed & PR03BeamAreaFields.GroundDetectionRange) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR03BeamAreaFields.GroundDetectionRange, original.GroundDetectionRange != desired.GroundDetectionRange);
+        return dirtyFields;
     }
 
     private PrayerRuntimeApplyResult AcquirePR08ShieldSystem(
@@ -2761,7 +3075,7 @@ internal sealed class PrayerRuntimeStatePort
             null,
             null,
             null,
-            overrides);
+            pr101GuardianOverride: overrides);
         return PrayerRuntimeApplyResult.PublishedResult;
     }
 
@@ -3051,8 +3365,8 @@ internal sealed class PrayerRuntimeStatePort
             null,
             null,
             null,
-            overrides,
-            originalPlacement);
+            pr201PortalOverride: overrides,
+            originalPR201Placement: originalPlacement);
         return PrayerRuntimeApplyResult.PublishedResult;
     }
 
@@ -3750,6 +4064,9 @@ internal sealed class PrayerRuntimeStatePort
                 recreatedTarget: false,
                 targetReachable: targetReachable);
 
+        if (binding.Gate == GateKind.PR03BeamArea)
+            return ReleasePR03BeamAreaOwners(binding, recreatedTarget: false);
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return PrayerRuntimeReleaseResult.RestoredResult;
 
@@ -4140,6 +4457,52 @@ internal sealed class PrayerRuntimeStatePort
         return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
     }
 
+    private PrayerRuntimeReleaseResult ReleasePR03BeamAreaOwners(
+        Binding binding,
+        bool recreatedTarget)
+    {
+        List<GeneratedOwnerLedger<PR03BeamAreaState>.Entry> entries =
+            _pr03BeamAreaOwners.TakeEntriesFor(binding);
+
+        int lostOwners = 0;
+        foreach (GeneratedOwnerLedger<PR03BeamAreaState>.Entry entry in entries)
+        {
+            if (!_host.IsPR03BeamAreaAlive(entry.GeneratedOwner))
+            {
+                lostOwners++;
+                continue;
+            }
+
+            PR03BeamAreaFields dirtyFields = (PR03BeamAreaFields)entry.DirtyFields;
+            if (dirtyFields != PR03BeamAreaFields.None)
+            {
+                _host.RestorePR03BeamAreaState(
+                    entry.GeneratedOwner,
+                    entry.Original,
+                    dirtyFields);
+            }
+        }
+
+        if (lostOwners == 0)
+            return PrayerRuntimeReleaseResult.RestoredResult;
+
+        string carryPrefix = recreatedTarget
+            ? "could not be carried to a recreated Prayer target"
+            : "could not be fully restored";
+        string lostReason = lostOwners == 1
+            ? "one generated beam-area owner is destroyed, replaced, or unreachable"
+            : $"{lostOwners} generated beam-area owners are destroyed, replaced, or unreachable";
+        string diagnostic =
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR03Id}` " +
+            $"({PrayerRuntimeGates.PR03BeamAreaState}) {carryPrefix}: {lostReason}; " +
+            "runtime result is pending.";
+        RecordPending(
+            PrayerRuntimeGates.PR03Id,
+            PrayerRuntimeGates.PR03BeamAreaState,
+            diagnostic);
+        return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
+    }
+
     /// <summary>
     /// Begins a transient PR04 equipped-sword native read. Returns <c>true</c> when the original
     /// native field was temporarily overridden for this synchronous native branch; the caller
@@ -4369,6 +4732,12 @@ internal sealed class PrayerRuntimeStatePort
             return;
         }
 
+        if (binding.Gate == GateKind.PR03BeamArea)
+        {
+            ReleasePR03BeamAreaOwners(binding, recreatedTarget: true);
+            return;
+        }
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return;
 
@@ -4439,6 +4808,8 @@ internal sealed class PrayerRuntimeStatePort
                 return PrayerRuntimeGates.PR15ToxicCloudState;
             case GateKind.PR203TrapLoop:
                 return PrayerRuntimeGates.PR203TrapLoopState;
+            case GateKind.PR03BeamArea:
+                return PrayerRuntimeGates.PR03BeamAreaState;
             default:
                 return PrayerRuntimeGates.PR04DrainState;
         }
@@ -4450,6 +4821,7 @@ internal sealed class PrayerRuntimeStatePort
         PR201UnequipPortalDisposal,
         PR202GrabSuppression,
         PR08ShieldSystem,
+        PR03BeamArea,
         PR101Guardian,
         PR201PortalRuntime,
         PR15ToxicCloud,
@@ -4575,6 +4947,7 @@ internal sealed class PrayerRuntimeStatePort
             bool? pr201UnequipPortalDisposalOverride,
             bool? pr202GrabSuppressionOverride,
             PR08ShieldSystemOverride pr08ShieldSystemOverride = null,
+            PR03BeamAreaOverride pr03BeamAreaOverride = null,
             PR101GuardianOverride pr101GuardianOverride = null,
             PR201PortalOverride pr201PortalOverride = null,
             PR201PlacementState originalPR201Placement = null,
@@ -4598,6 +4971,7 @@ internal sealed class PrayerRuntimeStatePort
             PR15ToxicCloudOverride = pr15ToxicCloudOverride;
             PR05CherubSystemOverride = pr05CherubSystemOverride;
             PR203TrapLoopOverride = pr203TrapLoopOverride;
+            PR03BeamAreaOverride = pr03BeamAreaOverride;
         }
 
         internal object Owner { get; }
@@ -4618,6 +4992,7 @@ internal sealed class PrayerRuntimeStatePort
         internal PR15ToxicCloudOverride PR15ToxicCloudOverride { get; set; }
         internal PR05CherubSystemOverride PR05CherubSystemOverride { get; set; }
         internal PR203TrapLoopOverride PR203TrapLoopOverride { get; set; }
+        internal PR03BeamAreaOverride PR03BeamAreaOverride { get; set; }
         internal int ScopeDepth { get; set; }
         internal HashSet<string> PR15ReportedStructuralFailures { get; } =
             new HashSet<string>(StringComparer.Ordinal);

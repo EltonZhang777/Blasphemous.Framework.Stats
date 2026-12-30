@@ -142,6 +142,7 @@ internal sealed class PrayerHitSpec
             case PenitentLightBeamEffectValues pr03:
                 _pr03 = true;
                 pr03.hitData?.CopyNonNullValuesTo(PR03);
+                PrayerRawInputPrecedence.ApplyRawPrayerDamage(PR03, pr03.rawDamage, pr03.hitData);
                 PR03PenitentColorWhileCasting = pr03.penitentColorWhileCasting;
                 break;
 

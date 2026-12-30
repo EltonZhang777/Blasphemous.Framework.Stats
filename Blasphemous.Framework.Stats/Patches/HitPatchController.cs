@@ -28,6 +28,19 @@ internal static class HitPatchController
 
     internal static float? CalculatePrayerDamageMultiplier(float? prayerBonusEfficiency)
     {
-        return 1f + ((Core.Logic.Penitent.Stats.PrayerStrengthMultiplier.Final - 1f) * prayerBonusEfficiency);
+        return CalculatePrayerDamageMultiplier(
+            prayerBonusEfficiency,
+            Core.Logic.Penitent.Stats.PrayerStrengthMultiplier.Final);
+    }
+
+    /// <summary>
+    /// The same Prayer-damage multiplier arithmetic with the PrayerStrengthMultiplier supplied by
+    /// the caller, so the native-equivalent result can be evaluated without game stat singletons.
+    /// </summary>
+    internal static float? CalculatePrayerDamageMultiplier(
+        float? prayerBonusEfficiency,
+        float prayerStrengthMultiplier)
+    {
+        return 1f + ((prayerStrengthMultiplier - 1f) * prayerBonusEfficiency);
     }
 }

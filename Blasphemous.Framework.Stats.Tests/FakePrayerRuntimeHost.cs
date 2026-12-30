@@ -42,6 +42,8 @@ namespace Blasphemous.Framework.Stats.Tests
         private readonly List<PR15GeneratedCloudFields> _pr15CloudRestoreMasks = [];
         private readonly List<PR203TrapLoopFields> _pr203WriteMasks = [];
         private readonly List<PR203TrapLoopFields> _pr203RestoreMasks = [];
+        private readonly List<PR03BeamAreaFields> _pr03WriteMasks = [];
+        private readonly List<PR03BeamAreaFields> _pr03RestoreMasks = [];
 
         internal IReadOnlyList<string> Calls => _calls;
         internal IReadOnlyList<string> RouteCalls => _routeCalls;
@@ -86,6 +88,9 @@ namespace Blasphemous.Framework.Stats.Tests
         internal IReadOnlyList<PR15GeneratedCloudFields> PR15CloudRestoreMasks => _pr15CloudRestoreMasks;
         internal int PR15EffectReadCount { get; private set; }
         internal int PR15CloudReadCount { get; private set; }
+        internal IReadOnlyList<PR03BeamAreaFields> PR03WriteMasks => _pr03WriteMasks;
+        internal IReadOnlyList<PR03BeamAreaFields> PR03RestoreMasks => _pr03RestoreMasks;
+        internal int PR03ReadCount { get; private set; }
         internal int ReadCount { get; private set; }
 
         internal FakeSwordController InstallSwordController(float lifeDrain = 0.25f)
@@ -261,6 +266,21 @@ namespace Blasphemous.Framework.Stats.Tests
         {
             if (portal != null)
                 portal.Alive = false;
+        }
+
+        internal FakePR03BeamArea InstallPR03BeamArea(
+            float timeBetweenTicks = 0.28f,
+            float loopSeconds = 1f,
+            bool unavoidable = true,
+            float groundDetectionRange = 8f)
+        {
+            return new FakePR03BeamArea(timeBetweenTicks, loopSeconds, unavoidable, groundDetectionRange);
+        }
+
+        internal void DestroyPR03BeamArea(FakePR03BeamArea beamArea)
+        {
+            if (beamArea != null)
+                beamArea.Alive = false;
         }
 
         internal void ClearRouteCalls()
@@ -1205,6 +1225,72 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.EffectTimeToPulsesRatio = original.EffectTimeToPulsesRatio;
         }
 
+        public bool IsPR03BeamAreaAlive(object generatedOwner)
+        {
+            return generatedOwner is FakePR03BeamArea beamArea
+                && beamArea.Alive;
+        }
+
+        public PR03BeamAreaState ReadPR03BeamAreaState(object generatedOwner)
+        {
+            FakePR03BeamArea fake = ExpectLivePR03(generatedOwner);
+            PR03ReadCount++;
+            _routeCalls.Add(
+                "read-pr03:" + Format(fake.TimeBetweenTicks) + ":" + Format(fake.LoopSeconds) + ":" +
+                (fake.Unavoidable ? "true" : "false") + ":" + Format(fake.GroundDetectionRange));
+            return new PR03BeamAreaState
+            {
+                TimeBetweenTicks = fake.TimeBetweenTicks,
+                LoopSeconds = fake.LoopSeconds,
+                Unavoidable = fake.Unavoidable,
+                GroundDetectionRange = fake.GroundDetectionRange,
+            };
+        }
+
+        public void WritePR03BeamAreaState(
+            object generatedOwner,
+            PR03BeamAreaState state,
+            PR03BeamAreaFields fields)
+        {
+            FakePR03BeamArea fake = ExpectLivePR03(generatedOwner);
+            _pr03WriteMasks.Add(fields);
+            _routeCalls.Add(
+                "write-pr03:" + fields + ":" +
+                Format(state.TimeBetweenTicks) + ":" + Format(state.LoopSeconds) + ":" +
+                (state.Unavoidable ? "true" : "false") + ":" + Format(state.GroundDetectionRange));
+
+            if ((fields & PR03BeamAreaFields.TimeBetweenTicks) != 0)
+                fake.TimeBetweenTicks = state.TimeBetweenTicks;
+            if ((fields & PR03BeamAreaFields.LoopSeconds) != 0)
+                fake.LoopSeconds = state.LoopSeconds;
+            if ((fields & PR03BeamAreaFields.Unavoidable) != 0)
+                fake.Unavoidable = state.Unavoidable;
+            if ((fields & PR03BeamAreaFields.GroundDetectionRange) != 0)
+                fake.GroundDetectionRange = state.GroundDetectionRange;
+        }
+
+        public void RestorePR03BeamAreaState(
+            object generatedOwner,
+            PR03BeamAreaState original,
+            PR03BeamAreaFields fields)
+        {
+            FakePR03BeamArea fake = ExpectLivePR03(generatedOwner);
+            _pr03RestoreMasks.Add(fields);
+            _routeCalls.Add(
+                "restore-pr03:" + fields + ":" +
+                Format(original.TimeBetweenTicks) + ":" + Format(original.LoopSeconds) + ":" +
+                (original.Unavoidable ? "true" : "false") + ":" + Format(original.GroundDetectionRange));
+
+            if ((fields & PR03BeamAreaFields.TimeBetweenTicks) != 0)
+                fake.TimeBetweenTicks = original.TimeBetweenTicks;
+            if ((fields & PR03BeamAreaFields.LoopSeconds) != 0)
+                fake.LoopSeconds = original.LoopSeconds;
+            if ((fields & PR03BeamAreaFields.Unavoidable) != 0)
+                fake.Unavoidable = original.Unavoidable;
+            if ((fields & PR03BeamAreaFields.GroundDetectionRange) != 0)
+                fake.GroundDetectionRange = original.GroundDetectionRange;
+        }
+
         public void ReportDiagnostic(string message)
         {
             if (!string.IsNullOrEmpty(message))
@@ -1297,6 +1383,13 @@ namespace Blasphemous.Framework.Stats.Tests
             if (fake.InvalidCloudStructure)
                 throw new InvalidOperationException("The fake PR15 generated toxic cloud is structurally invalid.");
             return fake;
+        }
+
+        private FakePR03BeamArea ExpectLivePR03(object generatedOwner)
+        {
+            if (!IsPR03BeamAreaAlive(generatedOwner))
+                throw new InvalidOperationException("The fake PR03 beam area is stale.");
+            return (FakePR03BeamArea)generatedOwner;
         }
 
         private static string Format(float value)
@@ -1826,5 +1919,26 @@ namespace Blasphemous.Framework.Stats.Tests
         internal IReadOnlyList<float> BetweenPulseWaits { get; set; } = [];
         internal float HidePhaseWait { get; set; }
         internal float TotalWaitSeconds { get; set; }
+    }
+
+    internal sealed class FakePR03BeamArea
+    {
+        internal FakePR03BeamArea(
+            float timeBetweenTicks,
+            float loopSeconds,
+            bool unavoidable,
+            float groundDetectionRange)
+        {
+            TimeBetweenTicks = timeBetweenTicks;
+            LoopSeconds = loopSeconds;
+            Unavoidable = unavoidable;
+            GroundDetectionRange = groundDetectionRange;
+        }
+
+        internal float TimeBetweenTicks { get; set; }
+        internal float LoopSeconds { get; set; }
+        internal bool Unavoidable { get; set; }
+        internal float GroundDetectionRange { get; set; }
+        internal bool Alive { get; set; } = true;
     }
 }

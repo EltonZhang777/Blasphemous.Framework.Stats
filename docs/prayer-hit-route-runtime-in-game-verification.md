@@ -1,10 +1,12 @@
-# PR07/PR09 Prayer hit-route runtime state: in-game verification (PENDING)
+# Prayer hit-route runtime state (PR07/PR09 and PR03 raw beam damage): in-game verification (PENDING)
 
-**Status: PENDING. No live-game observation has been recorded for ticket #160.** The automated
-fake-host and unit tests prove typed publication, capture-before-write, transient PR07 shot and PR09
-frame scopes, isolation from another reader, deferred release/restoration, idempotency, pending
-diagnostics, legacy route defaults, and the PR09 pool-size reach diagnostic. They do not load Unity,
-execute Harmony, run the real coroutines, or observe screen-freeze/storm timing in the game. A green
+**Status: PENDING. No live-game observation has been recorded for ticket #160 or ticket #170.** The
+automated fake-host and unit tests prove typed publication, capture-before-write, transient PR07
+shot and PR09 frame scopes, isolation from another reader, deferred release/restoration,
+idempotency, pending diagnostics, legacy route defaults, and the PR09 pool-size reach diagnostic.
+For #170 they also pin PR03 raw beam damage, explicit `hitData` precedence, and neither-input legacy
+behavior at the arithmetic/spec layer. They do not load Unity, execute Harmony, run the real
+coroutines, or observe screen-freeze/storm timing or PR03 beam hits in the game. A green
 `dotnet test` run and a Release build are not in-game evidence and must not be reported as such.
 
 ## What only the live game can establish
@@ -261,6 +263,185 @@ evidence is the diagnostic and an unchanged controller/pool, not a resized pool.
    for the same unchanged derived/native pair (the port reports once per distinct derived value).
 4. Record exact diagnostic text/evidence and native pool observations.
 
+## PR03 raw beam damage and explicit hitData precedence (ticket #170)
+
+### Static evidence and scope
+
+Static facts from the decompiled game source and exported prefabs (read-only evidence, not an
+executed run):
+
+- Native `PenitentLightBeamEffect` serializes `DamageAmount: 55`. Its `OnApplyEffect` spawns the
+  `BossSpawnedAreaAttack` beam area with damage strength `PrayerStrengthMultiplier` (PSM) and
+  sets the area damage to 55, so the native PR03 hit is `55 × PSM`. The area prefab
+  `Assets/Prefab/PenitentVerticalBeam.prefab` carries its own `DamageAmount: 40` plus
+  `timeBetweenTicks: 0.28`, `loopSeconds: 1`, `unavoidable: 1`, and `RangeGroundDetection: 8`.
+  The native PR03 spawn replaces the prefab's 40 with 55; the shadowed 40 is not a second raw
+  damage input.
+- `PenitentLightBeamEffectValues` now exposes nullable `rawDamage` (`int?`). `Read` captures
+  native `DamageAmount` into it; `Write` calls the base effect writer and, when `rawDamage` is
+  non-null, persists it to the component's own `DamageAmount`. Explicit `rawDamage: 0` writes 0,
+  an omitted/null value leaves native `DamageAmount` untouched, and `hitData` alone does not
+  rewrite the component. Persistence applies to a newly added or recreated component through the
+  normal Values writer; the shadowed area-prefab field is never written.
+- The shared precedence contract is `PrayerRawInputPrecedence.ApplyRawPrayerDamage`. In the PR03
+  hit spec, after `hitData.CopyNonNullValuesTo(PR03)`: if raw `rawDamage` is non-null and
+  `hitData` is null, the contract sets `basePrayerDamage = rawDamage` and pins
+  `prayerBonusEfficiency = 1`, giving `FinalDamage = rawDamage × PSM`. Any explicit non-null
+  `hitData` object masks raw input, including explicit zero `basePrayerDamage: 0` and hitData
+  carrying only efficiency/multiplier fields; an explicit hitData or omitted raw input leaves the
+  entry's seeded efficiency and meaning untouched. If neither raw nor `hitData` supplies an
+  effective input, `FinalDamage` stays null and `CreateHit(originalHit)` keeps the fresh prefab's
+  40 at strength 1, unscaled. The contract is reusable by later PR07/PR09/PR12/PR14 slices:
+  effective raw-only input pins efficiency to 1 so it always gives undamped `rawDamage × PSM`
+  despite those routes' lower legacy seeds; explicit hitData or omitted raw leaves those seeds
+  and all legacy fallbacks unchanged. Only PR03 calls it in this build; the other four routes are
+  not wired and keep their existing hitData handling and legacy fallbacks.
+- The PR03 prefix also opens a transient beam-spawn scope for generated-area runtime tuning. That
+  scope is owned by [prayer-runtime-tuning-in-game-verification.md](prayer-runtime-tuning-in-game-verification.md#pr03-generated-beam-area-inputs-ticket-170)
+  and is separate from this damage-precedence check.
+
+Unit tests evaluate the production arithmetic with an explicit Prayer strength because the game
+stat singletons are not usable under the test host; they do not load Unity or execute the PR03
+Harmony prefix, the real `CreateHit`, or the game's hit-acceptance path. Live rows below must
+confirm the actual hit amount/hit application and component persistence in a real cast.
+
+### Local PR03 raw-damage probes
+
+Use the same Release deployment, `ModLog`, local-only uncommitted probe, and no-hot-reload rules
+as the PR07/PR09 checks above. Keep a save where PR03 (Debla of the Lights) is owned and can be
+equipped, and record the live PSM (from an observer/console or debugger reading the real
+`PrayerStrengthMultiplier.Final`) and the native effect's `DamageAmount: 55` before activating.
+
+Example raw-only probe document:
+
+```json
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.InventoryItemStatsPatch, StatsFramework",
+  "name": "local_pr03_raw_beam_damage_probe",
+  "activeType": "Manually",
+  "statsPatches": [
+    {
+      "itemId": "PR03",
+      "effectAdditions": [
+        {
+          "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentLightBeamEffectValues, StatsFramework",
+          "rawDamage": 80,
+          "effectType": "OnUse",
+          "abilityName": "",
+          "limitTime": false,
+          "effectTime": 0.0,
+          "usePrayerDurationAddition": false,
+          "triggerOnlyOnce": true,
+          "onlyWhenUsingPrayer": false,
+          "percentToExecute": 100,
+          "pingTime": 0.4,
+          "timeToWait": 3.0,
+          "useWhenCastingPrayer": true,
+          "conditions": [],
+          "stoppingConditions": [],
+          "activationFxSound": ""
+        }
+      ],
+      "effectDeletions": [
+        {
+          "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentLightBeamEffectValues, StatsFramework",
+          "pingTime": 0.4
+        }
+      ]
+    }
+  ]
+}
+```
+
+This raw-only probe supplies `rawDamage: 80` and omits `hitData`. Register, activate, and
+deactivate with `statspatch activate local_pr03_raw_beam_damage_probe` and
+`statspatch deactivate local_pr03_raw_beam_damage_probe` in a level. Create separate local probe
+variants (different names, activated one at a time; never commit or ship a probe):
+
+| Variant | Fields on the PR03 Values addition | Expected hit damage (static arithmetic) |
+| --- | --- | --- |
+| Raw only | `rawDamage: 80`, `hitData` omitted | `80 × PSM`; the new/recreated component persists `DamageAmount: 80` |
+| Raw zero | `rawDamage: 0`, `hitData` omitted | `0`; component persists `DamageAmount: 0` |
+| Explicit hitData damage | `rawDamage: 80`, `hitData: { "basePrayerDamage": 50 }` | `50 × PSM`; component still persists `rawDamage: 80` |
+| Explicit hitData zero | `rawDamage: 80`, `hitData: { "basePrayerDamage": 0 }` | `0`; component still persists `rawDamage: 80` |
+| hitData multiplier | `rawDamage: 80`, `hitData: { "basePrayerDamage": 50, "prayerBonusEfficiency": 0.5 }` | `50 × (1 + 0.5 × (PSM − 1))` (for example PSM 3 → 100) |
+| hitData masks raw without damage | `rawDamage: 80`, `hitData: { "prayerBonusEfficiency": 0.5 }` | `FinalDamage` null → legacy fresh-prefab 40 unscaled |
+| Neither input | rawDamage omitted/null and `hitData` omitted | `FinalDamage` null → legacy fresh-prefab 40 unscaled |
+
+Expected values in the table are formulas from the code and automated tests, not observed live
+results. Measure at the right boundary: a debugger breakpoint on the hit created for the spawned
+area (before target defenses/status processing) or a controlled damage observation where target
+reduction does not change between variants. Record downstream reduction separately; do not report
+the raw hit formula as final health loss if reduction or resistance was active.
+
+### R8. Raw-only PR03 damage scales with PSM and persists through the Values writer
+
+1. With no probe active, cast PR03 and record the native hit damage before target defenses. At
+   the available observation point confirm the component's `DamageAmount` is 55 and the hit is
+   `55 × PSM` (for example PSM 2 → 110). If the only observation is target health loss, record the
+   target/reduction context and do not claim an exact pre-reduction formula.
+2. Activate `local_pr03_raw_beam_damage_probe` and cast PR03. Inspect the newly added/recreated
+   `PenitentLightBeamEffect` after apply: its native `DamageAmount` must be 80, persisted by
+   `Write`. Inspect the hit created for the spawned beam area: it must be `80 × PSM` (for example
+   PSM 2 → 160; PSM 2.5 → 200), not `55 × PSM` and not the shadowed area-prefab value 40.
+3. Activate the raw-zero variant and cast PR03: the persisted component `DamageAmount` must be 0
+   and the resulting hit damage 0, not an omission fallback to 40. Record PSM, component value,
+   hit value/health observation, exact probe variant, and any limitations. If the live hit cannot
+   be isolated from target reduction, record that as a limitation rather than inferring the raw
+   hit from health loss alone.
+
+### R9. Explicit hitData wins over raw damage, including zero and multiplier overrides
+
+1. Activate the explicit hitData damage variant (`rawDamage: 80`, `hitData.basePrayerDamage: 50`)
+   and cast PR03. Confirm the component still persists `rawDamage` as `DamageAmount: 80` (the
+   Values writer persists raw independently), while the beam hit is `50 × PSM`, not `80 × PSM`.
+   Compare against the native and raw-only runs at the same PSM.
+2. Activate the explicit hitData zero variant (`rawDamage: 80`, `hitData.basePrayerDamage: 0`)
+   and cast PR03. Confirm the component still persists 80 while the hit damage is 0; explicit
+   zero is not treated as omission and does not let raw input leak through.
+3. Activate the hitData multiplier variant (`rawDamage: 80`, `hitData.basePrayerDamage: 50`,
+   `hitData.prayerBonusEfficiency: 0.5`) and cast PR03 at the recorded PSM. Confirm the hit follows
+   `50 × (1 + 0.5 × (PSM − 1))` (for example PSM 3 → 100), not `80 × PSM`; hitData's multiplier
+   and damage are both honored.
+4. Activate the hitData-only multiplier/efficiency variant (no `basePrayerDamage`, rawDamage 80)
+   and cast PR03. Static precedence says any explicit `hitData` masks raw, so `FinalDamage` is
+   null and the legacy fresh-prefab 40 at strength 1 (unscaled) survives. Confirm the observed hit
+   is 40 regardless of PSM; if live observation contradicts this, record the mismatch and the
+   exact observed value instead of overriding it with static expectation.
+
+### R10. Neither-input legacy result remains exactly unchanged
+
+1. Activate a probe whose PR03 Values addition omits both `rawDamage` and `hitData` (the effect
+   addition otherwise behaves as the active legacy route). Cast PR03 and inspect the hit built
+   from the fresh `PenitentVerticalBeam.prefab`: it must remain 40 at strength 1, unscaled by
+   PSM, matching the previous active-route legacy behavior rather than native `55 × PSM`.
+2. Confirm this legacy result is not a new raw-input fallback: an existing native component with
+   rawDamage omitted and hitData omitted/null must keep its native `DamageAmount` (55) unchanged
+   by the Values writer, while the active route's hit remains the legacy 40. Do not describe this
+   as a repair of the legacy fallback.
+3. While the PR03 raw-only probe is active, cast PR07, PR09, PR12, and PR14 and confirm their
+   existing route behavior and hit values are unchanged: only PR03 calls the shared precedence
+   contract in this build, and no raw input leaks into the other four routes.
+
+### R11. Deactivate/revert restores native PR03 damage and repeated lifecycle stays clean
+
+1. With the raw-only probe active and its added/recreated component observed, deactivate the
+   probe in a level (`statspatch deactivate local_pr03_raw_beam_damage_probe`). Confirm the
+   framework-added component is destroyed or the native component is restored from capture so
+   the effect's `DamageAmount` is again the native 55 and no `rawDamage: 80` persists. Inspect
+   `ModLog` for errors and record the observed component state.
+2. Cast PR03 again with no probe active: the native hit must be `55 × PSM` at the same recorded
+   PSM, with no lingering 80, 50, or legacy 40 override. Repeat activate/deactivate three times
+   without restarting; each active period applies the supplied input once and each release
+   returns to native behavior with no accumulation or duplicate diagnostic.
+3. With the raw-only probe active, change level or reload and cast PR03 on the recreated Prayer
+   target: confirm the active patch re-establishes on the recreated target, captures/reads its own
+   current values, and persists rawDamage normally. If a target/load transition leaves a
+   runtime-pending diagnostic, record it exactly rather than claiming restoration across the
+   transition. Activate two conflicting PR03 probes and confirm the first active claimant wins
+   with a conflict diagnostic; deactivating the winner lets the remaining claimant publish on a
+   subsequent pass.
+
 ## Evidence table (all PENDING)
 
 No row below has been executed. Replace `PENDING` only with dated, first-hand observations from a
@@ -277,6 +458,10 @@ substitutes for this table.
 | R5 | Independent observer reads native controller values between shots/frames while PR07/PR09 probes active; unrelated attacks/Prayers unchanged | **PENDING** — not run |
 | R6 | Omitted-`hitData` PR07/PR09 legacy casts complete without new damage authoring; explicit zero/omitted inputs scoped as specified | **PENDING** — not run |
 | R7 | PR09 count 30 derived-pool diagnostic on activation/cast; `poolSize` and pool unchanged; no global write | **PENDING** — not run |
+| R8 | PR03 raw-only `rawDamage` persists on the new/recreated component and the beam hit is `rawDamage × PSM`; raw zero yields 0 | **PENDING** — not run |
+| R9 | Explicit PR03 `hitData` masks raw: damage/multiplier follow hitData, explicit zero yields 0, hitData-only-without-damage keeps legacy 40 | **PENDING** — not run |
+| R10 | PR03 with neither raw nor hitData keeps the legacy active-route result 40 unscaled; other Prayer hit routes unchanged | **PENDING** — not run |
+| R11 | PR03 deactivate/revert removes rawDamage and restores native `55 × PSM`; repeated apply/revert and recreated target behave cleanly | **PENDING** — not run |
 
 ## Automated evidence boundary (recorded separately from the live table)
 
@@ -284,5 +469,11 @@ The Release test run recorded in the ticket report covers
 `Blasphemous.Framework.Stats.Tests/PrayerHitRouteRuntimeTests.cs` (fake-host publication, isolation,
 capture/restore, scopes, release/defer, idempotency, lost-controller pending diagnostics, legacy
 defaults, and derived-pool escalation), together with existing Prayer runtime-tuning, hit-spec,
-lifecycle, and provenance tests. Those results are automated evidence only. No live game run or
-deployment was performed for ticket #160, so all R1–R7 rows remain PENDING.
+lifecycle, and provenance tests. For ticket #170, the Release run also covers
+`Blasphemous.Framework.Stats.Tests/PrayerRawInputPrecedenceTests.cs` (raw-only scaling, explicit
+`hitData` damage/multiplier/zero precedence, neither-input legacy behavior, and shared-contract
+use on later-slice efficiencies), `PR03RawBeamValuesTests.cs` (rawDamage round-trip, persistence
+on new/recreated components, zero and omitted behavior), and `PR03GeneratedOwnerBindingTests.cs`
+(generated beam-area inputs and lifecycle). Those results are automated evidence only. No live
+game run or deployment was performed for ticket #160 or ticket #170, so all R1–R11 rows remain
+PENDING.

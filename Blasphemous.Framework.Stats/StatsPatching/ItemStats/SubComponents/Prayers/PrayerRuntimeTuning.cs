@@ -41,6 +41,12 @@ public sealed class PrayerRuntimeTuning
     public PR03PrayerRuntimeTuning pr03;
 
     /// <summary>
+    /// Runtime tuning owned by the native Prayer <c>PR09</c> (Taranto to My Sister).
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public PR09PrayerRuntimeTuning pr09;
+
+    /// <summary>
     /// Runtime tuning owned by the native Prayer <c>PR07</c> (Lorquiana).
     /// </summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -495,6 +501,84 @@ public sealed class PR07PrayerRuntimeTuning
                 || slowTimeDuration.HasValue
                 || canBeParried.HasValue
                 || verticalSpread.HasValue;
+        }
+    }
+
+    internal string DescribeUnrecognizedMembers()
+    {
+        if (!HasUnrecognizedMembers)
+            return string.Empty;
+
+        var names = new List<string>(UnrecognizedMembers.Keys);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(", ", names.ToArray());
+    }
+}
+
+/// <summary>
+/// Runtime tuning for the native Prayer <c>PR09</c> (Taranto to My Sister).
+/// </summary>
+/// <remarks>
+/// Each field is a nullable override for one input of the pooled <c>BossSpawnedAreaAttack</c>
+/// instance spawned by a PR09 storm. Omission leaves the native input untouched, while an
+/// explicit value (including zero or <c>false</c>) is an active override. <c>damage</c> is the
+/// raw generated-area damage input: when no explicit Values <c>hitData</c> is supplied it follows
+/// the shared raw-input precedence and drives <c>damage × PrayerStrengthMultiplier</c> through
+/// the native-equivalent hit path, and it is also the area's own native <c>DamageAmount</c>
+/// field. The dead effect members (<c>beansCount</c>, <c>randMaxX</c>, <c>randMaxY</c> and the
+/// effect's own <c>DamageAmount</c>) and the controller's structural <c>poolSize</c> are not
+/// tuning inputs.
+/// </remarks>
+public sealed class PR09PrayerRuntimeTuning
+{
+    /// <summary>
+    /// Optional override for the generated storm area's native <c>DamageAmount</c> raw damage.
+    /// Zero is a supplied override; the value must be finite and non-negative.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? damage;
+
+    /// <summary>
+    /// Optional override for the generated storm area's <c>timeBetweenTicks</c> tick interval, in
+    /// seconds. Zero is a supplied override; the value must be finite and non-negative.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? timeBetweenTicks;
+
+    /// <summary>
+    /// Optional override for the generated storm area's <c>loopSeconds</c> loop duration, in
+    /// seconds. Zero is a supplied override; the value must be finite and non-negative.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? loopSeconds;
+
+    /// <summary>
+    /// Optional override for the generated storm area's <c>unavoidable</c> hit flag.
+    /// <c>false</c> is a supplied override.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public bool? unavoidable;
+
+    /// <summary>
+    /// Unknown fields are retained so the runtime port can reject them with a concrete
+    /// diagnostic instead of silently treating a typo as an omission.
+    /// </summary>
+    [JsonExtensionData]
+    private IDictionary<string, JToken> UnrecognizedMembers { get; set; }
+
+    internal bool HasUnrecognizedMembers
+    {
+        get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return damage.HasValue
+                || timeBetweenTicks.HasValue
+                || loopSeconds.HasValue
+                || unavoidable.HasValue;
         }
     }
 

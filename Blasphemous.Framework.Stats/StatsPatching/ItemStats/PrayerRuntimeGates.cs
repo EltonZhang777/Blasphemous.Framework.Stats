@@ -21,6 +21,8 @@ internal static class PrayerRuntimeGates
     internal const string PR07MultishotState = "multishot slow-time and attack inputs";
     internal const string PR09Id = "PR09";
     internal const string PR09StormState = "storm timing, placement and attack inputs";
+    internal const string PR09GeneratedAreaState =
+        "generated storm-area damage, tick interval, loop duration and unavoidability";
     internal const string PR03Id = "PR03";
     internal const string PR03BeamAreaState =
         "beam-area tick interval, loop duration, unavoidability and ground-detection range";
@@ -174,6 +176,26 @@ internal static class PrayerRuntimeGates
     /// Formats a PR14 generated-projectile number invariantly for diagnostics.
     /// </summary>
     internal static string FormatPR14ProjectileValue(float value)
+    {
+        return value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Whether one PR09 generated storm-area numeric input satisfies the finite, non-negative
+    /// invariant shared by damage, tick interval and loop duration. Zero is a supplied value and
+    /// no balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR09GeneratedAreaInput(float value)
+    {
+        return !float.IsNaN(value)
+            && !float.IsInfinity(value)
+            && value >= 0f;
+    }
+
+    /// <summary>
+    /// Formats a PR09 generated storm-area input invariantly for diagnostics.
+    /// </summary>
+    internal static string FormatPR09GeneratedAreaInput(float value)
     {
         return value.ToString("R", CultureInfo.InvariantCulture);
     }

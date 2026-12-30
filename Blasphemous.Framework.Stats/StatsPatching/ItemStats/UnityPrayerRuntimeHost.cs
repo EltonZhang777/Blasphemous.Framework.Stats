@@ -244,6 +244,52 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
     }
 
     /// <inheritdoc/>
+    public bool IsPR09GeneratedAreaAlive(object generatedOwner)
+    {
+        return generatedOwner is BossSpawnedAreaAttack area
+            && IsUnityAlive(area);
+    }
+
+    /// <inheritdoc/>
+    public PR09GeneratedAreaState ReadPR09GeneratedAreaState(object generatedOwner)
+    {
+        BossSpawnedAreaAttack area = (BossSpawnedAreaAttack)generatedOwner;
+        return new PR09GeneratedAreaState
+        {
+            Damage = area.DamageAmount,
+            TimeBetweenTicks = area.timeBetweenTicks,
+            LoopSeconds = area.loopSeconds,
+            Unavoidable = area.unavoidable,
+        };
+    }
+
+    /// <inheritdoc/>
+    public void WritePR09GeneratedAreaState(
+        object generatedOwner,
+        PR09GeneratedAreaState state,
+        PR09GeneratedAreaFields fields)
+    {
+        BossSpawnedAreaAttack area = (BossSpawnedAreaAttack)generatedOwner;
+        if ((fields & PR09GeneratedAreaFields.Damage) != 0)
+            area.DamageAmount = state.Damage;
+        if ((fields & PR09GeneratedAreaFields.TimeBetweenTicks) != 0)
+            area.timeBetweenTicks = state.TimeBetweenTicks;
+        if ((fields & PR09GeneratedAreaFields.LoopSeconds) != 0)
+            area.loopSeconds = state.LoopSeconds;
+        if ((fields & PR09GeneratedAreaFields.Unavoidable) != 0)
+            area.unavoidable = state.Unavoidable;
+    }
+
+    /// <inheritdoc/>
+    public void RestorePR09GeneratedAreaState(
+        object generatedOwner,
+        PR09GeneratedAreaState original,
+        PR09GeneratedAreaFields fields)
+    {
+        WritePR09GeneratedAreaState(generatedOwner, original, fields);
+    }
+
+    /// <inheritdoc/>
     public bool IsPR08ShieldSystemAlive(object generatedOwner)
     {
         return generatedOwner is PenitentShieldSystem shieldSystem

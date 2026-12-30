@@ -114,6 +114,12 @@ internal sealed class PrayerHitSpec
     internal int? PR09LightningBoltPoolSize { get; private set; }
 
     /// <summary>
+    /// The explicit PR09 Values <c>hitData</c> object supplied for this pass, or <c>null</c> when
+    /// omitted. Raw generated-area damage is effective only when this is <c>null</c>.
+    /// </summary>
+    internal HitPatchData PR09ExplicitHitData { get; private set; }
+
+    /// <summary>
     /// Resolves the spec from the effect additions of the active patches in one pass. A later addition
     /// for the same target replaces the earlier values.
     /// </summary>
@@ -160,6 +166,7 @@ internal sealed class PrayerHitSpec
 
             case PenitentDivineLightEffectValues pr09:
                 _pr09 = true;
+                PR09ExplicitHitData = pr09.hitData;
                 pr09.hitData?.CopyNonNullValuesTo(PR09);
                 PR09TotalPrayerDuration = pr09.totalPrayerDuration;
                 PR09InitialXOffsetScale = pr09.initialXOffsetScale;

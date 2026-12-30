@@ -62,7 +62,7 @@ public class HitPatchData
     /// </summary>
     public Hit CreateHit(Hit originalHit)
     {
-        return CreateHit(originalHit, FinalDamage);
+        return ApplyHit(originalHit, null, BaseAttackDamage, Core.Logic.Penitent.Stats.PrayerStrengthMultiplier.Final);
     }
 
     internal Hit CreateHit(Hit originalHit, float? resolvedFinalDamage)
@@ -72,6 +72,52 @@ public class HitPatchData
         result.DamageAmount = resolvedFinalDamage.HasValue
             ? resolvedFinalDamage.Value
             : result.DamageAmount;
+        return result;
+    }
+
+    /// <summary>
+    /// Creates a hit while replacing <paramref name="originalHit"/>'s damage baseline with the
+    /// captured native fallback when no final damage override applies. Explicit <c>hitValues</c>
+    /// damage still wins; the fallback only keeps a raw runtime input masked by explicit hitData
+    /// from leaking through a transiently modified generated owner.
+    /// </summary>
+    internal Hit CreateHitWithFallback(Hit originalHit, float fallbackDamage)
+    {
+        return ApplyHit(
+            originalHit,
+            fallbackDamage,
+            BaseAttackDamage,
+            Core.Logic.Penitent.Stats.PrayerStrengthMultiplier.Final);
+    }
+
+    /// <summary>
+    /// Evaluates the production hit assignment with the live attack damage and Prayer multiplier
+    /// supplied by the caller, allowing the actual <see cref="Hit"/> construction path to be
+    /// verified without the game stat singletons.
+    /// </summary>
+    internal Hit CreateHitWithFallback(
+        Hit originalHit,
+        float fallbackDamage,
+        float? baseAttackDamage,
+        float prayerStrengthMultiplier)
+    {
+        return ApplyHit(originalHit, fallbackDamage, baseAttackDamage, prayerStrengthMultiplier);
+    }
+
+    private Hit ApplyHit(
+        Hit originalHit,
+        float? fallbackDamage,
+        float? baseAttackDamage,
+        float prayerStrengthMultiplier)
+    {
+        Hit result = originalHit;
+        if (hitValues != null && hitValues.HasAnyValue)
+            hitValues.SetValueTo(ref result);
+        if (fallbackDamage.HasValue && (hitValues == null || !hitValues.damageAmount.HasValue))
+            result.DamageAmount = fallbackDamage.Value;
+        float? finalDamage = ResolveFinalDamage(baseAttackDamage, prayerStrengthMultiplier);
+        if (finalDamage.HasValue)
+            result.DamageAmount = finalDamage.Value;
         return result;
     }
 

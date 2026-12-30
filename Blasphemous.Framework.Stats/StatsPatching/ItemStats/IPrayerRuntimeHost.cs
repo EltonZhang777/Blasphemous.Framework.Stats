@@ -108,6 +108,34 @@ internal interface IPrayerRuntimeHost
     void RestorePR09StormController(object controller, PR09StormControllerState original);
 
     /// <summary>
+    /// Whether a captured PR09 generated storm-area handle still reaches the same live
+    /// <c>BossSpawnedAreaAttack</c> instance spawned by a PR09 storm.
+    /// </summary>
+    bool IsPR09GeneratedAreaAlive(object generatedOwner);
+
+    /// <summary>
+    /// Reads the original PR09 generated storm-area inputs before the binding's first write.
+    /// </summary>
+    PR09GeneratedAreaState ReadPR09GeneratedAreaState(object generatedOwner);
+
+    /// <summary>
+    /// Writes only the supplied PR09 generated storm-area inputs. Fields outside
+    /// <paramref name="fields"/> keep their native values.
+    /// </summary>
+    void WritePR09GeneratedAreaState(
+        object generatedOwner,
+        PR09GeneratedAreaState state,
+        PR09GeneratedAreaFields fields);
+
+    /// <summary>
+    /// Restores the captured original PR09 generated storm-area inputs on a live owner.
+    /// </summary>
+    void RestorePR09GeneratedAreaState(
+        object generatedOwner,
+        PR09GeneratedAreaState original,
+        PR09GeneratedAreaFields fields);
+
+    /// <summary>
     /// Whether a captured PR08 generated shield-system handle still reaches the same live
     /// <c>PenitentShieldSystem</c> instance created by PR08's native spawn path.
     /// </summary>
@@ -1435,4 +1463,76 @@ internal enum PR14ProjectileFields
     AccelerationX = 32,
     AccelerationY = 64,
     All = ProjectileSpeed | MultiHit | HitCount | Lifetime | Unavoidable | AccelerationX | AccelerationY,
+}
+
+/// <summary>
+/// The four inputs carried by one generated PR09 <c>BossSpawnedAreaAttack</c> storm instance.
+/// Instances are identified by reference, never by pooled prefab identity.
+/// </summary>
+internal sealed class PR09GeneratedAreaState
+{
+    internal float Damage;
+    internal float TimeBetweenTicks;
+    internal float LoopSeconds;
+    internal bool Unavoidable;
+
+    internal PR09GeneratedAreaState Copy()
+    {
+        return new PR09GeneratedAreaState
+        {
+            Damage = Damage,
+            TimeBetweenTicks = TimeBetweenTicks,
+            LoopSeconds = LoopSeconds,
+            Unavoidable = Unavoidable,
+        };
+    }
+}
+
+/// <summary>
+/// Effective PR09 runtime tuning of the spawned storm area's inputs. A <c>null</c> field omits
+/// that override and leaves the native input untouched; an explicit zero or <c>false</c> is a
+/// supplied value.
+/// </summary>
+internal sealed class PR09GeneratedAreaOverride
+{
+    internal float? Damage;
+    internal float? TimeBetweenTicks;
+    internal float? LoopSeconds;
+    internal bool? Unavoidable;
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return Damage.HasValue
+                || TimeBetweenTicks.HasValue
+                || LoopSeconds.HasValue
+                || Unavoidable.HasValue;
+        }
+    }
+
+    internal bool SameAs(PR09GeneratedAreaOverride other)
+    {
+        if (other == null)
+            return false;
+
+        return Damage == other.Damage
+            && TimeBetweenTicks == other.TimeBetweenTicks
+            && LoopSeconds == other.LoopSeconds
+            && Unavoidable == other.Unavoidable;
+    }
+}
+
+/// <summary>
+/// Bit mask of generated PR09 storm-area inputs written or restored by one binding step.
+/// </summary>
+[System.Flags]
+internal enum PR09GeneratedAreaFields
+{
+    None = 0,
+    Damage = 1,
+    TimeBetweenTicks = 2,
+    LoopSeconds = 4,
+    Unavoidable = 8,
+    All = Damage | TimeBetweenTicks | LoopSeconds | Unavoidable,
 }

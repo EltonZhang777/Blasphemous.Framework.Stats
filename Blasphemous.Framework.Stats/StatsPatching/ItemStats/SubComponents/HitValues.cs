@@ -34,6 +34,32 @@ public class HitValues
     // hit sound
     public string hitSoundId;
 
+    /// <summary>
+    /// Whether any optional hit value is supplied. An untouched default instance contributes
+    /// nothing, so callers can avoid asking it to copy values from a live Unity object.
+    /// </summary>
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return !ReferenceEquals(attackingEntity, null)
+                || damageAmount.HasValue
+                || damageType.HasValue
+                || damageElement.HasValue
+                || unavoidable.HasValue
+                || unparriable.HasValue
+                || unblockable.HasValue
+                || knockbackDistance.HasValue
+                || knockbackDirectionByOwnerPosition.HasValue
+                || forceGuardslide.HasValue
+                || forceGuardSlideDirection.HasValue
+                || checkOrientationsForGuardslide.HasValue
+                || destroysProjectiles.HasValue
+                || dontSpawnBlood.HasValue
+                || hitSoundId != null;
+        }
+    }
+
     public void GetValueFrom(Hit obj)
     {
         attackingEntity = TraverseUtils.GetValue<GameObject>(obj, "AttackingEntity", TraverseUtils.TraverseAccessType.Field);
@@ -60,6 +86,8 @@ public class HitValues
 
     public void SetValueTo(ref Hit obj)
     {
+        // An optional partial hit override may supply no attacking entity. Guard the reference
+        // before Unity's overloaded comparison so the untouched optional field is actually skipped.
         if (!object.ReferenceEquals(attackingEntity, null) && attackingEntity != null)
             obj.AttackingEntity = attackingEntity;
 

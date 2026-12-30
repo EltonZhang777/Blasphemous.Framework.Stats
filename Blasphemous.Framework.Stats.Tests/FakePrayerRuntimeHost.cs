@@ -46,6 +46,8 @@ namespace Blasphemous.Framework.Stats.Tests
         private readonly List<PR03BeamAreaFields> _pr03RestoreMasks = [];
         private readonly List<PR14ProjectileFields> _pr14WriteMasks = [];
         private readonly List<PR14ProjectileFields> _pr14RestoreMasks = [];
+        private readonly List<PR09GeneratedAreaFields> _pr09AreaWriteMasks = [];
+        private readonly List<PR09GeneratedAreaFields> _pr09AreaRestoreMasks = [];
 
         internal IReadOnlyList<string> Calls => _calls;
         internal IReadOnlyList<string> RouteCalls => _routeCalls;
@@ -97,6 +99,9 @@ namespace Blasphemous.Framework.Stats.Tests
         internal IReadOnlyList<PR14ProjectileFields> PR14RestoreMasks => _pr14RestoreMasks;
         internal int PR14ReadCount { get; private set; }
         internal int PR14SpeedReadCount { get; private set; }
+        internal IReadOnlyList<PR09GeneratedAreaFields> PR09AreaWriteMasks => _pr09AreaWriteMasks;
+        internal IReadOnlyList<PR09GeneratedAreaFields> PR09AreaRestoreMasks => _pr09AreaRestoreMasks;
+        internal int PR09AreaReadCount { get; private set; }
         internal int ReadCount { get; private set; }
 
         internal FakeSwordController InstallSwordController(float lifeDrain = 0.25f)
@@ -322,6 +327,21 @@ namespace Blasphemous.Framework.Stats.Tests
                 projectile.Alive = false;
         }
 
+        internal FakePR09GeneratedArea InstallPR09GeneratedArea(
+            float damage = 20f,
+            float timeBetweenTicks = 0.12f,
+            float loopSeconds = 0.5f,
+            bool unavoidable = true)
+        {
+            return new FakePR09GeneratedArea(damage, timeBetweenTicks, loopSeconds, unavoidable);
+        }
+
+        internal void DestroyPR09GeneratedArea(FakePR09GeneratedArea area)
+        {
+            if (area != null)
+                area.Alive = false;
+        }
+
         internal void ClearRouteCalls()
         {
             _routeCalls.Clear();
@@ -501,6 +521,70 @@ namespace Blasphemous.Framework.Stats.Tests
             fake.Offset = original.Offset;
             fake.TotalAreas = original.TotalAreas;
             fake.DistanceBetweenAreas = original.DistanceBetweenAreas;
+        }
+
+        public bool IsPR09GeneratedAreaAlive(object generatedOwner)
+        {
+            return generatedOwner is FakePR09GeneratedArea area
+                && area.Alive;
+        }
+
+        public PR09GeneratedAreaState ReadPR09GeneratedAreaState(object generatedOwner)
+        {
+            FakePR09GeneratedArea fake = ExpectLivePR09Area(generatedOwner);
+            PR09AreaReadCount++;
+            _routeCalls.Add(
+                "read-pr09-area:" + Format(fake.Damage) + ":" + Format(fake.TimeBetweenTicks) + ":" +
+                Format(fake.LoopSeconds) + ":" + (fake.Unavoidable ? "true" : "false"));
+            return new PR09GeneratedAreaState
+            {
+                Damage = fake.Damage,
+                TimeBetweenTicks = fake.TimeBetweenTicks,
+                LoopSeconds = fake.LoopSeconds,
+                Unavoidable = fake.Unavoidable,
+            };
+        }
+
+        public void WritePR09GeneratedAreaState(
+            object generatedOwner,
+            PR09GeneratedAreaState state,
+            PR09GeneratedAreaFields fields)
+        {
+            FakePR09GeneratedArea fake = ExpectLivePR09Area(generatedOwner);
+            _pr09AreaWriteMasks.Add(fields);
+            _routeCalls.Add(
+                "write-pr09-area:" + fields + ":" + Format(state.Damage) + ":" +
+                Format(state.TimeBetweenTicks) + ":" + Format(state.LoopSeconds) + ":" +
+                (state.Unavoidable ? "true" : "false"));
+            if ((fields & PR09GeneratedAreaFields.Damage) != 0)
+                fake.Damage = state.Damage;
+            if ((fields & PR09GeneratedAreaFields.TimeBetweenTicks) != 0)
+                fake.TimeBetweenTicks = state.TimeBetweenTicks;
+            if ((fields & PR09GeneratedAreaFields.LoopSeconds) != 0)
+                fake.LoopSeconds = state.LoopSeconds;
+            if ((fields & PR09GeneratedAreaFields.Unavoidable) != 0)
+                fake.Unavoidable = state.Unavoidable;
+        }
+
+        public void RestorePR09GeneratedAreaState(
+            object generatedOwner,
+            PR09GeneratedAreaState original,
+            PR09GeneratedAreaFields fields)
+        {
+            FakePR09GeneratedArea fake = ExpectLivePR09Area(generatedOwner);
+            _pr09AreaRestoreMasks.Add(fields);
+            _routeCalls.Add(
+                "restore-pr09-area:" + fields + ":" + Format(original.Damage) + ":" +
+                Format(original.TimeBetweenTicks) + ":" + Format(original.LoopSeconds) + ":" +
+                (original.Unavoidable ? "true" : "false"));
+            if ((fields & PR09GeneratedAreaFields.Damage) != 0)
+                fake.Damage = original.Damage;
+            if ((fields & PR09GeneratedAreaFields.TimeBetweenTicks) != 0)
+                fake.TimeBetweenTicks = original.TimeBetweenTicks;
+            if ((fields & PR09GeneratedAreaFields.LoopSeconds) != 0)
+                fake.LoopSeconds = original.LoopSeconds;
+            if ((fields & PR09GeneratedAreaFields.Unavoidable) != 0)
+                fake.Unavoidable = original.Unavoidable;
         }
 
         public bool IsPR08ShieldSystemAlive(object generatedOwner)
@@ -1503,6 +1587,13 @@ namespace Blasphemous.Framework.Stats.Tests
             return (FakePR09StormController)controller;
         }
 
+        private FakePR09GeneratedArea ExpectLivePR09Area(object generatedOwner)
+        {
+            if (!IsPR09GeneratedAreaAlive(generatedOwner))
+                throw new InvalidOperationException("The fake PR09 generated area is stale.");
+            return (FakePR09GeneratedArea)generatedOwner;
+        }
+
         private FakePR08ShieldSystem ExpectLivePR08(object generatedOwner)
         {
             if (!IsPR08ShieldSystemAlive(generatedOwner))
@@ -2183,6 +2274,27 @@ namespace Blasphemous.Framework.Stats.Tests
         internal int DirectionX { get; }
         internal float VelocityDirectionX { get; set; }
         internal float VelocityDirectionY { get; set; }
+        internal bool Alive { get; set; } = true;
+    }
+
+    internal sealed class FakePR09GeneratedArea
+    {
+        internal FakePR09GeneratedArea(
+            float damage,
+            float timeBetweenTicks,
+            float loopSeconds,
+            bool unavoidable)
+        {
+            Damage = damage;
+            TimeBetweenTicks = timeBetweenTicks;
+            LoopSeconds = loopSeconds;
+            Unavoidable = unavoidable;
+        }
+
+        internal float Damage { get; set; }
+        internal float TimeBetweenTicks { get; set; }
+        internal float LoopSeconds { get; set; }
+        internal bool Unavoidable { get; set; }
         internal bool Alive { get; set; } = true;
     }
 }

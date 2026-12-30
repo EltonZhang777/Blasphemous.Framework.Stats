@@ -1,11 +1,11 @@
-# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam areas, PR07 multishot, PR12 delay decay and PR14 projectiles): in-game verification (PENDING)
+# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam areas, PR07 multishot, PR09 storm areas, PR12 delay decay and PR14 projectiles): in-game verification (PENDING)
 
 **Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
-slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR203 trap-loop, PR201 gates or generated-portal numerics, PR202, the PR03 generated beam-area inputs, the PR07 multishot controller inputs, the PR12 delay-decay coefficient, or the PR14 generated-projectile inputs).** PR07 live scoped evidence and PR14 live projectile evidence are deferred to #175. The automated fake-host, pure-gate and synthetic-IL tests prove the
+slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR203 trap-loop, PR201 gates or generated-portal numerics, PR202, the PR03 generated beam-area inputs, the PR07 multishot controller inputs, the PR09 generated storm-area inputs, the PR12 delay-decay coefficient, or the PR14 generated-projectile inputs).** PR07 live scoped evidence, PR09 live storm-area evidence and PR14 live projectile evidence are deferred to #175. The automated fake-host, pure-gate and synthetic-IL tests prove the
 typed sections, validation, owned capture or boolean publication, generated-owner identity capture, deferred application, dirty restoration, isolation, recreation and pending
-diagnostics. For PR203 they also pin the native-equivalent trap damage, phase-wait and pulse-count arithmetic, including the native positive-duration-addition pulse condition. For PR03 they pin the generated beam-area input binding and Release/fake-host behavior. For PR07 they pin typed validation, scoped capture/write/restore, tuning-only native-hit preservation and later-shot spread policy through fake-host/unit tests. For PR14 they pin typed generated-projectile input validation, publication without eager writes, scoped reference-identity capture, deferred next-use behavior and dirty restoration. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam-area, PR07 multishot or PR14 projectile branch. A green `dotnet test` run is not in-game evidence and must
- not be reported as such, and no runtime claim here extends beyond behavior actually observed on the cherub systems and children in PR05 checks below, the shield instances in PR08 checks below, the toxic-cloud effects and generated clouds in PR15 checks below, the guardian instances in PR101 checks below, the portal/placement owners in PR201 checks below, the trap owners in PR203 checks below, or the PR03 generated beam areas and placement/capture checks below, or the scoped PR14 generated projectiles in the checks below. PR03 raw damage and explicit `hitData` precedence are covered in
-[prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr03-raw-beam-damage-and-explicit-hitdata-precedence-ticket-170). PR07 raw beam damage and explicit `hitData` precedence are covered in [prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr07-raw-beam-damage-and-scoped-multishot-inputs-ticket-171). PR14 raw orb damage and explicit `hitData` precedence, including the exact native fallback when damage inputs are absent, are covered in [prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr14-raw-orb-damage-and-explicit-hitdata-precedence-ticket-174). Runtime tuning for other Prayers is not implemented by these slices. Implementation workers did not launch the game, deploy a profile, change a save, or change runtime configuration; all live rows remain PENDING for a future tester.
+diagnostics. For PR203 they also pin the native-equivalent trap damage, phase-wait and pulse-count arithmetic, including the native positive-duration-addition pulse condition. For PR03 they pin the generated beam-area input binding and Release/fake-host behavior. For PR09 they pin typed storm-area input binding, raw-area-damage precedence, validation and Release/fake-host behavior. For PR07 they pin typed validation, scoped capture/write/restore, tuning-only native-hit preservation and later-shot spread policy through fake-host/unit tests. For PR14 they pin typed generated-projectile input validation, publication without eager writes, scoped reference-identity capture, deferred next-use behavior and dirty restoration. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam-area, PR07 multishot, PR09 storm-area or PR14 projectile branch. A green `dotnet test` run is not in-game evidence and must
+ not be reported as such, and no runtime claim here extends beyond behavior actually observed on the cherub systems and children in PR05 checks below, the shield instances in PR08 checks below, the toxic-cloud effects and generated clouds in PR15 checks below, the guardian instances in PR101 checks below, the portal/placement owners in PR201 checks below, the trap owners in PR203 checks below, or the PR03/PR09 generated beam/storm areas and placement/capture checks below, or the scoped PR14 generated projectiles in the checks below. PR03 raw damage and explicit `hitData` precedence are covered in
+[prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr03-raw-beam-damage-and-explicit-hitdata-precedence-ticket-170). PR07 raw beam damage and explicit `hitData` precedence are covered in [prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr07-raw-beam-damage-and-scoped-multishot-inputs-ticket-171). PR14 raw orb damage and explicit `hitData` precedence, including the exact native fallback when damage inputs are absent, are covered in [prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr14-raw-orb-damage-and-explicit-hitdata-precedence-ticket-174). PR09 raw storm-area damage and explicit `hitData` precedence are covered in [prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr09-raw-storm-area-damage-and-explicit-hitdata-precedence-ticket-172). Runtime tuning for other Prayers is not implemented by these slices. Implementation workers did not launch the game, deploy a profile, change a save, or change runtime configuration; all live rows remain PENDING for a future tester.
 
 ## What only the live game can establish for PR04
 
@@ -2263,6 +2263,197 @@ and lost/destroyed owner diagnostics. These are automated checks only: they do n
 execute Harmony, measure projectile speed/flight/collision timing, or prove in-game behavior.
 All PR14-1–PR14-9 live rows are `PENDING`; observed projectile timing is unobserved and remains
 pending for a future tester.
+
+## PR09 generated storm-area inputs (ticket #172)
+
+### Static evidence and scope
+
+Static evidence from the decompiled game source and exported prefabs (read outside this
+repository, not executable evidence):
+
+- PR09's generated storm areas are native `BossSpawnedAreaAttack` instances. The exported
+  `Assets/Prefab/PenitentTarantoDivineLight.prefab` carries `DamageAmount: 20`,
+  `timeBetweenTicks: 0.12`, `loopSeconds: 0.5`, and `unavoidable: 1`. The exported
+  `PenitentDivineLightEffect` serializes `beansCount: 4`, `randMaxX: 10`, `randMaxY: 5`, and
+  `DamageAmount: 30`; those are dead effect fields, not the generated area, and remain untouched.
+  The shared `BossAreaSummonAttack.poolSize: 20` is never written.
+- The custom PR09 path in `InstantiateLightningBoltWithCustomHit` opens the generated-area spawn
+  scope only around synchronous `PoolManager.Instance.ReuseObject` in `try`/`finally`. The
+  always-declared `BossAreaSummonAttack_InstantiateArea_PR09GeneratedOwner_Patch` opens the same
+  scope around the native private `InstantiateArea` coroutine step with a prefix/finalizer pair
+  only when its controller is the live bound PR09 controller and a PR09 area binding is
+  published. No PR09 scope spans a yield. The always-declared
+  `BossSpawnedAreaAttack_OnObjectReuse_PR09GeneratedOwner_Patch` calls
+  `SynchronizePR09GeneratedAreaOnReuse` from the native `OnObjectReuse` prefix; it has an effect
+  only inside a PR09 generated-area spawn scope with a published binding. With no binding or
+  outside that scope it performs no read, write, or diagnostic, so PR03 beam areas, other
+  Prayers, and boss attacks remain native.
+- `runtimeTuning.pr09` accepts only optional `damage` (`float?`), `timeBetweenTicks` (`float?`),
+  `loopSeconds` (`float?`), and `unavoidable` (`bool?`). `damage` maps to the generated area's
+  native public `DamageAmount`, not the dead effect's `DamageAmount`; the other inputs map to
+  the native fields of the same names. Each numeric input must be finite and non-negative;
+  explicit zero or `false` is supplied, and omission or `null` keeps the captured native input.
+  The framework adds no balance upper bound. Unknown fields (including `beansCount`, `randMaxX`,
+  `randMaxY`, `DamageAmount`, or `poolSize`), wrong-Prayer declarations, and non-Prayer
+  declarations are rejected with diagnostics and never remapped.
+- Activation only publishes the typed inputs; it does not resolve or eagerly write generated
+  owners. On the first reuse inside a PR09 scope, the port captures the area's original four
+  inputs before writing only supplied inputs differing from those originals. The binding is
+  keyed by generated-owner identity, so multiple live storm areas are independent; an override
+  change reaches that owner at its next native reuse without recapturing the already-modified
+  value. Release restores only dirty captured inputs on still-reachable owners. An owner that is
+  destroyed, replaced, or unreachable is diagnosed as runtime-pending rather than claimed
+  restored; still-live owners must restore while the overall result remains pending.
+- Raw-area-damage precedence and the explicit `hitData` mask are described and exercised in
+  [PR09 raw storm-area damage checks R12-R16](prayer-hit-route-runtime-in-game-verification.md#pr09-raw-storm-area-damage-and-explicit-hitdata-precedence-ticket-172).
+  `damage` still writes the generated area's native input when explicit `hitData` masks raw in
+  the hit calculation. The actual custom hit path calls `CreatePR09GeneratedAreaHit` after the
+  vanilla component creates its hit: with no effective `FinalDamage`, it uses the generated-owner
+  ledger's captured original area damage (fresh-area 20) as the baseline instead of the transiently
+  tuned `vanillaHit` copy. Thus neither input keeps 20 at strength 1 unscaled, and explicit
+  efficiency-only or `finalMultiplier`-only `hitData` also builds a 20 unscaled hit even while the
+  native generated area still reads tuning `DamageAmount: 30`; masked raw damage does not leak
+  through the actual hit construction. Explicit `hitValues.damageAmount` and non-null `FinalDamage`
+  retain precedence over that fallback. Those hit results are PENDING here as well as in that
+  document.
+
+Unit tests fake the host and call the port directly; they do not execute Harmony or create real
+storm areas in Unity. The exported prefab values and fake-host behavior are not live observations.
+
+### Local PR09 storm-area probe
+
+Use the same Release deployment, `ModLog`, save owning PR09, local-only uncommitted probe, and
+no-hot-reload rules as the PR03 checks above. Extend a PR09 Values probe with this independent
+`runtimeTuning` block (a `runtimeTuning`-only entry publishes this binding but does not by itself
+activate the PR09 Values/hit route):
+
+```json
+"runtimeTuning": {
+  "pr09": {
+    "damage": 30,
+    "timeBetweenTicks": 0.25,
+    "loopSeconds": 1.25,
+    "unavoidable": false
+  }
+}
+```
+
+Record the native controller baseline, native generated-area baseline (`20 / 0.12 / 0.5 / true`
+above), live PSM, and serialized dead effect fields before activation. Register, activate, and
+deactivate with `statspatch activate local_pr09_storm_area_probe` and
+`statspatch deactivate local_pr09_storm_area_probe` in a level. Create separate local probes for
+single-field variants, explicit zero/false, explicit `hitData`, and invalid values; never commit
+or ship a probe. When instrumentation is unavailable, mark only the visibly observable effect
+and record the rest as not exercised rather than inferring a live result from unit tests.
+
+### P18. Activation publishes only; first PR09 cast captures and writes generated areas
+
+1. Activate the probe while PR09 is not casting. Confirm activation itself does not mutate an
+   unrelated existing area and does not change the dead `PenitentDivineLightEffect` fields
+   (`4 / 10 / 5 / 30`) or native controller inputs when only `runtimeTuning.pr09` is supplied.
+2. Cast PR09 and observe a generated `BossSpawnedAreaAttack`. If a debugger/instrumentation
+   observer is available, inspect an area before its first hooked native `OnObjectReuse` and
+   after that reuse reads it: supplied inputs should move to `30 / 0.25 / 1.25 / false` from
+   captured `20 / 0.12 / 0.5 / true`. Confirm the dead effect fields remain unchanged.
+3. Confirm no runtime diagnostic is logged for valid inputs and that PR03 beam areas or ordinary
+   boss areas are not associated with this PR09 binding. If field-level observation is not
+   possible, record only visible changes and leave unobserved fields not exercised.
+
+### P19. Tick interval, loop duration and unavoidability reach generated-area uses
+
+1. Using separate single-field probes, change `timeBetweenTicks` to a clearly different value
+   (for example `0.25` versus native `0.12`) and observe native damage applications on a
+   stationary target over a measured window; do not infer cadence from fake-host unit tests.
+2. Separately set `loopSeconds` to a clearly different value (for example `1.25` versus native
+   `0.5`) and observe how long the generated area keeps applying ticks, keeping cast and target
+   conditions unchanged. Separately set `unavoidable: false` and repeat the same dodge/dash trial
+   used for the native baseline; if timing or another game state prevents distinguishing dodge
+   outcomes, record PENDING rather than claiming a result from static source.
+3. Change a supplied input while the probe is active and the same area remains live; the changed
+   input should reach that owner at its next native reuse, not eagerly mid-tick. Record observed
+   timing or mark it not exercised.
+
+### P20. Raw PR09 area damage, explicit hitData masking and legacy fallback
+
+Follow R12–R14 in [the hit-route verification document](prayer-hit-route-runtime-in-game-verification.md#pr09-raw-storm-area-damage-and-explicit-hitdata-precedence-ticket-172):
+raw-only `damage: 30` should write generated-area native `DamageAmount` and yield `30 × PSM`;
+raw zero yields 0; explicit Values `hitData` (including zero or multiplier-only) masks raw;
+neither raw nor `hitData` keeps the fresh area's 20 unscaled; and non-damage area inputs still
+apply without turning into raw hit damage. In particular, with efficiency-only or
+`finalMultiplier`-only `hitData` and raw `damage: 30`, distinguish the native area field (still 30)
+from the actual built hit (captured original 20 at strength 1 unscaled, never 30). Record PSM,
+observed hit values, and any mismatch; these rows have not been run live.
+
+### P21. Explicit zero/false and equal-original inputs
+
+1. Register a local probe with explicit `damage: 0`, `timeBetweenTicks: 0`, or `loopSeconds: 0`
+   (numeric zero, not null/omitted), and a separate one with `unavoidable: false`. Confirm the
+   value is accepted without an omission diagnostic and record what the live generated area
+   actually does; extreme zero behavior is not assumed from static source.
+2. Separately supply a value equal to the captured native input (for example
+   `timeBetweenTicks: 0.12`) alongside one visibly different input. Static port behavior writes
+   only supplied inputs differing from captured originals, so the equal input must not be
+   attributed any behavior change; confirm deactivation restores the observed native baseline
+   for the changed input.
+
+### P22. Deactivate/revert restores PR09 storm areas and future casts stay native
+
+1. With the probe active and a generated area confirmed live, trigger
+   `statspatch deactivate local_pr09_storm_area_probe` in a level. If the live owner is still
+   reachable, inspect it: changed captured inputs should return to their native originals and the
+   publication must be gone so later reuse stops injecting values. Do not claim restoration for
+   an owner or field you could not observe.
+2. Cast PR09 again with no probe active: native `20 × PSM` returns and generated areas show no
+   lingering raw, damage, tick, loop or unavoidability override. Activate/deactivate repeatedly
+   without restarting; each period applies once and releases restore once. Record any duplicate
+   diagnostic, doubled value, or lingering override as a failure.
+3. Change level or reload while active and confirm a recreated target/area is captured from its
+   own pre-write originals. A lost older owner must be recorded as pending below rather than
+   expected to restore across the level boundary. Activate two local PR09 runtime probes and
+   confirm only the first active claimant publishes, with a conflict diagnostic.
+
+### P23. PR09 ownership, unknown/invalid values, pool diagnosis and other-consumer isolation
+
+Use locally modified probes, stopping the game between variants. Confirm `ModLog` names the item
+and reason, no PR09 binding publishes for rejected tuning, generated areas stay native, and
+unrelated generic changes on that entry still apply.
+
+1. Mismatch: target `PR03` (or another native Prayer) with a `pr09` section. Expect a diagnostic
+   stating the PR09 generated storm-area tuning is owned only by native Prayer PR09 and that
+   native Prayer ids are never remapped.
+2. Non-Prayer: target an item such as `RB01` with the same section. Expect `runtime tuning is
+   valid only on a native Prayer`.
+3. Unknown field: include `"damageAmount": 99`, `"DamageAmount": 99`, `"poolSize": 30`,
+   `"beansCount": 9`, `"randMaxX": 99`, or `"randMaxY": 99` inside `pr09`. Expect an
+   `unsupported PR09 runtime tuning field(s)` diagnostic naming the sorted field(s) and `never
+   remapped`; it must not act as an alias, dead-field override, or omission.
+4. Invalid typed value: use a negative number such as `damage: -1`, `timeBetweenTicks: -1`, or
+   `loopSeconds: -1`, and any non-finite value the reader accepts. Expect a diagnostic naming the
+   PR09 generated storm-area state/field and a finite, non-negative requirement; no host read or
+   write occurs.
+5. With a valid PR09 runtime probe active, cast PR03 and other Prayers and trigger ordinary boss
+   attacks that use `BossSpawnedAreaAttack`. Confirm their native behavior and fields are
+   unchanged and no area is associated with PR09 outside the PR09 scopes. With valid PR03 beam
+   tuning active, cast PR09 and confirm the same isolation in the other direction. Confirm no
+   PR09 scope spans a coroutine yield in either path.
+6. With a PR09 count increase that makes the existing derived pool differ (for example count 30
+   against live `poolSize: 20`), confirm the existing reach diagnostic appears and neither
+   `poolSize` nor the live pool is changed. The generated-area ledger never resizes the pool.
+
+### P24. Destroyed, replaced, or unreachable PR09 storm-area owner is runtime-pending
+
+Do not manufacture this by editing save data. If a natural transition or debugger-aided
+inspection during ordinary play can show a captured `BossSpawnedAreaAttack` destroyed or
+unreachable before release, deactivate or let the next relevant native reuse observe it. Expect
+a diagnostic naming `PR09`, `generated storm-area damage, tick interval, loop duration and
+unavoidability`, the lost owner, and `runtime result is pending.` Any still-live generated area
+must be restored to its captured dirty inputs, while the overall release/result is reported as
+pending, never as full restoration. The publication must be gone and future casts must not
+receive new injections. If one lost owner occurs while another remains live or a replacement is
+later captured, record the live owner's observed behavior and note that the earlier pending
+record remains. If this cannot be observed in live play, record `PENDING`; fake-host tests cover
+the branch only.
+
 ## Evidence record to fill when a player runs this
 
 | Field | Value |
@@ -2281,6 +2472,7 @@ pending for a future tester.
 | P10-P17 observed PR03 beam-area capture, tick/loop/unavoidable/range behavior, restore, isolation, validation and pending-owner results | PENDING |
 | M1-M4 observed PR07 multishot controller geometry, slow time, parryability, later-shot spread, capture/restore, tuning-only hit preservation, Values composition, validation and pending-owner results (#171/#175) | PENDING |
 | PR14-1–PR14-9 observed generated-projectile inputs, both directions and multiple live owners, next-use timing, capture/restore, isolation, validation and lost-owner behavior (#174) | PENDING |
+| P18-P24 observed PR09 generated storm-area capture, input behavior, raw/hitData precedence and masked-raw actual-hit fallback, restore, isolation, validation, pool diagnosis and pending-owner results (#172) | PENDING |
 | PR15-1–PR15-9 observed toxic-cloud behavior and any deviations (#168) | PENDING |
 | C1-C8 observed PR05 cherub-system attack distance/enemy-check timing, per-child base projectile damage, efficiency, restore and loss behavior and any deviations (#165) | PENDING |
 | PR12-L1–PR12-L4 observed radial damage, delay/slow-time progression, restoration, consumed-target and validation behavior (#173/#175) | PENDING |
@@ -2288,4 +2480,4 @@ pending for a future tester.
 | Verdict per row (pass / fail / not exercised) | PENDING |
 
 Only after the live rows are actually run may this document's status change from `PENDING` to a
-dated, attributed result. Automated #170 coverage is limited to the Release build and fake-host/unit tests described in the ticket report; P10-P17 remain PENDING, and no live game run or deployment was performed for #170. Automated #171 coverage is limited to the Release build and fake-host/unit tests; M1-M4, native randomness/timing, and scoped live evidence remain PENDING for #175, and no live game run or deployment was performed for #171. Automated #173 coverage is limited to the Release build, fake-host/unit tests and synthetic enumerator described in that ticket's report; PR12-L1–PR12-L4 remain PENDING for #175, and no live game run or deployment was performed for #173. Automated #174 coverage is limited to the Release build and fake-host/unit and synthetic native-order tests described in that ticket report; PR14-1–PR14-9, including unobserved PR14 projectile timing, remain PENDING for #175, and no live game run or deployment was performed for #174.
+dated, attributed result. Automated #170 coverage is limited to the Release build and fake-host/unit tests described in the ticket report; P10-P17 remain PENDING, and no live game run or deployment was performed for #170. Automated #171 coverage is limited to the Release build and fake-host/unit tests; M1-M4, native randomness/timing, and scoped live evidence remain PENDING for #175, and no live game run or deployment was performed for #171. Automated #172 coverage is limited to the Release build and fake-host/unit tests described in the ticket report; P18-P24 remain PENDING for #175, and no live game run or deployment was performed for #172. Automated #173 coverage is limited to the Release build, fake-host/unit tests and synthetic enumerator described in that ticket's report; PR12-L1–PR12-L4 remain PENDING for #175, and no live game run or deployment was performed for #173. Automated #174 coverage is limited to the Release build and fake-host/unit and synthetic native-order tests described in that ticket report; PR14-1–PR14-9, including unobserved PR14 projectile timing, remain PENDING for #175, and no live game run or deployment was performed for #174.

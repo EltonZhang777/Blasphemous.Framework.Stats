@@ -135,7 +135,18 @@ internal static class ModHitExtensions
         float angle = 0f)
     {
         Quaternion rotation = Quaternion.Euler(0f, 0f, angle);
-        GameObject gameObject = PoolManager.Instance.ReuseObject(toInstantiate, point, rotation, false, 1).GameObject;
+        PrayerRuntimeStatePort areaRuntime = PrayerRuntimeStatePort.Instance;
+        bool areaSpawnScope = areaRuntime.TryBeginPR09GeneratedAreaSpawn(bossAreaSummonAttack);
+        GameObject gameObject;
+        try
+        {
+            gameObject = PoolManager.Instance.ReuseObject(toInstantiate, point, rotation, false, 1).GameObject;
+        }
+        finally
+        {
+            if (areaSpawnScope)
+                areaRuntime.EndPR09GeneratedAreaSpawn();
+        }
         BossSpawnedAreaAttack component = gameObject.GetComponent<BossSpawnedAreaAttack>();
         if (component != null)
         {
@@ -145,7 +156,11 @@ internal static class ModHitExtensions
             // create modded hit
             component.CreateHit();
             Hit vanillaHit = Traverse.Create(component).Field("_hit").GetValue<Hit>();
-            Hit moddedHit = hitData.CreateHit(vanillaHit);
+            Hit moddedHit = CreatePR09GeneratedAreaHit(
+                areaRuntime,
+                component,
+                vanillaHit,
+                hitData);
             moddedHit.AttackingEntity = vanillaHit.AttackingEntity;
             Traverse.Create(component).Field("_hit").SetValue(moddedHit);
         }
@@ -158,6 +173,45 @@ internal static class ModHitExtensions
             bossAreaSummonAttack.instantiations.Add(gameObject);
         }
         return gameObject;
+    }
+
+    /// <summary>
+    /// Constructs the actual PR09 area hit through the live hit-data assignment path. The native
+    /// vanilla hit is the fallback only through the captured original generated-area damage, never
+    /// a raw tuning value masked by explicit hitData.
+    /// </summary>
+    internal static Hit CreatePR09GeneratedAreaHit(
+        PrayerRuntimeStatePort runtime,
+        object generatedOwner,
+        Hit vanillaHit,
+        HitPatchData hitData)
+    {
+        float fallbackDamage = runtime.ResolvePR09GeneratedAreaHitFallbackDamage(
+            generatedOwner,
+            vanillaHit.DamageAmount);
+        return hitData.CreateHitWithFallback(vanillaHit, fallbackDamage);
+    }
+
+    /// <summary>
+    /// The same actual hit construction with explicit live stat inputs, allowing the hit path to
+    /// be verified without the game stat singletons.
+    /// </summary>
+    internal static Hit CreatePR09GeneratedAreaHit(
+        PrayerRuntimeStatePort runtime,
+        object generatedOwner,
+        Hit vanillaHit,
+        HitPatchData hitData,
+        float? baseAttackDamage,
+        float prayerStrengthMultiplier)
+    {
+        float fallbackDamage = runtime.ResolvePR09GeneratedAreaHitFallbackDamage(
+            generatedOwner,
+            vanillaHit.DamageAmount);
+        return hitData.CreateHitWithFallback(
+            vanillaHit,
+            fallbackDamage,
+            baseAttackDamage,
+            prayerStrengthMultiplier);
     }
 
     /// <summary>

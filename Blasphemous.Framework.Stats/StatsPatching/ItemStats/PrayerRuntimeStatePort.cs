@@ -65,6 +65,9 @@ internal sealed class PrayerRuntimeStatePort
     private readonly GeneratedOwnerLedger<PR14ProjectileState> _pr14ProjectileOwners =
         new GeneratedOwnerLedger<PR14ProjectileState>();
     private int _pr14ProjectileSpawnDepth;
+    private readonly GeneratedOwnerLedger<PR09GeneratedAreaState> _pr09GeneratedAreaOwners =
+        new GeneratedOwnerLedger<PR09GeneratedAreaState>();
+    private int _pr09GeneratedAreaSpawnDepth;
     private readonly Dictionary<object, EffectCleanupRecord> _effectCleanups =
         new Dictionary<object, EffectCleanupRecord>(ReferenceComparer.Instance);
 
@@ -584,12 +587,84 @@ internal sealed class PrayerRuntimeStatePort
     internal object PR09StormController => _pr09Binding?.Controller;
 
     /// <summary>
+    /// The currently published PR09 generated storm-area inputs, or <c>null</c> when inactive.
+    /// </summary>
+    internal PR09GeneratedAreaOverride PR09GeneratedAreaOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR09Id, out Binding binding)
+                && binding.Gate == GateKind.PR09GeneratedArea
+                    ? binding.PR09GeneratedAreaOverride
+                    : null;
+        }
+    }
+
+    /// <summary>
+    /// Number of live-or-captured PR09 generated storm-area instances currently bound to the
+    /// published PR09 override.
+    /// </summary>
+    internal int PR09GeneratedAreaOwnerCount => _pr09GeneratedAreaOwners.Count;
+
+    /// <summary>
+    /// Whether a PR09 storm spawn is currently in progress. Other consumers of
+    /// <c>BossSpawnedAreaAttack</c> (for example PR03 beam areas or boss attacks) never see the
+    /// PR09 generated-owner binding unless this PR09-owned scope is active.
+    /// </summary>
+    internal bool IsPR09GeneratedAreaSpawnActive => _pr09GeneratedAreaSpawnDepth > 0;
+
+    /// <summary>
+    /// Tries to mark the start of one PR09 generated storm-area spawn for <paramref name="controller"/>.
+    /// Returns <c>true</c> only when a PR09 generated-area override is published and the controller
+    /// is the current live PR09 storm controller; the caller must pair a successful call with
+    /// <see cref="EndPR09GeneratedAreaSpawn"/>. Other controllers sharing the pooled area type are
+    /// rejected without producing a host read, write or diagnostic.
+    /// </summary>
+    internal bool TryBeginPR09GeneratedAreaSpawn(object controller)
+    {
+        if (controller == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR09Id, out Binding binding)
+            || binding.Gate != GateKind.PR09GeneratedArea)
+        {
+            return false;
+        }
+
+        object liveController = _pr09Binding != null
+            ? _pr09Binding.Controller
+            : _host.ResolvePR09StormController();
+        if (liveController == null
+            || !ReferenceEquals(liveController, controller)
+            || !_host.IsPR09StormControllerAlive(controller))
+        {
+            return false;
+        }
+
+        _pr09GeneratedAreaSpawnDepth++;
+        return true;
+    }
+
+    /// <summary>
+    /// Marks the end of one PR09 generated storm-area spawn. Repeated calls without a matching
+    /// begin are a no-op.
+    /// </summary>
+    internal void EndPR09GeneratedAreaSpawn()
+    {
+        if (_pr09GeneratedAreaSpawnDepth > 0)
+            _pr09GeneratedAreaSpawnDepth--;
+    }
+
+    /// <summary>
     /// Synchronizes the existing PR07/PR09 controller routes with the Prayer hit spec resolved for
     /// one item pass. An active route publishes its Values-derived inputs, composing any typed
     /// PR07 runtime tuning owned by the same patch. A tuning-only PR07 patch stays published
     /// without taking over its native damage or hit. An omitted route releases only its route
     /// contribution so future scoped reads fall back to tuning-only or native behavior; a paired
     /// tuning binding is not discarded when a null or inactive route is synchronized.
+    /// tuning binding is not discarded when a null or inactive route is synchronized. PR09's
+    /// generated-area <c>damage</c> input is the raw damage source for the shared raw-input
+    /// precedence when no explicit Values <c>hitData</c> is supplied; all other generated
+    /// storm-area fields stay in the separately published runtime tuning binding.
     /// </summary>
     internal void SyncHitRoutes(object owner, PrayerHitSpec spec)
     {
@@ -642,6 +717,17 @@ internal sealed class PrayerRuntimeStatePort
 
         if (spec.PR09.IsActive())
         {
+            if (_bindings.TryGetValue(PrayerRuntimeGates.PR09Id, out Binding generatedAreaBinding)
+                && generatedAreaBinding.Gate == GateKind.PR09GeneratedArea
+                && generatedAreaBinding.PR09GeneratedAreaOverride != null
+                && generatedAreaBinding.PR09GeneratedAreaOverride.Damage.HasValue)
+            {
+                PrayerRawInputPrecedence.ApplyRawPrayerDamage(
+                    spec.PR09,
+                    generatedAreaBinding.PR09GeneratedAreaOverride.Damage,
+                    spec.PR09ExplicitHitData);
+            }
+
             PublishPR09Storm(owner, new PR09StormOverride
             {
                 Seconds = spec.PR09TotalPrayerDuration,
@@ -1246,6 +1332,30 @@ internal sealed class PrayerRuntimeStatePort
                 $"field(s) `{tuning.pr15.spawnOffset.DescribeUnrecognizedMembers()}`; only typed " +
                 "PR15-owned offset fields are accepted and unknown fields are never remapped.");
             return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr09 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR09Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR09 " +
+                $"{PrayerRuntimeGates.PR09GeneratedAreaState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR09Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr09 != null && tuning.pr09.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR09 runtime " +
+                $"tuning field(s) `{tuning.pr09.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR09-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr09 != null && tuning.pr09.HasAnyValue)
+        {
+            return AcquirePR09GeneratedArea(owner, target, nativeId, tuning.pr09);
         }
 
         if (tuning.pr03 != null
@@ -2401,6 +2511,269 @@ internal sealed class PrayerRuntimeStatePort
             dirtyFields = SetDirtyBit(dirtyFields, (int)PR14ProjectileFields.AccelerationX, original.AccelerationX != desired.AccelerationX);
         if ((changed & PR14ProjectileFields.AccelerationY) != 0)
             dirtyFields = SetDirtyBit(dirtyFields, (int)PR14ProjectileFields.AccelerationY, original.AccelerationY != desired.AccelerationY);
+        return dirtyFields;
+    }
+
+    private PrayerRuntimeApplyResult AcquirePR09GeneratedArea(
+        object owner,
+        object target,
+        string nativeId,
+        PR09PrayerRuntimeTuning tuning)
+    {
+        if (!ValidatePR09GeneratedAreaInput(nativeId, "damage", tuning.damage)
+            || !ValidatePR09GeneratedAreaInput(nativeId, "timeBetweenTicks", tuning.timeBetweenTicks)
+            || !ValidatePR09GeneratedAreaInput(nativeId, "loopSeconds", tuning.loopSeconds))
+        {
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        var overrides = new PR09GeneratedAreaOverride
+        {
+            Damage = tuning.damage,
+            TimeBetweenTicks = tuning.timeBetweenTicks,
+            LoopSeconds = tuning.loopSeconds,
+            Unavoidable = tuning.unavoidable,
+        };
+
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner) || existing.Gate != GateKind.PR09GeneratedArea)
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{PrayerRuntimeGates.PR09GeneratedAreaState} is already owned by another active patch; " +
+                    "the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    string lostDiagnostic =
+                        $"Prayer runtime state for `{nativeId}` ({PrayerRuntimeGates.PR09GeneratedAreaState}) " +
+                        "could not be kept active: the patched Prayer target is destroyed or " +
+                        "replaced; runtime result is pending.";
+                    RecordPending(nativeId, PrayerRuntimeGates.PR09GeneratedAreaState, lostDiagnostic);
+                    return PrayerRuntimeApplyResult.RuntimePendingResult;
+                }
+
+                if (existing.PR09GeneratedAreaOverride.SameAs(overrides))
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+
+                // Bound generated storm areas keep their already written values until the next
+                // PR09 storm spawn passes through the native generated-area reuse point.
+                existing.PR09GeneratedAreaOverride = overrides;
+                return PrayerRuntimeApplyResult.PublishedResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        // No state is captured here: generated storm areas live in the shared pool owned by the
+        // storm controller, so each instance is captured on its first reuse inside a PR09-owned
+        // generated-area spawn scope.
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            GateKind.PR09GeneratedArea,
+            null,
+            0f,
+            null,
+            null,
+            null,
+            pr09GeneratedAreaOverride: overrides);
+        return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private bool ValidatePR09GeneratedAreaInput(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR09GeneratedAreaInput(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR09GeneratedAreaState} `{fieldName}` value " +
+            $"`{PrayerRuntimeGates.FormatPR09GeneratedAreaInput(value.Value)}` " +
+            "must be a finite, non-negative number.");
+        return false;
+    }
+
+    /// <summary>
+    /// Native generated-area reuse hook for PR09 storms. Only a reuse inside a PR09-owned
+    /// generated-area spawn scope is eligible; PR03 beam areas and boss attacks sharing the same
+    /// pooled area type never enter this path, so no host read, write or diagnostic is produced
+    /// for them. Returns whether the PR09 override is currently published for captured generated
+    /// storm-area owners.
+    /// </summary>
+    internal bool SynchronizePR09GeneratedAreaOnReuse(object generatedOwner)
+    {
+        if (_pr09GeneratedAreaSpawnDepth == 0)
+            return false;
+
+        return SynchronizePR09GeneratedArea(generatedOwner, PR09GeneratedAreaFields.All);
+    }
+
+    /// <summary>
+    /// Captures or updates one PR09 generated storm area at its native <c>OnObjectReuse</c> read
+    /// point. The first observation of a live instance inside the published PR09 binding records
+    /// its original inputs before any write; later uses apply changed published values without
+    /// recapturing the original. Both the native PR09 storm spawn and the custom-hit storm spawn
+    /// reach this point inside the transient PR09 generated-area spawn scope.
+    /// </summary>
+    internal bool SynchronizePR09GeneratedArea(
+        object generatedOwner,
+        PR09GeneratedAreaFields eligibleFields)
+    {
+        if (generatedOwner == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR09Id, out Binding binding)
+            || binding.Gate != GateKind.PR09GeneratedArea)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR09GeneratedAreaAlive(generatedOwner))
+        {
+            if (_pr09GeneratedAreaOwners.Remove(generatedOwner, out GeneratedOwnerLedger<PR09GeneratedAreaState>.Entry lost)
+                && ReferenceEquals(lost.Publication, binding))
+            {
+                RecordPending(
+                    PrayerRuntimeGates.PR09Id,
+                    PrayerRuntimeGates.PR09GeneratedAreaState,
+                    $"Prayer runtime state for `{PrayerRuntimeGates.PR09Id}` " +
+                    $"({PrayerRuntimeGates.PR09GeneratedAreaState}) could not be kept active: " +
+                    "a generated storm-area owner is destroyed, replaced, or unreachable; " +
+                    "runtime result is pending.");
+            }
+            return false;
+        }
+
+        if (!_pr09GeneratedAreaOwners.TryGet(generatedOwner, out GeneratedOwnerLedger<PR09GeneratedAreaState>.Entry entry))
+        {
+            PR09GeneratedAreaState original = _host.ReadPR09GeneratedAreaState(generatedOwner);
+            entry = _pr09GeneratedAreaOwners.Bind(binding, generatedOwner, original);
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            return false;
+        }
+
+        PR09GeneratedAreaOverride overrides = binding.PR09GeneratedAreaOverride;
+        PR09GeneratedAreaState desired = ComposePR09GeneratedAreaState(entry.Original, overrides);
+        PR09GeneratedAreaFields fields =
+            DiffPR09GeneratedAreaState(entry.Applied, desired) & eligibleFields;
+        if (fields != PR09GeneratedAreaFields.None)
+        {
+            _host.WritePR09GeneratedAreaState(generatedOwner, desired, fields);
+            entry.Applied = MergePR09GeneratedAreaState(entry.Applied, desired, fields);
+            entry.DirtyFields = UpdatePR09DirtyFields(
+                entry.DirtyFields,
+                entry.Original,
+                desired,
+                fields);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Resolves the fresh-area damage baseline for an actual PR09 custom-hit construction. While
+    /// a generated owner remains bound to the published PR09 generated-area override, its
+    /// captured native damage is the fallback even when the live owner currently carries the raw
+    /// tuning damage. That keeps raw damage masked by explicit <c>hitData</c> from leaking into
+    /// the constructed hit when no final damage override applies. Without a live binding entry,
+    /// the caller's native fallback is unchanged.
+    /// </summary>
+    internal float ResolvePR09GeneratedAreaHitFallbackDamage(
+        object generatedOwner,
+        float nativeFallbackDamage)
+    {
+        if (generatedOwner != null
+            && _pr09GeneratedAreaOwners.TryGet(
+                generatedOwner,
+                out GeneratedOwnerLedger<PR09GeneratedAreaState>.Entry entry)
+            && _bindings.TryGetValue(PrayerRuntimeGates.PR09Id, out Binding binding)
+            && binding.Gate == GateKind.PR09GeneratedArea
+            && ReferenceEquals(entry.Publication, binding))
+        {
+            return entry.Original.Damage;
+        }
+        return nativeFallbackDamage;
+    }
+
+    private static PR09GeneratedAreaState MergePR09GeneratedAreaState(
+        PR09GeneratedAreaState applied,
+        PR09GeneratedAreaState desired,
+        PR09GeneratedAreaFields fields)
+    {
+        PR09GeneratedAreaState merged = applied.Copy();
+        if ((fields & PR09GeneratedAreaFields.Damage) != 0)
+            merged.Damage = desired.Damage;
+        if ((fields & PR09GeneratedAreaFields.TimeBetweenTicks) != 0)
+            merged.TimeBetweenTicks = desired.TimeBetweenTicks;
+        if ((fields & PR09GeneratedAreaFields.LoopSeconds) != 0)
+            merged.LoopSeconds = desired.LoopSeconds;
+        if ((fields & PR09GeneratedAreaFields.Unavoidable) != 0)
+            merged.Unavoidable = desired.Unavoidable;
+        return merged;
+    }
+
+    private static PR09GeneratedAreaState ComposePR09GeneratedAreaState(
+        PR09GeneratedAreaState original,
+        PR09GeneratedAreaOverride overrides)
+    {
+        PR09GeneratedAreaState desired = original.Copy();
+        if (overrides.Damage.HasValue)
+            desired.Damage = overrides.Damage.Value;
+        if (overrides.TimeBetweenTicks.HasValue)
+            desired.TimeBetweenTicks = overrides.TimeBetweenTicks.Value;
+        if (overrides.LoopSeconds.HasValue)
+            desired.LoopSeconds = overrides.LoopSeconds.Value;
+        if (overrides.Unavoidable.HasValue)
+            desired.Unavoidable = overrides.Unavoidable.Value;
+        return desired;
+    }
+
+    private static PR09GeneratedAreaFields DiffPR09GeneratedAreaState(
+        PR09GeneratedAreaState applied,
+        PR09GeneratedAreaState desired)
+    {
+        PR09GeneratedAreaFields fields = PR09GeneratedAreaFields.None;
+        if (applied.Damage != desired.Damage)
+            fields |= PR09GeneratedAreaFields.Damage;
+        if (applied.TimeBetweenTicks != desired.TimeBetweenTicks)
+            fields |= PR09GeneratedAreaFields.TimeBetweenTicks;
+        if (applied.LoopSeconds != desired.LoopSeconds)
+            fields |= PR09GeneratedAreaFields.LoopSeconds;
+        if (applied.Unavoidable != desired.Unavoidable)
+            fields |= PR09GeneratedAreaFields.Unavoidable;
+        return fields;
+    }
+
+    private static int UpdatePR09DirtyFields(
+        int dirtyFields,
+        PR09GeneratedAreaState original,
+        PR09GeneratedAreaState desired,
+        PR09GeneratedAreaFields changed)
+    {
+        if ((changed & PR09GeneratedAreaFields.Damage) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR09GeneratedAreaFields.Damage, original.Damage != desired.Damage);
+        if ((changed & PR09GeneratedAreaFields.TimeBetweenTicks) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR09GeneratedAreaFields.TimeBetweenTicks, original.TimeBetweenTicks != desired.TimeBetweenTicks);
+        if ((changed & PR09GeneratedAreaFields.LoopSeconds) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR09GeneratedAreaFields.LoopSeconds, original.LoopSeconds != desired.LoopSeconds);
+        if ((changed & PR09GeneratedAreaFields.Unavoidable) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR09GeneratedAreaFields.Unavoidable, original.Unavoidable != desired.Unavoidable);
         return dirtyFields;
     }
 
@@ -4976,6 +5349,9 @@ internal sealed class PrayerRuntimeStatePort
         if (binding.Gate == GateKind.PR14Projectile)
             return ReleasePR14ProjectileOwners(binding, recreatedTarget: false);
 
+        if (binding.Gate == GateKind.PR09GeneratedArea)
+            return ReleasePR09GeneratedAreaOwners(binding, recreatedTarget: false);
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return PrayerRuntimeReleaseResult.RestoredResult;
 
@@ -5080,6 +5456,52 @@ internal sealed class PrayerRuntimeStatePort
         RecordPending(
             PrayerRuntimeGates.PR201Id,
             PrayerRuntimeGates.PR201PortalRuntimeState,
+            diagnostic);
+        return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
+    }
+
+    private PrayerRuntimeReleaseResult ReleasePR09GeneratedAreaOwners(
+        Binding binding,
+        bool recreatedTarget)
+    {
+        List<GeneratedOwnerLedger<PR09GeneratedAreaState>.Entry> entries =
+            _pr09GeneratedAreaOwners.TakeEntriesFor(binding);
+
+        int lostOwners = 0;
+        foreach (GeneratedOwnerLedger<PR09GeneratedAreaState>.Entry entry in entries)
+        {
+            if (!_host.IsPR09GeneratedAreaAlive(entry.GeneratedOwner))
+            {
+                lostOwners++;
+                continue;
+            }
+
+            PR09GeneratedAreaFields dirtyFields = (PR09GeneratedAreaFields)entry.DirtyFields;
+            if (dirtyFields != PR09GeneratedAreaFields.None)
+            {
+                _host.RestorePR09GeneratedAreaState(
+                    entry.GeneratedOwner,
+                    entry.Original,
+                    dirtyFields);
+            }
+        }
+
+        if (lostOwners == 0)
+            return PrayerRuntimeReleaseResult.RestoredResult;
+
+        string carryPrefix = recreatedTarget
+            ? "could not be carried to a recreated Prayer target"
+            : "could not be fully restored";
+        string lostReason = lostOwners == 1
+            ? "one generated storm-area owner is destroyed, replaced, or unreachable"
+            : $"{lostOwners} generated storm-area owners are destroyed, replaced, or unreachable";
+        string diagnostic =
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR09Id}` " +
+            $"({PrayerRuntimeGates.PR09GeneratedAreaState}) {carryPrefix}: {lostReason}; " +
+            "runtime result is pending.";
+        RecordPending(
+            PrayerRuntimeGates.PR09Id,
+            PrayerRuntimeGates.PR09GeneratedAreaState,
             diagnostic);
         return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
     }
@@ -5757,6 +6179,12 @@ internal sealed class PrayerRuntimeStatePort
             return;
         }
 
+        if (binding.Gate == GateKind.PR09GeneratedArea)
+        {
+            ReleasePR09GeneratedAreaOwners(binding, recreatedTarget: true);
+            return;
+        }
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return;
 
@@ -5834,6 +6262,9 @@ internal sealed class PrayerRuntimeStatePort
 
             case GateKind.PR14Projectile:
                 return PrayerRuntimeGates.PR14ProjectileState;
+
+            case GateKind.PR09GeneratedArea:
+                return PrayerRuntimeGates.PR09GeneratedAreaState;
             default:
                 return PrayerRuntimeGates.PR04DrainState;
         }
@@ -5847,6 +6278,7 @@ internal sealed class PrayerRuntimeStatePort
         PR08ShieldSystem,
         PR03BeamArea,
         PR14Projectile,
+        PR09GeneratedArea,
         PR101Guardian,
         PR201PortalRuntime,
         PR15ToxicCloud,
@@ -5983,7 +6415,8 @@ internal sealed class PrayerRuntimeStatePort
             PR203TrapLoopOverride pr203TrapLoopOverride = null,
             float? pr12DelayDecayCoefficientOverride = null,
             PR07MultishotOverride pr07MultishotTuningOverride = null,
-            PR14ProjectileOverride pr14ProjectileOverride = null)
+            PR14ProjectileOverride pr14ProjectileOverride = null,
+            PR09GeneratedAreaOverride pr09GeneratedAreaOverride = null)
         {
             Owner = owner;
             NativePrayerId = nativePrayerId;
@@ -6005,6 +6438,7 @@ internal sealed class PrayerRuntimeStatePort
             PR12DelayDecayCoefficientOverride = pr12DelayDecayCoefficientOverride;
             PR07MultishotTuningOverride = pr07MultishotTuningOverride;
             PR14ProjectileOverride = pr14ProjectileOverride;
+            PR09GeneratedAreaOverride = pr09GeneratedAreaOverride;
         }
 
         internal object Owner { get; }
@@ -6029,6 +6463,7 @@ internal sealed class PrayerRuntimeStatePort
         internal float? PR12DelayDecayCoefficientOverride { get; set; }
         internal PR07MultishotOverride PR07MultishotTuningOverride { get; set; }
         internal PR14ProjectileOverride PR14ProjectileOverride { get; set; }
+        internal PR09GeneratedAreaOverride PR09GeneratedAreaOverride { get; set; }
         internal int ScopeDepth { get; set; }
         internal HashSet<string> PR15ReportedStructuralFailures { get; } =
             new HashSet<string>(StringComparer.Ordinal);

@@ -1,15 +1,15 @@
-# Prayer hit-route runtime state (PR07/PR09 and PR03/PR07 raw beam damage, PR14 raw orb damage): in-game verification (PENDING)
+# Prayer hit-route runtime state (PR07/PR09 controller scopes and PR03/PR07 beam, PR09 storm-area and PR14 orb raw inputs): in-game verification (PENDING)
 
-**Status: PENDING for #160, #170, #171 and #174. No live-game observation has been recorded for these
-tickets; #171's live scoped evidence and PR14's live orb evidence are deferred to #175.** The automated fake-host and unit tests
+**Status: PENDING for #160, #170, #171, #172 and #174. No live-game observation has been recorded for these
+tickets; #171's live scoped evidence, #172's live storm-area evidence and PR14's live orb evidence are deferred to #175.** The automated fake-host and unit tests
 prove typed publication, capture-before-write, transient PR07 shot and PR09 frame scopes, isolation
 from another reader, deferred release/restoration, idempotency, pending diagnostics, legacy route
 defaults, and the PR09 pool-size reach diagnostic. For #170 they also pin PR03 raw beam damage,
 explicit `hitData` precedence, and neither-input legacy behavior at the arithmetic/spec layer. For
 #171 they pin the same precedence for PR07, Values persistence of PR07 raw beam damage, and scoped
 PR07 geometry, parryability, slow-time and vertical-spread inputs including tuning-only native-hit
-preservation. For #174 they pin PR14 raw orb damage persistence, raw-only scaling and explicit `hitData` precedence for both native directions, and the absence of a takeover when PR14 has no damage inputs; generated projectile tuning is recorded separately in [prayer-runtime-tuning-in-game-verification.md](prayer-runtime-tuning-in-game-verification.md#pr14-generated-projectile-inputs-ticket-174). They do not load Unity, execute Harmony, run the real
-coroutines, or observe screen-freeze/storm timing or PR03 beam or PR14 orb hits in the game. A green
+preservation. For #172 they pin PR09's typed generated-area inputs, raw `runtimeTuning.pr09.damage` precedence, explicit `hitData` masking (including zero and multiplier-only), neither-input fallback, generated-owner scope/isolation/capture/restore and lost-owner diagnostics at the spec/fake-host layer; they also execute the production PR09 hit-construction helpers with real `Hit` objects and explicit stat inputs, proving that a masked raw area write does not leak into the built hit. For #174 they pin PR14 raw orb damage persistence, raw-only scaling and explicit `hitData` precedence for both native directions, and the absence of a takeover when PR14 has no damage inputs; generated projectile tuning is recorded separately in [prayer-runtime-tuning-in-game-verification.md](prayer-runtime-tuning-in-game-verification.md#pr14-generated-projectile-inputs-ticket-174). They do not load Unity, execute Harmony, run the real
+coroutines, or observe screen-freeze/storm timing, PR09 generated-area timing, PR03/PR09 beam/storm hits or PR14 orb hits in the game. A green
 `dotnet test` run and a Release build are not in-game evidence and must not be reported as such.
 
 ## What only the live game can establish
@@ -34,11 +34,34 @@ Static facts from the decompiled game source (read-only evidence, not an execute
 - `BossAreaSummonAttack.OnStart` creates its pool from `poolSize` before any cast scope. The custom
   route never writes `poolSize`; a derived value that differs from the live pool is diagnosed as a
   reach gap rather than globally written.
+- PR09 storm areas are generated `BossSpawnedAreaAttack` objects. Untuned, the exported area prefab
+  has `DamageAmount: 20`, `timeBetweenTicks: 0.12`, `loopSeconds: 0.5`, and `unavoidable: true`,
+  and the native route scales the hit by PSM. `runtimeTuning.pr09` supplies only nullable typed
+  `damage`, `timeBetweenTicks`, `loopSeconds`, and `unavoidable` for these areas; the dead effect
+  fields `beansCount`, `randMaxX`, `randMaxY`, and `DamageAmount` are neither read nor written.
+  Effective area inputs are applied only at native `OnObjectReuse` inside a PR09 generated-area
+  scope (native `InstantiateArea` or the custom spawn path's synchronous `ReuseObject`), captured
+  per live owner before writing, updated at that owner's next reuse, and restored dirty on release.
+- PR09 raw damage is the published `runtimeTuning.pr09.damage` input, applied by the port to
+  `spec.PR09` in `SyncHitRoutes` through the shared precedence rule. With raw `damage` and no
+  Values `hitData`, `FinalDamage = damage × PSM`. An explicit non-null `hitData`, including
+  explicit zero or multiplier-only content, masks raw. With neither raw `damage` nor explicit
+  `hitData`, `FinalDamage` is null; the actual custom hit path calls
+  `CreatePR09GeneratedAreaHit`/`CreateHitWithFallback`, which uses the generated-owner ledger's
+  captured original `DamageAmount` (20 for a fresh area) at strength 1, unscaled. Even when raw
+  `damage` is set, its generated-area input also writes the effective native area `DamageAmount`
+  (30); the hit override is the final raw-only `damage × PSM`. If explicit efficiency-only or
+  `finalMultiplier`-only `hitData` masks that raw tuning input, the native area still carries 30,
+  but the actual built hit uses the captured original 20 at strength 1, unscaled, never the
+  intermediate `vanillaHit`'s 30. Explicit `hitValues.damageAmount` and non-null `FinalDamage`
+  retain precedence over the fallback.
 
-The live checks below must confirm Harmony discovery, the real `PrayerUse` controller bindings,
-observable PR07 slow-time and PR09 storm timing during the active Prayer, restoration after the
+The live checks below must confirm Harmony discovery, the real `PrayerUse` and generated-area
+bindings, observable PR07 slow-time and PR09 storm timing during the active Prayer, observable
+PR09 generated-area damage/tick/loop/unavoidability and raw hit precedence, restoration after the
 cast and after deactivate/revert, no lingering override for another consumer, and the actual
-`poolSize` diagnostic without mutation.
+`poolSize` diagnostic without mutation. Coroutine timing and Harmony ordering remain unobserved
+until these live checks run.
 
 ## Prerequisites and local probe patches
 
@@ -294,7 +317,7 @@ executed run):
   carrying only efficiency/multiplier fields; an explicit hitData or omitted raw input leaves the
   entry's seeded efficiency and meaning untouched. If neither raw nor `hitData` supplies an
   effective input, `FinalDamage` stays null and `CreateHit(originalHit)` keeps the fresh prefab's
-  40 at strength 1, unscaled. This #170 document records PR03's contract: its three-argument
+  40 at strength 1, unscaled. PR09 also uses the shared contract in this build: `SyncHitRoutes` calls it with the published typed `runtimeTuning.pr09.damage` and the explicit Values `hitData` mask; raw-only pins efficiency to 1 and gives `damage × PSM`, while explicit `hitData` (including zero or multiplier-only) masks raw and leaves the existing fallback handling unchanged. This #170 document records PR03's contract: its three-argument
   effective raw-only form pins efficiency to 1 and gives `rawDamage × PSM` (raw 40 at PSM 2.5
   gives 100); explicit hitData or omitted raw leaves PR03's seeded efficiency and all fallbacks
   unchanged. PR14 also calls the three-argument helper after composing from its native `weaponHit`, giving undamped `rawDamage × PSM` for effective raw-only input; its raw/hitData precedence is checked in its route below. Since #173 the shared precedence also supports a four-argument route-efficiency
@@ -302,7 +325,7 @@ executed run):
   `Amount × (1 + 0.5 × (PSM − 1))` (raw 210 gives 315 at PSM 2 and 420 at PSM 3; raw zero is
   effective). PR03's efficiency-1 contract and tests are unchanged, and the PR03 probe below
   does not change PR12's independent route-efficiency contract or its PENDING #175 live evidence.
-  PR07 and PR09 remain unwired in this delivery and keep their existing hitData handling and legacy fallbacks.
+  PR07's own raw beam route uses the shared preserving-efficiency overload as recorded below; PR03's probe does not change PR07, PR09, PR12 or PR14's independent raw-input behavior.
 - The PR03 prefix also opens a transient beam-spawn scope for generated-area runtime tuning. That
   scope is owned by [prayer-runtime-tuning-in-game-verification.md](prayer-runtime-tuning-in-game-verification.md#pr03-generated-beam-area-inputs-ticket-170)
   and is separate from this damage-precedence check.
@@ -426,11 +449,14 @@ the raw hit formula as final health loss if reduction or resistance was active.
    rawDamage omitted and hitData omitted/null must keep its native `DamageAmount` (55) unchanged
    by the Values writer, while the active route's hit remains the legacy 40. Do not describe this
    as a repair of the legacy fallback.
-3. While the PR03 raw-only probe is active, cast PR07 and PR09 and confirm their existing
-   route behavior and hit values are unchanged: those two routes remain unwired and keep their
-   legacy hitData handling and fallbacks. PR14 has its own raw input and uses the shared precedence contract as well; check its independent behavior separately under R12–R15. PR03's probe must not affect PR12's independently wired
-   raw precedence (since #173, using the route-efficiency overload with seeded `0.5`) or PR14's independently wired raw precedence. PR12's and PR14's
-   own in-game observations are PENDING for #175 and are not evidence for #170.
+3. While the PR03 raw-only probe is active, cast PR07, PR09, PR12 and PR14 and confirm their
+   existing route behavior and hit values are unchanged: the PR03 Values addition and binding
+   target only PR03, and no raw input leaks into the other four routes. PR09's own raw/area
+   inputs require a separate `runtimeTuning.pr09` publication and are not supplied by this probe.
+   PR07's raw-beam input, PR12's route-efficiency raw precedence (seeded `0.5`) and PR14's
+   native-`weaponHit`-baseline raw precedence are likewise independent; check and report each
+   under its own section and rows. Their own live observations remain PENDING for #175 and are
+   not evidence for #170.
 
 ### R11. Deactivate/revert restores native PR03 damage and repeated lifecycle stays clean
 
@@ -616,7 +642,171 @@ activating only one at a time.
    with a conflict diagnostic; after deactivating the winner, the remaining claimant
    publishes on a later pass.
 
+## PR09 raw storm-area damage and explicit hitData precedence (ticket #172)
 
+### Static evidence and scope
+
+Static evidence from the decompiled source/export and the automated spec/fake-host tests:
+
+- `runtimeTuning.pr09` accepts only optional `damage` (`float?`),
+  `timeBetweenTicks` (`float?`), `loopSeconds` (`float?`), and `unavoidable` (`bool?`).
+  Numeric values must be finite and non-negative; explicit zero or `false` is supplied,
+  `null`/omitted keeps the captured native area input. Unknown fields (including the dead effect
+  fields `beansCount`, `randMaxX`, `randMaxY`, `DamageAmount`, and `poolSize`), wrong-Prayer
+  sections, and non-Prayer targets are rejected with diagnostics and never remapped. The dead
+  effect component fields are never read or written for this reach.
+- The generated area is a `BossSpawnedAreaAttack` owned by the native PR09 storm. Its exported
+  prefab is `PenitentTarantoDivineLight.prefab` with native `DamageAmount: 20`,
+  `timeBetweenTicks: 0.12`, `loopSeconds: 0.5`, and `unavoidable: true`. Effective inputs are
+  applied at the generated area's native `OnObjectReuse` only inside a PR09 owned spawn scope
+  (custom `InstantiateLightningBoltWithCustomHit` around synchronous `PoolManager.ReuseObject`,
+  or the native private `BossAreaSummonAttack.InstantiateArea` step while the controller is the
+  live bound PR09 controller). Capture-before-write, next-reuse update without recapture, dirty
+  restoration and lost-owner pending behavior are recorded in the PR09 runtime-tuning section.
+- `PenitentDivineLightEffectValues.Read` still seeds `hitData.basePrayerDamage` from
+  `SpawnedAreaAttackDamage` (0 in the exported Penitent prefab). `PenitentDivineLightEffectValues`
+  carries the storm fields and explicit `hitData`, while `PR09ExplicitHitData` preserves whether
+  a non-null Values `hitData` object was supplied even when it contains only multiplier/efficiency
+  fields. The port calls `PrayerRawInputPrecedence.ApplyRawPrayerDamage(spec.PR09, damage,
+  PR09ExplicitHitData)` in `SyncHitRoutes` only when an active generated-area binding publishes
+  `damage`; the resulting spec is the storm `HitData`.
+- Raw-only `damage` sets `basePrayerDamage = damage` and pins `prayerBonusEfficiency = 1`, giving
+  `FinalDamage = damage × PSM`; supplied `damage: 0` gives 0. Any explicit non-null `hitData`
+  masks raw, including explicit `basePrayerDamage: 0` and `hitData` containing only
+  efficiency/multiplier fields.
+- A `damage` value supplied in `runtimeTuning.pr09` still writes the generated area's native
+  `DamageAmount` (30 in the probes) even when explicit `hitData` masks raw in the hit calculation.
+  The custom path's `component.CreateHit()` therefore produces an intermediate `vanillaHit` with
+  damage 30 at strength 1. After that, `ModHitExtensions.CreatePR09GeneratedAreaHit` resolves the
+  baseline through `PrayerRuntimeStatePort.ResolvePR09GeneratedAreaHitFallbackDamage`: while the
+  generated owner remains in the ledger bound to the published PR09 area binding, it returns the
+  `entry.Original.Damage` captured before any tuning write (20 for a fresh prefab area). It does
+  not return the tuned current field or mutate/remove the entry; without such a bound entry the
+  caller's native fallback is unchanged.
+- `HitPatchData.CreateHitWithFallback` runs the actual hit assignment with that baseline. It skips
+  untouched optional `hitValues`, uses an explicit `hitValues.damageAmount` when supplied, assigns
+  the captured fallback when `FinalDamage` is null and no explicit `hitValues.damageAmount` was
+  supplied, then assigns a non-null `FinalDamage` last. With neither raw `damage` nor explicit
+  `hitData`, `FinalDamage` is null and the built hit is the captured fresh-area 20 at strength 1
+  unscaled, rather than native `20 × PSM`. With raw `damage: 30` masked by efficiency-only or
+  `finalMultiplier`-only `hitData`, `FinalDamage` is null and the built hit is also 20 at strength 1
+  unscaled (for example at PSM 3), never the leaked 30 in the intermediate `vanillaHit`, even though
+  the native generated area still carries tuning `DamageAmount: 30`. Explicit zero damage resolves
+  `FinalDamage = 0`; explicit raw or explicit base damage resolves their stated `FinalDamage` and
+  overrides the fallback.
+- The storm controller's four captured fields remain the separate PR09 Values projection; the
+  generated-area owner inputs are not written into the dead effect or the shared storm controller.
+  `poolSize` is never written or resized; a count-derived mismatch is only diagnosed as not
+  meeting runtime-effective reach.
+
+### Local PR09 raw/area probes
+
+Use the same Release deployment, `ModLog`, save owning PR09, local-only uncommitted probes, and
+no-hot-reload rules as the PR09 timing probes above. Keep the native controller and generated-area
+baselines (`seconds`, `offset`, `totalAreas`, `distanceBetweenAreas`, `poolSize`, and the area
+prefab's `20 / 0.12 / 0.5 / true`) recorded before activation. Extend separate PR09 Values
+probes with an independent `runtimeTuning` block; activate only one probe at a time:
+
+```json
+"runtimeTuning": {
+  "pr09": {
+    "damage": 30
+  }
+}
+```
+
+Create variants (each in a separate local probe, never committed or shipped):
+
+| Variant | PR09 inputs | Expected hit damage (static arithmetic) |
+| --- | --- | --- |
+| Raw only | `runtimeTuning.pr09.damage: 30`, no Values `hitData` | `30 × PSM`; generated area native `DamageAmount` becomes 30 |
+| Raw zero | `runtimeTuning.pr09.damage: 0`, no Values `hitData` | `0`; generated area `DamageAmount` becomes 0 |
+| Explicit hitData damage | `damage: 30`, `hitData: { "basePrayerDamage": 70, "prayerBonusEfficiency": 0.5 }` | `70 × (1 + 0.5 × (PSM − 1))` (for example PSM 3 → 140); raw masked |
+| Explicit hitData zero | `damage: 30`, `hitData: { "basePrayerDamage": 0 }` | `0`; raw masked |
+| hitData multiplier-only | `damage: 30`, `hitData: { "prayerBonusEfficiency": 0.5 }` (or only `finalMultiplier`) | `FinalDamage` null → captured original fresh-area 20 at strength 1 unscaled is the built hit; native area `DamageAmount` remains 30 |
+| Only non-damage area inputs | omit `damage`, set `timeBetweenTicks`/`loopSeconds`/`unavoidable`; omit `hitData` | `FinalDamage` null → captured original fresh-area 20 unscaled is the built hit; other supplied area inputs still apply |
+| Neither input | omit `damage` and omit `hitData` | `FinalDamage` null → captured original fresh-area 20 unscaled is the built hit, matching the prior active-route legacy fallback rather than native `20 × PSM` |
+
+Measure at the hit boundary created for the generated area before target defenses/status
+processing, or record a controlled target reduction and keep it constant. The table is static
+arithmetic plus automated fake-host evidence, not observed live results. Coroutine timing,
+Harmony ordering, and real native/custom spawn differences remain PENDING.
+
+### R12. Raw-only PR09 damage reaches the generated-area hit and scales with PSM
+
+1. With no probe active, cast PR09 and record the native generated-area hit before target
+   defenses at the recorded live PSM (expected native `20 × PSM`) and the controller's four
+   baselines. Confirm the dead `PenitentDivineLightEffect` fields remain at their serialized
+   values (`beansCount: 4`, `randMaxX: 10`, `randMaxY: 5`, `DamageAmount: 30`).
+2. Activate a raw-only PR09 probe (`runtimeTuning.pr09.damage: 30`) and cast PR09. Confirm the
+   generated `BossSpawnedAreaAttack` receives native `DamageAmount: 30` inside the PR09 scope,
+   and the hit built by the custom path is `30 × PSM` (for example PSM 2.5 → 75), not native
+   `20 × PSM`, not `30` unscaled, and not the dead effect's 30 as a persistent write.
+3. Repeat with `damage: 0` and confirm explicit zero is accepted and the hit is 0, without
+   omission fallback to 20. Record PSM, observed hit value, area field, exact probe JSON and any
+   target-reduction limitation.
+
+### R13. Explicit PR09 hitData masks raw including zero and multiplier-only
+
+1. With `runtimeTuning.pr09.damage: 30` and explicit Values
+   `hitData: { "basePrayerDamage": 70, "prayerBonusEfficiency": 0.5 }`, cast PR09 at the recorded
+   PSM. Confirm the hit follows `70 × (1 + 0.5 × (PSM − 1))` (for example PSM 3 → 140), not
+   `30 × PSM`; confirm the generated area's native `DamageAmount` still reflects the supplied
+   generated-area `damage` input, proving the hit mask did not suppress the native area input.
+2. With explicit `hitData.basePrayerDamage: 0` and `damage: 30`, confirm the hit is 0 and raw
+   does not leak through. With explicit multiplier-only `hitData` (for example
+   `prayerBonusEfficiency: 0.5` or only `finalMultiplier`, with no `basePrayerDamage`) and
+   `damage: 30`, confirm `FinalDamage` is null and the built hit is the captured fresh-area
+   original 20 at strength 1 unscaled, not the intermediate `vanillaHit`'s tuned 30 even at a PSM
+   other than 1. The native area's `DamageAmount` may still read 30; record the area field and
+   actual hit separately. Do not infer a live multiplier result from static source if
+   instrumentation cannot observe it.
+3. Compare against the raw-only and neither-input runs at the same PSM and recorded target
+   conditions. If a live observation contradicts the static expectation, record the observed
+   value and mismatch instead of rewriting the expectation.
+
+### R14. Neither PR09 input keeps the legacy unscaled fresh-area result
+
+1. Activate a PR09 Values probe omitting both `runtimeTuning.pr09.damage` and Values `hitData`
+   (the effect addition still activates the route). Cast PR09 and confirm the generated fresh
+   area hit remains 20 at strength 1 unscaled by PSM, matching the prior active-route fallback
+   rather than native `20 × PSM`.
+2. Add only non-damage typed area inputs (`timeBetweenTicks`, `loopSeconds`, `unavoidable`) and
+   omit `damage` and `hitData`. Confirm those area fields are effective on the generated area
+   while the hit still remains the legacy 20 unscaled. Deactivate and confirm native behavior
+   resumes.
+
+### R15. Deactivate/revert restores PR09 native areas and repeated lifecycle is clean
+
+1. With raw/area PR09 tuning active and a generated area observed, deactivate the probe in a
+   level. Inspect a still-live owner for dirty-only restoration of its captured native inputs
+   (`DamageAmount` back to 20 and each changed tick/loop/unavoidability input back to its captured
+   original), and confirm the publication is gone so later reuse does not reinject values. Do not
+   claim restoration for an owner you cannot observe; record it as not exercised/PENDING.
+2. Cast PR09 with no probe active: confirm native `20 × PSM` returns and no lingering raw hit,
+   `damage`, tick, loop or unavoidability override appears. Repeat activate/deactivate three
+   times and confirm the input is applied once per active period with no accumulation or
+   duplicate diagnostic. Change level or reload while active and confirm a recreated target/area
+   is captured afresh or reported runtime-pending if the old owner is unreachable.
+
+### R16. Scope isolation, validation and lost-owner pending boundaries
+
+1. With valid PR09 runtime tuning active, cast PR03 and trigger ordinary boss attacks that use
+   `BossSpawnedAreaAttack`. Confirm their native behavior and area fields are unchanged, no host
+   read/write is attributed to them, and PR09's controller/custom spawn and native instantiate
+   scopes do not cross a coroutine yield. With PR03 beam tuning active, cast PR09 and confirm the
+   same isolation in the other direction.
+2. Inspect `ModLog` for a `pr09` section on another Prayer (for example PR03), on a non-Prayer
+   item, and with unknown fields including `poolSize`, `beansCount`, `randMaxX`, `randMaxY`, or
+   `DamageAmount`. Expect diagnostics naming PR09 ownership, `runtime tuning is valid only on a
+   native Prayer`, or `unsupported PR09 runtime tuning field(s)` as applicable; no alias or
+   remapping, no host write, and unchanged generated areas. Use negative/non-finite values for
+   `damage`, `timeBetweenTicks`, or `loopSeconds` and expect the finite/non-negative diagnostic.
+3. With PR09 count increased so the derived pool differs (for example 30), confirm the existing
+   reach diagnostic appears and `poolSize`/the live pool are unchanged. If a naturally lost
+   generated area can be observed at release, record the diagnostic naming `PR09`, the storm-area
+   state, and `runtime result is pending.`; live owners must still restore while the result is
+   pending. Do not manufacture loss by editing save data; record PENDING if unobservable.
 
 ## PR14 raw orb damage and explicit hitData precedence (ticket #174) {#pr14-raw-orb-damage-and-explicit-hitdata-precedence-ticket-174}
 
@@ -791,6 +981,11 @@ substitutes for this table.
 | R14 (PR07) | PR07 with neither raw nor hitData keeps the legacy unscaled fresh attack-component result; other Prayer hit routes unchanged | **PENDING** — not run |
 | R15 (PR07) | PR07 deactivate/revert removes rawDamage and restores native damage; scoped typed geometry/parry/slow-time/spread observed with restore; next-use/idempotence/recreation/conflict clean | **PENDING** — not run |
 | M1-M4 (#171/#175) | PR07 typed controller geometry, slow time, parryability, vertical spread, tuning-only native-hit preservation, Values composition, restoration, validation and lost owner in live play (runtime-tuning document) | **PENDING** — not run |
+| R12 (PR09) | PR09 raw-only `runtimeTuning.pr09.damage` writes generated-area native `DamageAmount` and hit is `damage × PSM`; raw zero yields 0; dead effect fields untouched | **PENDING** — not run |
+| R13 (PR09) | Explicit PR09 Values `hitData` masks raw: damage/multiplier follow hitData, explicit zero yields 0, multiplier-only actual built hit is captured fresh-area 20 unscaled (never the tuned raw 30); native area input still reflects tuning | **PENDING** — not run |
+| R14 (PR09) | PR09 omitting raw damage and hitData keeps fresh-area 20 unscaled; non-damage area inputs still apply without turning into raw hit damage | **PENDING** — not run |
+| R15 (PR09) | PR09 deactivate/revert dirty-restores live generated-area inputs and resumes native `20 × PSM`; repeated cycles and recreated target behave cleanly | **PENDING** — not run |
+| R16 (PR09) | PR09 scopes isolate PR03/boss/other consumers and do not cross yields; validation/pool diagnostics behave; lost owners restore live owners and report pending | **PENDING** — not run |
 | R12 (PR14) | PR14 raw-only persists on new/recreated effect and both orb directions hit `rawDamage × PSM`; raw zero persists and hits 0 | **PENDING** — not run |
 | R13 (PR14) | Explicit PR14 hitData masks raw: damage/multiplier follow hitData for both directions, explicit zero hits 0, multiplier-only without base damage keeps native fallback | **PENDING** — not run |
 | R14 (PR14) | PR14 with neither raw nor hitData keeps native vanilla `18 × PSM` on both directions; omitted raw does not rewrite native component | **PENDING** — not run |
@@ -817,4 +1012,19 @@ foreign-session and direct-route isolation that preserves the paired contributio
 reapply updates, next-use/deferred release/idempotence, conflicts and lost-controller pending),
 the updated `PreservingEfficiencyAppliesRawOnlyUnderTheSamePrecedenceDecision` fact in
 `PrayerRawInputPrecedenceTests.cs`, and the updated unknown-section test in
-`PrayerRuntimeTuningTests.cs`. For ticket #174, the Release run also covers `PR14RawOrbValuesTests.cs` (rawDamage JSON round-trip, write/capture/restore on new or recreated effects, raw-only scaling on both native directions, explicit hitData damage/multiplier/zero precedence, and exact neither-input native fallback) and the fake-host generated-projectile coverage listed in the runtime-tuning verification document. Those results are automated evidence only. No live game run or deployment was performed for ticket #160, #170, #171 or #174; #171 live scoped evidence and #174 live orb evidence are deferred to #175, and all R1–R15, PR14 and M1-M4 rows remain PENDING.
+`PrayerRuntimeTuningTests.cs`. For ticket #172, the Release run also covers
+`Blasphemous.Framework.Stats.Tests/PR09RawStormAreaInputsTests.cs` (storm Values round-trip and
+nullable omission, typed runtime tuning validation/ownership/unknown fields, raw-only precedence,
+explicit `hitData` including zero/multiplier-only, native area input writes, legacy neither-input
+behavior, partial `hitValues` (no `attackingEntity`) applying explicit `damageAmount: 12` ahead of the fallback, and actual `Hit` construction through the production `CreatePR09GeneratedAreaHit` /
+`CreateHitWithFallback` helpers with real `Hit` objects and explicit PSM/base damage inputs:
+raw-only 30 at PSM 2.5 → 75; explicit base 70/efficiency 0.5 at PSM 3 → 140; explicit zero → 0;
+efficiency-only and `finalMultiplier`-only at PSM 3 → captured 20, never the tuned area 30;
+next-use idempotence without recapture and dirty area restoration → native 20) and
+`PR09GeneratedAreaOwnerBindingTests.cs` (publication without immediate write,
+scoped capture-before-write, next-reuse update without recapture, multiple identity-keyed areas,
+PR03/boss isolation, dirty restoration, conflicts, recreation and lost-owner pending diagnostics).
+The actual-hit checks instantiate the real `Hit` type
+and call the production hit-data/hit-extension helpers with explicit stat inputs; they do not execute
+Unity, Harmony, the coroutine, or the game's live stat singletons.
+For ticket #174, the Release run also covers `PR14RawOrbValuesTests.cs` (rawDamage JSON round-trip, write/capture/restore on new or recreated effects, raw-only scaling on both native directions, explicit hitData damage/multiplier/zero precedence, and exact neither-input native fallback) and the fake-host generated-projectile coverage listed in the runtime-tuning verification document. Those results are automated evidence only. No live game run or deployment was performed for ticket #160, #170, #171, #172 or #174; #171 live scoped evidence, #172 PR09 raw storm/generated-area evidence and #174 live orb evidence are deferred to #175, and all R1–R16, PR14 and M1-M4 rows remain PENDING.

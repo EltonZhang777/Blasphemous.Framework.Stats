@@ -22,6 +22,9 @@ internal sealed class TestMod : BlasMod
     internal bool RelicBellPatchRegistrationCallReturned { get; private set; }
     internal RelicGateScenario RelicGateHarness { get; }
     private ModServiceProvider? _statsPatchProvider;
+    internal UnityRelicFieldVerificationIO RelicFieldIO { get; }
+    internal RelicFieldVerificationSession RelicFieldHarness { get; }
+    internal RelicEffectVerificationSession RelicEffectHarness { get; }
 
     internal TestMod()
         : base(ModInfo.ModId, ModInfo.ModName, ModInfo.ModAuthor, ModInfo.ModVersion)
@@ -31,6 +34,9 @@ internal sealed class TestMod : BlasMod
         RelicBellHarness = new RelicBellVerificationSession(
             new UnityRelicBellVerificationIO(), ModInfo.ModId, RelicBellInvalidCarrier);
         RelicGateHarness = new RelicGateScenario(new UnityRelicGateScenarioIO(), RequestRelicGatePatch, ModInfo.ModId);
+        RelicFieldIO = new UnityRelicFieldVerificationIO();
+        RelicFieldHarness = new RelicFieldVerificationSession(RelicFieldIO, ModInfo.ModId);
+        RelicEffectHarness = new RelicEffectVerificationSession(new UnityRelicEffectVerificationIO(), ModInfo.ModId);
     }
 
     protected override void OnInitialize()
@@ -43,6 +49,7 @@ internal sealed class TestMod : BlasMod
         _statsPatchProvider = provider;
         provider.RegisterCommand(new Commands.TestModCommand(this));
         RelicGateHarness.RegisterStaticPatches();
+        RelicFieldIO.Register(provider);
         Registrations = TestModRegistrations.Register(provider, this, ProbeJournal.Shared);
         JsonPatch.Register(provider, this);
         // Public registration only; activation stays manual and external. The invalid carrier starts

@@ -40,6 +40,14 @@
              Link="TestModHarness\RelicGateScenario.cs" />
     <Compile Include="..\Blasphemous.Framework.Stats.TestMod\RelicVerification\RelicEffectScenarioModel.cs"
              Link="TestModHarness\RelicEffectScenarioModel.cs" />
+    <Compile Include="..\Blasphemous.Framework.Stats.TestMod\RelicVerification\ProbeVerificationJson.cs"
+             Link="TestModHarness\ProbeVerificationJson.cs" />
+    <Compile Include="..\Blasphemous.Framework.Stats.TestMod\RelicVerification\RelicFieldVerificationModel.cs"
+             Link="TestModHarness\RelicFieldVerificationModel.cs" />
+    <Compile Include="..\Blasphemous.Framework.Stats.TestMod\RelicVerification\RelicEffectVerificationModel.cs"
+             Link="TestModHarness\RelicEffectVerificationModel.cs" />
+    <Compile Include="..\Blasphemous.Framework.Stats.TestMod\RelicVerification\RelicVerificationCommandLine.cs"
+             Link="TestModHarness\RelicVerificationCommandLine.cs" />
   </ItemGroup>
 
 </Project>

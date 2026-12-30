@@ -12,6 +12,9 @@ internal static class PrayerRuntimeGates
     internal const string PR04DrainState = "equipped-sword Life-drain coefficient";
     internal const string PR201Id = "PR201";
     internal const string PR201UnequipDisposalState = "unequip-time portal-disposal gate";
+    internal const string PR201PortalRuntimeState =
+        "portal placement offsets, base strength, damage factor and area-summon inputs";
+    internal const float PR201NativeDamageFactor = 0.5f;
     internal const string PR202Id = "PR202";
     internal const string PR202GrabSuppressionState = "grab-suppression gate";
     internal const string PR07Id = "PR07";
@@ -166,5 +169,65 @@ internal static class PrayerRuntimeGates
         bool? publishedOverride)
     {
         return !ResolvePR201EquippedForUnequipCheck(nativeEquipped, publishedOverride);
+    }
+
+    /// <summary>
+    /// Whether a signed PR201 placement offset is finite. Negative offsets are meaningful because
+    /// native <c>PrayerMiriam</c> adds the vertical value and applies a facing-dependent sign to
+    /// the horizontal value.
+    /// </summary>
+    internal static bool IsValidPR201Offset(float value)
+    {
+        return !float.IsNaN(value) && !float.IsInfinity(value);
+    }
+
+    /// <summary>
+    /// Whether a PR201 strength, damage-factor, duration or spacing input is finite and
+    /// non-negative. Zero is supplied and no balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR201PortalInput(float value)
+    {
+        return !float.IsNaN(value)
+            && !float.IsInfinity(value)
+            && value >= 0f;
+    }
+
+    /// <summary>
+    /// Whether a PR201 portal area count is non-negative. The native field is an integer and the
+    /// pool is sized once at native start, so this validates the count only.
+    /// </summary>
+    internal static bool IsValidPR201AreaCount(int value)
+    {
+        return value >= 0;
+    }
+
+    /// <summary>
+    /// Formats a PR201 numeric input invariantly for diagnostics.
+    /// </summary>
+    internal static string FormatPR201Value(float value)
+    {
+        return value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Resolves the factor substituted for the literal <c>0.5f</c> in native
+    /// <c>MiriamPortalPrayerAttack.CreateHit</c>. Omission deliberately returns that literal.
+    /// </summary>
+    internal static float ResolvePR201PortalDamageFactor(float? publishedOverride)
+    {
+        return publishedOverride ?? PR201NativeDamageFactor;
+    }
+
+    /// <summary>
+    /// Pure numerical form of the native optional-stunt portal hit. It uses the portal's final
+    /// Strength and the shared Penitent final damage multiplier as read-only inputs; neither
+    /// global multiplier is written, and no damage type or target selection enters this formula.
+    /// </summary>
+    internal static float ComputePR201PortalHitDamage(
+        float portalStrengthFinal,
+        float sharedPenitentDamageMultiplierFinal,
+        float effectiveDamageFactor)
+    {
+        return portalStrengthFinal * sharedPenitentDamageMultiplierFinal * effectiveDamageFactor;
     }
 }

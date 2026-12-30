@@ -195,6 +195,56 @@ internal interface IPrayerRuntimeHost
         PR101GuardianFields fields);
 
     /// <summary>
+    /// Reads the native placement offsets from a live PR201 Prayer target.
+    /// </summary>
+    PR201PlacementState ReadPR201PlacementState(object prayerTarget);
+
+    /// <summary>
+    /// Writes only the supplied native PR201 placement offsets on a live Prayer target.
+    /// </summary>
+    void WritePR201PlacementState(
+        object prayerTarget,
+        PR201PlacementState state,
+        PR201PlacementFields fields);
+
+    /// <summary>
+    /// Restores captured native placement offsets on a live PR201 Prayer target.
+    /// </summary>
+    void RestorePR201PlacementState(
+        object prayerTarget,
+        PR201PlacementState original,
+        PR201PlacementFields fields);
+
+    /// <summary>
+    /// Whether a captured generated portal handle still reaches the same live
+    /// <c>MiriamPortalPrayer</c> and its native behaviour and pillar.
+    /// </summary>
+    bool IsPR201PortalAlive(object generatedOwner);
+
+    /// <summary>
+    /// Reads the original numeric inputs of a generated PR201 portal. The native hit factor is
+    /// reported as the literal <c>0.5</c> because it is not stored on the portal.
+    /// </summary>
+    PR201PortalState ReadPR201PortalState(object generatedOwner);
+
+    /// <summary>
+    /// Writes only the supplied generated PR201 portal inputs. The damage factor is consumed by
+    /// the native hit creation and therefore has no persistent field to write.
+    /// </summary>
+    void WritePR201PortalState(
+        object generatedOwner,
+        PR201PortalState state,
+        PR201PortalFields fields);
+
+    /// <summary>
+    /// Restores captured original numeric inputs on a live generated PR201 portal.
+    /// </summary>
+    void RestorePR201PortalState(
+        object generatedOwner,
+        PR201PortalState original,
+        PR201PortalFields fields);
+
+    /// <summary>
     /// Whether an effect handle belongs to a tracked external C# host. Tracked hosts are never
     /// captured, cleared, or restored by Prayer residue reconciliation.
     /// </summary>
@@ -481,4 +531,121 @@ internal enum PR101GuardianFields
     FollowDistanceMax = 16,
     FollowDistance = FollowDistanceMin | FollowDistanceMax,
     All = BaseStrength | ActionCooldown | AttackDistance | FollowDistance,
+}
+
+/// <summary>
+/// Captured native placement offsets of the Prayer that creates PR201's portal.
+/// </summary>
+internal sealed class PR201PlacementState
+{
+    internal float VerticalOffset;
+    internal float HorizontalOffset;
+
+    internal PR201PlacementState Copy()
+    {
+        return new PR201PlacementState
+        {
+            VerticalOffset = VerticalOffset,
+            HorizontalOffset = HorizontalOffset,
+        };
+    }
+}
+
+/// <summary>
+/// The numeric inputs of one generated PR201 portal. The portal is identified by reference,
+/// never by prefab name or a pooled id. The damage factor has no native storage field.
+/// </summary>
+internal sealed class PR201PortalState
+{
+    internal float BaseStrength;
+    internal float DamageFactor;
+    internal int AreaCount;
+    internal float AreaDuration;
+    internal float AreaSpacing;
+
+    internal PR201PortalState Copy()
+    {
+        return new PR201PortalState
+        {
+            BaseStrength = BaseStrength,
+            DamageFactor = DamageFactor,
+            AreaCount = AreaCount,
+            AreaDuration = AreaDuration,
+            AreaSpacing = AreaSpacing,
+        };
+    }
+}
+
+/// <summary>
+/// Effective PR201 numeric tuning. A null field omits that override; zero is supplied.
+/// </summary>
+internal sealed class PR201PortalOverride
+{
+    internal float? VerticalOffset;
+    internal float? HorizontalOffset;
+    internal float? BaseStrength;
+    internal float? DamageFactor;
+    internal int? AreaCount;
+    internal float? AreaDuration;
+    internal float? AreaSpacing;
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return VerticalOffset.HasValue
+                || HorizontalOffset.HasValue
+                || BaseStrength.HasValue
+                || DamageFactor.HasValue
+                || AreaCount.HasValue
+                || AreaDuration.HasValue
+                || AreaSpacing.HasValue;
+        }
+    }
+
+    internal bool HasPlacementValue
+    {
+        get { return VerticalOffset.HasValue || HorizontalOffset.HasValue; }
+    }
+
+    internal bool SameAs(PR201PortalOverride other)
+    {
+        if (other == null)
+            return false;
+
+        return VerticalOffset == other.VerticalOffset
+            && HorizontalOffset == other.HorizontalOffset
+            && BaseStrength == other.BaseStrength
+            && DamageFactor == other.DamageFactor
+            && AreaCount == other.AreaCount
+            && AreaDuration == other.AreaDuration
+            && AreaSpacing == other.AreaSpacing;
+    }
+}
+
+/// <summary>
+/// Bit mask of captured PR201 placement offsets written or restored in one scope.
+/// </summary>
+[System.Flags]
+internal enum PR201PlacementFields
+{
+    None = 0,
+    VerticalOffset = 1,
+    HorizontalOffset = 2,
+    All = VerticalOffset | HorizontalOffset,
+}
+
+/// <summary>
+/// Bit mask of generated PR201 portal inputs written or restored on one generated owner.
+/// </summary>
+[System.Flags]
+internal enum PR201PortalFields
+{
+    None = 0,
+    BaseStrength = 1,
+    DamageFactor = 2,
+    AreaCount = 4,
+    AreaDuration = 8,
+    AreaSpacing = 16,
+    All = BaseStrength | DamageFactor | AreaCount | AreaDuration | AreaSpacing,
 }

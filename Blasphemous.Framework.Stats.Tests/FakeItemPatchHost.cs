@@ -266,6 +266,8 @@ namespace Blasphemous.Framework.Stats.Tests
         internal int FervourCost { get; set; }
         internal float EffectTime { get; set; }
         internal float RecomputedEffectTime { get; set; }
+        internal float VerticalOffset { get; set; } = 3f;
+        internal float HorizontalOffset { get; set; } = 2f;
         internal Prayer.PrayerType PrayerType { get; set; }
         internal int DecipherMax { get; set; }
         internal float PrayerDurationAddition { get; set; }

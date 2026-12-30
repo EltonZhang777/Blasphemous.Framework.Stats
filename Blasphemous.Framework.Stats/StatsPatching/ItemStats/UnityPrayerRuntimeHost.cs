@@ -9,6 +9,8 @@ using Gameplay.GameControllers.Entities;
 using Gameplay.GameControllers.Entities.Guardian;
 using Gameplay.GameControllers.Entities.Guardian.AI;
 using Gameplay.GameControllers.Effects.Player.Protection;
+using Gameplay.GameControllers.Entities.MiriamPortal;
+using Gameplay.GameControllers.Entities.MiriamPortal.AI;
 using Gameplay.GameControllers.Penitent;
 using Gameplay.GameControllers.Penitent.Abilities;
 using Gameplay.GameControllers.Penitent.Attack;
@@ -464,6 +466,96 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
         PR101GuardianFields fields)
     {
         WritePR101GuardianState(generatedOwner, original, fields);
+    }
+
+    /// <inheritdoc/>
+    public PR201PlacementState ReadPR201PlacementState(object prayerTarget)
+    {
+        PrayerMiriam prayer = (PrayerMiriam)prayerTarget;
+        return new PR201PlacementState
+        {
+            VerticalOffset = prayer.vOffset,
+            HorizontalOffset = prayer.hOffest,
+        };
+    }
+
+    /// <inheritdoc/>
+    public void WritePR201PlacementState(
+        object prayerTarget,
+        PR201PlacementState state,
+        PR201PlacementFields fields)
+    {
+        PrayerMiriam prayer = (PrayerMiriam)prayerTarget;
+        if ((fields & PR201PlacementFields.VerticalOffset) != 0)
+            prayer.vOffset = state.VerticalOffset;
+        if ((fields & PR201PlacementFields.HorizontalOffset) != 0)
+            prayer.hOffest = state.HorizontalOffset;
+    }
+
+    /// <inheritdoc/>
+    public void RestorePR201PlacementState(
+        object prayerTarget,
+        PR201PlacementState original,
+        PR201PlacementFields fields)
+    {
+        WritePR201PlacementState(prayerTarget, original, fields);
+    }
+
+    /// <inheritdoc/>
+    public bool IsPR201PortalAlive(object generatedOwner)
+    {
+        if (!(generatedOwner is MiriamPortalPrayer portal)
+            || !IsUnityAlive(portal)
+            || !IsUnityAlive(portal.Behaviour))
+        {
+            return false;
+        }
+        MiriamPortalPrayerBehaviour behaviour = portal.Behaviour;
+        return IsUnityAlive(behaviour.Pillar);
+    }
+
+    /// <inheritdoc/>
+    public PR201PortalState ReadPR201PortalState(object generatedOwner)
+    {
+        MiriamPortalPrayer portal = (MiriamPortalPrayer)generatedOwner;
+        BossAreaSummonAttack pillar = portal.Behaviour.Pillar;
+        return new PR201PortalState
+        {
+            BaseStrength = portal.Stats.Strength.Base,
+            DamageFactor = PrayerRuntimeGates.PR201NativeDamageFactor,
+            AreaCount = pillar.totalAreas,
+            AreaDuration = pillar.seconds,
+            AreaSpacing = pillar.distanceBetweenAreas,
+        };
+    }
+
+    /// <inheritdoc/>
+    public void WritePR201PortalState(
+        object generatedOwner,
+        PR201PortalState state,
+        PR201PortalFields fields)
+    {
+        MiriamPortalPrayer portal = (MiriamPortalPrayer)generatedOwner;
+        BossAreaSummonAttack pillar = portal.Behaviour.Pillar;
+        if ((fields & PR201PortalFields.BaseStrength) != 0)
+            portal.Stats.Strength.ConsoleSet(state.BaseStrength);
+        if ((fields & PR201PortalFields.AreaCount) != 0)
+            pillar.totalAreas = state.AreaCount;
+        if ((fields & PR201PortalFields.AreaDuration) != 0)
+            pillar.seconds = state.AreaDuration;
+        if ((fields & PR201PortalFields.AreaSpacing) != 0)
+            pillar.distanceBetweenAreas = state.AreaSpacing;
+        // The native hit factor is a literal consumed by CreateHit, not a field on the portal.
+        // Its attributed mask is recorded by the ledger; the Harmony helper reads the override.
+    }
+
+    /// <inheritdoc/>
+    public void RestorePR201PortalState(
+        object generatedOwner,
+        PR201PortalState original,
+        PR201PortalFields fields)
+    {
+        WritePR201PortalState(generatedOwner, original, fields);
     }
 
     /// <inheritdoc/>

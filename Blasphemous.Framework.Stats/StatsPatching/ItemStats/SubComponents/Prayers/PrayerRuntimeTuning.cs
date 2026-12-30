@@ -127,6 +127,71 @@ public sealed class PR201PrayerRuntimeTuning
     public bool? unequipPortalDisposalEnabled;
 
     /// <summary>
+    /// Optional signed vertical offset used when the native portal placement calculates its
+    /// position above the Penitent.
+    /// </summary>
+    /// <remarks>
+    /// The override is transient: it is projected only around the native position calculation
+    /// and restored before control returns to the caller. The value must be finite.
+    /// </remarks>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? verticalOffset;
+
+    /// <summary>
+    /// Optional signed horizontal offset used when the native portal placement calculates its
+    /// position beside the Penitent.
+    /// </summary>
+    /// <remarks>
+    /// The sign still depends on the Penitent's facing exactly as in the native formula. The
+    /// override is transient and the value must be finite.
+    /// </remarks>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? horizontalOffset;
+
+    /// <summary>
+    /// Optional base Strength for each generated PR201 portal entity.
+    /// </summary>
+    /// <remarks>
+    /// This replaces only the portal's own Strength base; the shared Penitent damage multiplier
+    /// is never written. The value must be finite and non-negative.
+    /// </remarks>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? portalBaseStrength;
+
+    /// <summary>
+    /// Optional replacement for the native <c>0.5</c> portal hit damage factor.
+    /// </summary>
+    /// <remarks>
+    /// The hit still belongs to the portal and still applies the shared Penitent
+    /// <c>DamageMultiplier.Final</c>. This value must be finite and non-negative.
+    /// </remarks>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? portalDamageFactor;
+
+    /// <summary>
+    /// Optional replacement for the native portal area-summon count (<c>totalAreas</c>).
+    /// </summary>
+    /// <remarks>
+    /// The value must be a non-negative whole number. It does not resize the native pool.
+    /// </remarks>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int? areaSummonCount;
+
+    /// <summary>
+    /// Optional replacement for the native portal area-summon duration in seconds
+    /// (<c>seconds</c>).
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? areaSummonDuration;
+
+    /// <summary>
+    /// Optional replacement for the native distance between portal area-summon points
+    /// (<c>distanceBetweenAreas</c>).
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? areaSummonSpacing;
+
+    /// <summary>
     /// Unknown fields are retained so the runtime port can reject them with a concrete
     /// diagnostic instead of silently treating a typo as an omission.
     /// </summary>
@@ -136,6 +201,20 @@ public sealed class PR201PrayerRuntimeTuning
     internal bool HasUnrecognizedMembers
     {
         get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal bool HasAnyNumericValue
+    {
+        get
+        {
+            return verticalOffset.HasValue
+                || horizontalOffset.HasValue
+                || portalBaseStrength.HasValue
+                || portalDamageFactor.HasValue
+                || areaSummonCount.HasValue
+                || areaSummonDuration.HasValue
+                || areaSummonSpacing.HasValue;
+        }
     }
 
     internal string DescribeUnrecognizedMembers()

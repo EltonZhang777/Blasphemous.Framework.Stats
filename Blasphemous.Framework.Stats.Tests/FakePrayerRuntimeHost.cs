@@ -30,6 +30,11 @@ namespace Blasphemous.Framework.Stats.Tests
         /// </summary>
         internal const float SharedPenitentDamageMultiplier = 1.5f;
 
+        private readonly List<PR201PlacementFields> _pr201PlacementWriteMasks = [];
+        private readonly List<PR201PlacementFields> _pr201PlacementRestoreMasks = [];
+        private readonly List<PR201PortalFields> _pr201PortalWriteMasks = [];
+        private readonly List<PR201PortalFields> _pr201PortalRestoreMasks = [];
+
         internal IReadOnlyList<string> Calls => _calls;
         internal IReadOnlyList<string> RouteCalls => _routeCalls;
         internal IReadOnlyList<string> Diagnostics => _diagnostics;
@@ -42,6 +47,12 @@ namespace Blasphemous.Framework.Stats.Tests
         internal IReadOnlyList<PR101GuardianFields> PR101WriteMasks => _pr101WriteMasks;
         internal IReadOnlyList<PR101GuardianFields> PR101RestoreMasks => _pr101RestoreMasks;
         internal int PR101ReadCount { get; private set; }
+        internal IReadOnlyList<PR201PlacementFields> PR201PlacementWriteMasks => _pr201PlacementWriteMasks;
+        internal IReadOnlyList<PR201PlacementFields> PR201PlacementRestoreMasks => _pr201PlacementRestoreMasks;
+        internal IReadOnlyList<PR201PortalFields> PR201PortalWriteMasks => _pr201PortalWriteMasks;
+        internal IReadOnlyList<PR201PortalFields> PR201PortalRestoreMasks => _pr201PortalRestoreMasks;
+        internal int PR201PlacementReadCount { get; private set; }
+        internal int PR201PortalReadCount { get; private set; }
         internal int ReadCount { get; private set; }
 
         internal FakeSwordController InstallSwordController(float lifeDrain = 0.25f)
@@ -157,6 +168,21 @@ namespace Blasphemous.Framework.Stats.Tests
         {
             if (guardian != null)
                 guardian.Alive = false;
+        }
+
+        internal FakePR201Portal InstallPR201Portal(
+            float baseStrength = 200f,
+            int areaCount = 12,
+            float areaDuration = 1f,
+            float areaSpacing = 1f)
+        {
+            return new FakePR201Portal(baseStrength, areaCount, areaDuration, areaSpacing);
+        }
+
+        internal void DestroyPR201Portal(FakePR201Portal portal)
+        {
+            if (portal != null)
+                portal.Alive = false;
         }
 
         internal void ClearRouteCalls()
@@ -557,6 +583,118 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.FollowDistanceMax = original.FollowDistanceMax;
         }
 
+        public PR201PlacementState ReadPR201PlacementState(object prayerTarget)
+        {
+            FakeItemTarget fake = ExpectLivePR201Target(prayerTarget);
+            PR201PlacementReadCount++;
+            _routeCalls.Add(
+                "read-pr201-placement:" + Format(fake.VerticalOffset) + ":" +
+                Format(fake.HorizontalOffset));
+            return new PR201PlacementState
+            {
+                VerticalOffset = fake.VerticalOffset,
+                HorizontalOffset = fake.HorizontalOffset,
+            };
+        }
+
+        public void WritePR201PlacementState(
+            object prayerTarget,
+            PR201PlacementState state,
+            PR201PlacementFields fields)
+        {
+            FakeItemTarget fake = ExpectLivePR201Target(prayerTarget);
+            _pr201PlacementWriteMasks.Add(fields);
+            _routeCalls.Add(
+                "write-pr201-placement:" + fields + ":" +
+                Format(state.VerticalOffset) + ":" + Format(state.HorizontalOffset));
+            if ((fields & PR201PlacementFields.VerticalOffset) != 0)
+                fake.VerticalOffset = state.VerticalOffset;
+            if ((fields & PR201PlacementFields.HorizontalOffset) != 0)
+                fake.HorizontalOffset = state.HorizontalOffset;
+        }
+
+        public void RestorePR201PlacementState(
+            object prayerTarget,
+            PR201PlacementState original,
+            PR201PlacementFields fields)
+        {
+            FakeItemTarget fake = ExpectLivePR201Target(prayerTarget);
+            _pr201PlacementRestoreMasks.Add(fields);
+            _routeCalls.Add(
+                "restore-pr201-placement:" + fields + ":" +
+                Format(original.VerticalOffset) + ":" + Format(original.HorizontalOffset));
+            if ((fields & PR201PlacementFields.VerticalOffset) != 0)
+                fake.VerticalOffset = original.VerticalOffset;
+            if ((fields & PR201PlacementFields.HorizontalOffset) != 0)
+                fake.HorizontalOffset = original.HorizontalOffset;
+        }
+
+        public bool IsPR201PortalAlive(object generatedOwner)
+        {
+            return generatedOwner is FakePR201Portal portal && portal.Alive;
+        }
+
+        public PR201PortalState ReadPR201PortalState(object generatedOwner)
+        {
+            FakePR201Portal fake = ExpectLivePR201Portal(generatedOwner);
+            PR201PortalReadCount++;
+            _routeCalls.Add(
+                "read-pr201-portal:" + Format(fake.BaseStrength) + ":" +
+                Format(fake.DamageFactor) + ":" + fake.AreaCount + ":" +
+                Format(fake.AreaDuration) + ":" + Format(fake.AreaSpacing));
+            return new PR201PortalState
+            {
+                BaseStrength = fake.BaseStrength,
+                DamageFactor = fake.DamageFactor,
+                AreaCount = fake.AreaCount,
+                AreaDuration = fake.AreaDuration,
+                AreaSpacing = fake.AreaSpacing,
+            };
+        }
+
+        public void WritePR201PortalState(
+            object generatedOwner,
+            PR201PortalState state,
+            PR201PortalFields fields)
+        {
+            FakePR201Portal fake = ExpectLivePR201Portal(generatedOwner);
+            _pr201PortalWriteMasks.Add(fields);
+            _routeCalls.Add(
+                "write-pr201-portal:" + fields + ":" + Format(state.BaseStrength) + ":" +
+                Format(state.DamageFactor) + ":" + state.AreaCount + ":" +
+                Format(state.AreaDuration) + ":" + Format(state.AreaSpacing));
+            if ((fields & PR201PortalFields.BaseStrength) != 0)
+                fake.BaseStrength = state.BaseStrength;
+            if ((fields & PR201PortalFields.AreaCount) != 0)
+                fake.AreaCount = state.AreaCount;
+            if ((fields & PR201PortalFields.AreaDuration) != 0)
+                fake.AreaDuration = state.AreaDuration;
+            if ((fields & PR201PortalFields.AreaSpacing) != 0)
+                fake.AreaSpacing = state.AreaSpacing;
+            // DamageFactor is a hit-construction input, never a stored portal field.
+        }
+
+        public void RestorePR201PortalState(
+            object generatedOwner,
+            PR201PortalState original,
+            PR201PortalFields fields)
+        {
+            FakePR201Portal fake = ExpectLivePR201Portal(generatedOwner);
+            _pr201PortalRestoreMasks.Add(fields);
+            _routeCalls.Add(
+                "restore-pr201-portal:" + fields + ":" + Format(original.BaseStrength) + ":" +
+                Format(original.DamageFactor) + ":" + original.AreaCount + ":" +
+                Format(original.AreaDuration) + ":" + Format(original.AreaSpacing));
+            if ((fields & PR201PortalFields.BaseStrength) != 0)
+                fake.BaseStrength = original.BaseStrength;
+            if ((fields & PR201PortalFields.AreaCount) != 0)
+                fake.AreaCount = original.AreaCount;
+            if ((fields & PR201PortalFields.AreaDuration) != 0)
+                fake.AreaDuration = original.AreaDuration;
+            if ((fields & PR201PortalFields.AreaSpacing) != 0)
+                fake.AreaSpacing = original.AreaSpacing;
+        }
+
         public void ReportDiagnostic(string message)
         {
             if (!string.IsNullOrEmpty(message))
@@ -596,6 +734,25 @@ namespace Blasphemous.Framework.Stats.Tests
             if (!IsPR101GuardianAlive(generatedOwner))
                 throw new InvalidOperationException("The fake PR101 guardian is stale.");
             return (FakePR101Guardian)generatedOwner;
+        }
+
+        private FakeItemTarget ExpectLivePR201Target(object target)
+        {
+            if (!(target is FakeItemTarget fake)
+                || !fake.IsPrayer
+                || !fake.Alive
+                || fake.ItemId != PrayerRuntimeGates.PR201Id)
+            {
+                throw new InvalidOperationException("The fake PR201 Prayer target is stale or not PR201.");
+            }
+            return fake;
+        }
+
+        private FakePR201Portal ExpectLivePR201Portal(object generatedOwner)
+        {
+            if (!IsPR201PortalAlive(generatedOwner))
+                throw new InvalidOperationException("The fake PR201 portal is stale.");
+            return (FakePR201Portal)generatedOwner;
         }
 
         private static string Format(float value)
@@ -825,5 +982,28 @@ namespace Blasphemous.Framework.Stats.Tests
             float value = (masterDistance - FollowDistanceMin) / (FollowDistanceMax - FollowDistanceMin);
             return Math.Max(0f, Math.Min(1f, value));
         }
+    }
+
+    /// <summary>Reference-identified generated portal with vanilla numeric inputs.</summary>
+    internal sealed class FakePR201Portal
+    {
+        internal FakePR201Portal(
+            float baseStrength,
+            int areaCount,
+            float areaDuration,
+            float areaSpacing)
+        {
+            BaseStrength = baseStrength;
+            AreaCount = areaCount;
+            AreaDuration = areaDuration;
+            AreaSpacing = areaSpacing;
+        }
+
+        internal float BaseStrength { get; set; }
+        internal float DamageFactor { get; } = PrayerRuntimeGates.PR201NativeDamageFactor;
+        internal int AreaCount { get; set; }
+        internal float AreaDuration { get; set; }
+        internal float AreaSpacing { get; set; }
+        internal bool Alive { get; set; } = true;
     }
 }

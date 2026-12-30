@@ -40,6 +40,9 @@ internal sealed class PrayerRuntimeStatePort
         new GeneratedOwnerLedger<PR08ShieldSystemState>();
     private readonly GeneratedOwnerLedger<PR101GuardianState> _pr101GuardianOwners =
         new GeneratedOwnerLedger<PR101GuardianState>();
+    private readonly GeneratedOwnerLedger<PR201PortalState> _pr201PortalOwners =
+        new GeneratedOwnerLedger<PR201PortalState>();
+    private readonly Stack<Binding> _pr201PlacementScopes = new Stack<Binding>();
     private readonly Dictionary<object, EffectCleanupRecord> _effectCleanups =
         new Dictionary<object, EffectCleanupRecord>(ReferenceComparer.Instance);
 
@@ -322,10 +325,30 @@ internal sealed class PrayerRuntimeStatePort
     }
 
     /// <summary>
+    /// The currently published PR201 numeric inputs, or <c>null</c> when no numeric publication
+    /// (including a numeric publication subsequently narrowed to a gate only) owns PR201.
+    /// </summary>
+    internal PR201PortalOverride PR201PortalOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR201Id, out Binding binding)
+                && binding.Gate == GateKind.PR201PortalRuntime
+                    ? binding.PR201PortalOverride
+                    : null;
+        }
+    }
+
+    /// <summary>
     /// Number of live-or-captured PR101 generated guardian instances currently bound to the
     /// published PR101 override.
     /// </summary>
     internal int PR101GuardianOwnerCount => _pr101GuardianOwners.Count;
+
+    /// <summary>
+    /// Number of generated PR201 portal instances currently captured for the published owner.
+    /// </summary>
+    internal int PR201PortalOwnerCount => _pr201PortalOwners.Count;
 
     /// <summary>
     /// The controller captured for the published PR07 multishot route, or <c>null</c> when no
@@ -813,9 +836,12 @@ internal sealed class PrayerRuntimeStatePort
         if (tuning.pr201 != null
             && !string.Equals(nativeId, PrayerRuntimeGates.PR201Id, StringComparison.Ordinal))
         {
+            string pr201State = tuning.pr201.HasAnyNumericValue
+                ? PrayerRuntimeGates.PR201PortalRuntimeState
+                : PrayerRuntimeGates.PR201UnequipDisposalState;
             Reject(
                 $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR201 " +
-                $"{PrayerRuntimeGates.PR201UnequipDisposalState} tuning owned only by native Prayer " +
+                $"{pr201State} tuning owned only by native Prayer " +
                 $"`{PrayerRuntimeGates.PR201Id}`; native Prayer ids are never remapped.");
             return PrayerRuntimeApplyResult.RejectedResult;
         }
@@ -894,6 +920,11 @@ internal sealed class PrayerRuntimeStatePort
         if (tuning.pr101 != null && tuning.pr101.HasAnyValue)
         {
             return AcquirePR101Guardian(owner, target, nativeId, tuning.pr101);
+        }
+
+        if (tuning.pr201 != null && tuning.pr201.HasAnyNumericValue)
+        {
+            return AcquirePR201PortalRuntime(owner, target, nativeId, tuning.pr201);
         }
 
         if (tuning.pr201 != null && tuning.pr201.unequipPortalDisposalEnabled.HasValue)
@@ -1713,6 +1744,390 @@ internal sealed class PrayerRuntimeStatePort
         return dirty ? dirtyFields | bit : dirtyFields & ~bit;
     }
 
+    private PrayerRuntimeApplyResult AcquirePR201PortalRuntime(
+        object owner,
+        object target,
+        string nativeId,
+        PR201PrayerRuntimeTuning tuning)
+    {
+        if (!ValidatePR201Offset(nativeId, "verticalOffset", tuning.verticalOffset)
+            || !ValidatePR201Offset(nativeId, "horizontalOffset", tuning.horizontalOffset)
+            || !ValidatePR201PortalInput(nativeId, "portalBaseStrength", tuning.portalBaseStrength)
+            || !ValidatePR201PortalInput(nativeId, "portalDamageFactor", tuning.portalDamageFactor)
+            || !ValidatePR201AreaCount(nativeId, tuning.areaSummonCount)
+            || !ValidatePR201PortalInput(nativeId, "areaSummonDuration", tuning.areaSummonDuration)
+            || !ValidatePR201PortalInput(nativeId, "areaSummonSpacing", tuning.areaSummonSpacing))
+        {
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        var overrides = new PR201PortalOverride
+        {
+            VerticalOffset = tuning.verticalOffset,
+            HorizontalOffset = tuning.horizontalOffset,
+            BaseStrength = tuning.portalBaseStrength,
+            DamageFactor = tuning.portalDamageFactor,
+            AreaCount = tuning.areaSummonCount,
+            AreaDuration = tuning.areaSummonDuration,
+            AreaSpacing = tuning.areaSummonSpacing,
+        };
+        bool? requestedGate = tuning.unequipPortalDisposalEnabled;
+
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner))
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{PrayerRuntimeGates.PR201PortalRuntimeState} is already owned by another " +
+                    "active patch; the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (existing.Gate != GateKind.PR201PortalRuntime
+                && existing.Gate != GateKind.PR201UnequipPortalDisposal)
+            {
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    RecordPending(
+                        nativeId,
+                        PrayerRuntimeGates.PR201PortalRuntimeState,
+                        $"Prayer runtime state for `{nativeId}` " +
+                        $"({PrayerRuntimeGates.PR201PortalRuntimeState}) could not be kept active: " +
+                        "the patched Prayer target is destroyed or replaced; runtime result is pending.");
+                    return PrayerRuntimeApplyResult.RuntimePendingResult;
+                }
+
+                bool sameGate = existing.PR201UnequipPortalDisposalOverride == requestedGate;
+                if (existing.Gate == GateKind.PR201PortalRuntime
+                    && existing.PR201PortalOverride.SameAs(overrides)
+                    && sameGate)
+                {
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+                }
+
+                if (overrides.HasPlacementValue && existing.OriginalPR201Placement == null)
+                    existing.OriginalPR201Placement = _host.ReadPR201PlacementState(target);
+
+                existing.Gate = GateKind.PR201PortalRuntime;
+                existing.PR201PortalOverride = overrides;
+                existing.PR201UnequipPortalDisposalOverride = requestedGate;
+                return PrayerRuntimeApplyResult.PublishedResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        PR201PlacementState originalPlacement = overrides.HasPlacementValue
+            ? _host.ReadPR201PlacementState(target)
+            : null;
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            GateKind.PR201PortalRuntime,
+            null,
+            0f,
+            null,
+            requestedGate,
+            null,
+            null,
+            null,
+            overrides,
+            originalPlacement);
+        return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private bool ValidatePR201Offset(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR201Offset(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: PR201 `{fieldName}` " +
+            $"`{PrayerRuntimeGates.FormatPR201Value(value.Value)}` must be a finite number.");
+        return false;
+    }
+
+    private bool ValidatePR201PortalInput(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR201PortalInput(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: PR201 `{fieldName}` " +
+            $"`{PrayerRuntimeGates.FormatPR201Value(value.Value)}` must be a finite, " +
+            "non-negative number.");
+        return false;
+    }
+
+    private bool ValidatePR201AreaCount(string nativeId, int? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR201AreaCount(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: PR201 `areaSummonCount` " +
+            $"`{value.Value}` must be a non-negative integer.");
+        return false;
+    }
+
+    /// <summary>
+    /// Synchronizes the generated portal owned by PR201 with the inputs the next native read or
+    /// spawn is about to consume. The first observation captures the instance by reference; each
+    /// write is limited by <paramref name="eligibleFields"/>, so the hit factor and area-summon
+    /// inputs take effect only at their owning native reads.
+    /// </summary>
+    internal bool SynchronizePR201Portal(object generatedOwner, PR201PortalFields eligibleFields)
+    {
+        if (generatedOwner == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR201Id, out Binding binding)
+            || binding.Gate != GateKind.PR201PortalRuntime
+            || binding.PR201PortalOverride == null)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR201PortalAlive(generatedOwner))
+        {
+            if (_pr201PortalOwners.Remove(generatedOwner, out GeneratedOwnerLedger<PR201PortalState>.Entry lost)
+                && ReferenceEquals(lost.Publication, binding))
+            {
+                RecordPending(
+                    PrayerRuntimeGates.PR201Id,
+                    PrayerRuntimeGates.PR201PortalRuntimeState,
+                    $"Prayer runtime state for `{PrayerRuntimeGates.PR201Id}` " +
+                    $"({PrayerRuntimeGates.PR201PortalRuntimeState}) could not be kept active: " +
+                    "a generated portal owner is destroyed, replaced, or unreachable; " +
+                    "runtime result is pending.");
+            }
+            return false;
+        }
+
+        if (!_pr201PortalOwners.TryGet(generatedOwner, out GeneratedOwnerLedger<PR201PortalState>.Entry entry))
+        {
+            PR201PortalState original = _host.ReadPR201PortalState(generatedOwner);
+            entry = _pr201PortalOwners.Bind(binding, generatedOwner, original);
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            return false;
+        }
+
+        PR201PortalState desired = ComposePR201PortalState(entry.Original, binding.PR201PortalOverride);
+        PR201PortalFields fields = DiffPR201PortalState(entry.Applied, desired) & eligibleFields;
+        if (fields != PR201PortalFields.None)
+        {
+            _host.WritePR201PortalState(generatedOwner, desired, fields);
+            entry.Applied = MergePR201PortalState(entry.Applied, desired, fields);
+            entry.DirtyFields = UpdatePR201DirtyFields(
+                entry.DirtyFields,
+                entry.Original,
+                desired,
+                fields);
+        }
+        return true;
+    }
+
+    private static PR201PortalState ComposePR201PortalState(
+        PR201PortalState original,
+        PR201PortalOverride overrides)
+    {
+        PR201PortalState desired = original.Copy();
+        if (overrides.BaseStrength.HasValue)
+            desired.BaseStrength = overrides.BaseStrength.Value;
+        if (overrides.DamageFactor.HasValue)
+            desired.DamageFactor = overrides.DamageFactor.Value;
+        if (overrides.AreaCount.HasValue)
+            desired.AreaCount = overrides.AreaCount.Value;
+        if (overrides.AreaDuration.HasValue)
+            desired.AreaDuration = overrides.AreaDuration.Value;
+        if (overrides.AreaSpacing.HasValue)
+            desired.AreaSpacing = overrides.AreaSpacing.Value;
+        return desired;
+    }
+
+    private static PR201PortalState MergePR201PortalState(
+        PR201PortalState applied,
+        PR201PortalState desired,
+        PR201PortalFields fields)
+    {
+        PR201PortalState merged = applied.Copy();
+        if ((fields & PR201PortalFields.BaseStrength) != 0)
+            merged.BaseStrength = desired.BaseStrength;
+        if ((fields & PR201PortalFields.DamageFactor) != 0)
+            merged.DamageFactor = desired.DamageFactor;
+        if ((fields & PR201PortalFields.AreaCount) != 0)
+            merged.AreaCount = desired.AreaCount;
+        if ((fields & PR201PortalFields.AreaDuration) != 0)
+            merged.AreaDuration = desired.AreaDuration;
+        if ((fields & PR201PortalFields.AreaSpacing) != 0)
+            merged.AreaSpacing = desired.AreaSpacing;
+        return merged;
+    }
+
+    private static PR201PortalFields DiffPR201PortalState(
+        PR201PortalState applied,
+        PR201PortalState desired)
+    {
+        PR201PortalFields fields = PR201PortalFields.None;
+        if (applied.BaseStrength != desired.BaseStrength)
+            fields |= PR201PortalFields.BaseStrength;
+        if (applied.DamageFactor != desired.DamageFactor)
+            fields |= PR201PortalFields.DamageFactor;
+        if (applied.AreaCount != desired.AreaCount)
+            fields |= PR201PortalFields.AreaCount;
+        if (applied.AreaDuration != desired.AreaDuration)
+            fields |= PR201PortalFields.AreaDuration;
+        if (applied.AreaSpacing != desired.AreaSpacing)
+            fields |= PR201PortalFields.AreaSpacing;
+        return fields;
+    }
+
+    private static int UpdatePR201DirtyFields(
+        int dirtyFields,
+        PR201PortalState original,
+        PR201PortalState desired,
+        PR201PortalFields changed)
+    {
+        if ((changed & PR201PortalFields.BaseStrength) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR201PortalFields.BaseStrength, original.BaseStrength != desired.BaseStrength);
+        if ((changed & PR201PortalFields.DamageFactor) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR201PortalFields.DamageFactor, original.DamageFactor != desired.DamageFactor);
+        if ((changed & PR201PortalFields.AreaCount) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR201PortalFields.AreaCount, original.AreaCount != desired.AreaCount);
+        if ((changed & PR201PortalFields.AreaDuration) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR201PortalFields.AreaDuration, original.AreaDuration != desired.AreaDuration);
+        if ((changed & PR201PortalFields.AreaSpacing) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR201PortalFields.AreaSpacing, original.AreaSpacing != desired.AreaSpacing);
+        return dirtyFields;
+    }
+
+    /// <summary>
+    /// Resolves the factor consumed by native <c>MiriamPortalPrayerAttack.CreateHit</c>. A numeric
+    /// PR201 publication supplies its optional override; everything else preserves the native
+    /// literal. No game field is written.
+    /// </summary>
+    internal float ResolvePR201PortalDamageFactor()
+    {
+        float? published = null;
+        if (_bindings.TryGetValue(PrayerRuntimeGates.PR201Id, out Binding binding)
+            && binding.Gate == GateKind.PR201PortalRuntime
+            && binding.PR201PortalOverride != null)
+        {
+            published = binding.PR201PortalOverride.DamageFactor;
+        }
+        return PrayerRuntimeGates.ResolvePR201PortalDamageFactor(published);
+    }
+
+    /// <summary>
+    /// Projects PR201 placement offsets only around the native synchronous position calculation.
+    /// Returns <c>true</c> when the caller must pair this call with
+    /// <see cref="EndPR201PlacementRead"/>.
+    /// </summary>
+    internal bool TryBeginPR201PlacementRead(object prayerTarget)
+    {
+        if (prayerTarget == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR201Id, out Binding binding)
+            || binding.Gate != GateKind.PR201PortalRuntime
+            || binding.PR201PortalOverride == null
+            || !binding.PR201PortalOverride.HasPlacementValue)
+        {
+            return false;
+        }
+        if (!ReferenceEquals(binding.ItemTarget, prayerTarget) || binding.PR201PlacementDepth > 0)
+            return false;
+
+        if (!_host.IsTargetAlive(prayerTarget))
+        {
+            ForgetForRecreatedTarget(binding);
+            RecordPending(
+                PrayerRuntimeGates.PR201Id,
+                PrayerRuntimeGates.PR201PortalRuntimeState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR201Id}` " +
+                $"({PrayerRuntimeGates.PR201PortalRuntimeState}) could not project its placement " +
+                "offsets: the patched Prayer target is destroyed or unreachable; runtime result is pending.");
+            return false;
+        }
+
+        if (binding.OriginalPR201Placement == null)
+            binding.OriginalPR201Placement = _host.ReadPR201PlacementState(prayerTarget);
+
+        PR201PlacementFields fields = PR201PlacementFields.None;
+        PR201PlacementState effective = binding.OriginalPR201Placement.Copy();
+        if (binding.PR201PortalOverride.VerticalOffset.HasValue)
+        {
+            fields |= PR201PlacementFields.VerticalOffset;
+            effective.VerticalOffset = binding.PR201PortalOverride.VerticalOffset.Value;
+        }
+        if (binding.PR201PortalOverride.HorizontalOffset.HasValue)
+        {
+            fields |= PR201PlacementFields.HorizontalOffset;
+            effective.HorizontalOffset = binding.PR201PortalOverride.HorizontalOffset.Value;
+        }
+        if (fields == PR201PlacementFields.None)
+            return false;
+
+        _host.WritePR201PlacementState(prayerTarget, effective, fields);
+        binding.PR201PlacementDepth = 1;
+        binding.PR201PlacementMask = fields;
+        _pr201PlacementScopes.Push(binding);
+        return true;
+    }
+
+    /// <summary>
+    /// Ends one placement projection and restores the captured offsets even when the native
+    /// method is unwinding on an exception. A target lost before restoration is diagnosed.
+    /// </summary>
+    internal void EndPR201PlacementRead()
+    {
+        if (_pr201PlacementScopes.Count == 0)
+            return;
+
+        Binding binding = _pr201PlacementScopes.Pop();
+        if (binding.PR201PlacementDepth == 0)
+            return;
+
+        PR201PlacementFields fields = binding.PR201PlacementMask;
+        binding.PR201PlacementDepth = 0;
+        binding.PR201PlacementMask = PR201PlacementFields.None;
+        if (_host.IsTargetAlive(binding.ItemTarget))
+        {
+            _host.RestorePR201PlacementState(
+                binding.ItemTarget,
+                binding.OriginalPR201Placement,
+                fields);
+            return;
+        }
+
+        bool stillPublished = _bindings.TryGetValue(binding.NativePrayerId, out Binding current)
+            && ReferenceEquals(current, binding);
+        if (stillPublished)
+            ForgetForRecreatedTarget(binding);
+        RecordPending(
+            PrayerRuntimeGates.PR201Id,
+            PrayerRuntimeGates.PR201PortalRuntimeState,
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR201Id}` " +
+            $"({PrayerRuntimeGates.PR201PortalRuntimeState}) could not restore its transient " +
+            "placement offsets: the Prayer target is destroyed or unreachable; runtime result is pending.");
+    }
+
     private PrayerRuntimeApplyResult AcquireBooleanGate(
         object owner,
         object target,
@@ -1733,6 +2148,32 @@ internal sealed class PrayerRuntimeStatePort
 
             if (ReferenceEquals(existing.ItemTarget, target))
             {
+                if (gate == GateKind.PR201UnequipPortalDisposal
+                    && existing.Gate == GateKind.PR201PortalRuntime)
+                {
+                    if (!_host.IsTargetAlive(target))
+                    {
+                        ForgetForRecreatedTarget(existing);
+                        Reject(
+                            $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                            "destroyed or unreachable.");
+                        return PrayerRuntimeApplyResult.RejectedResult;
+                    }
+
+                    PR201PortalOverride retained = existing.PR201PortalOverride;
+                    if (existing.PR201UnequipPortalDisposalOverride == value
+                        && retained != null
+                        && !retained.HasAnyValue)
+                        return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+
+                    // This acquisition carries the complete PR201 section and no numeric value:
+                    // clear every numeric override while retaining the captured owners so dirty
+                    // native fields are reconciled on their next native read or on release.
+                    existing.PR201PortalOverride = new PR201PortalOverride();
+                    existing.PR201UnequipPortalDisposalOverride = value;
+                    return PrayerRuntimeApplyResult.PublishedResult;
+                }
+
                 if (existing.Gate != gate)
                     return PrayerRuntimeApplyResult.RejectedResult;
 
@@ -1819,6 +2260,9 @@ internal sealed class PrayerRuntimeStatePort
         if (binding.Gate == GateKind.PR101Guardian)
             return ReleasePR101GuardianOwners(binding, recreatedTarget: false);
 
+        if (binding.Gate == GateKind.PR201PortalRuntime)
+            return ReleasePR201PortalRuntime(binding, targetReachable, recreatedTarget: false);
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return PrayerRuntimeReleaseResult.RestoredResult;
 
@@ -1854,6 +2298,77 @@ internal sealed class PrayerRuntimeStatePort
         }
 
         return PrayerRuntimeReleaseResult.RestoredResult;
+    }
+
+    private PrayerRuntimeReleaseResult ReleasePR201PortalRuntime(
+        Binding binding,
+        bool targetReachable,
+        bool recreatedTarget)
+    {
+        bool placementPending = false;
+        if (binding.PR201PlacementDepth > 0)
+        {
+            PR201PlacementFields placementFields = binding.PR201PlacementMask;
+            binding.PR201PlacementDepth = 0;
+            binding.PR201PlacementMask = PR201PlacementFields.None;
+            if (targetReachable
+                && binding.OriginalPR201Placement != null
+                && _host.IsTargetAlive(binding.ItemTarget))
+            {
+                _host.RestorePR201PlacementState(
+                    binding.ItemTarget,
+                    binding.OriginalPR201Placement,
+                    placementFields);
+            }
+            else
+            {
+                placementPending = true;
+            }
+        }
+
+        List<GeneratedOwnerLedger<PR201PortalState>.Entry> entries =
+            _pr201PortalOwners.TakeEntriesFor(binding);
+        int lostOwners = 0;
+        foreach (GeneratedOwnerLedger<PR201PortalState>.Entry entry in entries)
+        {
+            if (!_host.IsPR201PortalAlive(entry.GeneratedOwner))
+            {
+                lostOwners++;
+                continue;
+            }
+
+            PR201PortalFields dirtyFields = (PR201PortalFields)entry.DirtyFields;
+            if (dirtyFields != PR201PortalFields.None)
+            {
+                _host.RestorePR201PortalState(
+                    entry.GeneratedOwner,
+                    entry.Original,
+                    dirtyFields);
+            }
+        }
+
+        if (!placementPending && lostOwners == 0)
+            return PrayerRuntimeReleaseResult.RestoredResult;
+
+        string carryPrefix = recreatedTarget
+            ? "could not be carried to a recreated Prayer target"
+            : "could not be fully restored";
+        var reasons = new List<string>();
+        if (placementPending)
+            reasons.Add("the Prayer target is destroyed or unreachable before transient placement offsets could be restored");
+        if (lostOwners == 1)
+            reasons.Add("one generated portal owner is destroyed, replaced, or unreachable");
+        else if (lostOwners > 1)
+            reasons.Add($"{lostOwners} generated portal owners are destroyed, replaced, or unreachable");
+        string diagnostic =
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR201Id}` " +
+            $"({PrayerRuntimeGates.PR201PortalRuntimeState}) {carryPrefix}: " +
+            string.Join("; ", reasons.ToArray()) + "; runtime result is pending.";
+        RecordPending(
+            PrayerRuntimeGates.PR201Id,
+            PrayerRuntimeGates.PR201PortalRuntimeState,
+            diagnostic);
+        return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
     }
 
     private PrayerRuntimeReleaseResult ReleasePR08ShieldSystemOwners(
@@ -2212,6 +2727,11 @@ internal sealed class PrayerRuntimeStatePort
         if (binding.Gate == GateKind.PR101Guardian)
         {
             ReleasePR101GuardianOwners(binding, recreatedTarget: true);
+        }
+
+        if (binding.Gate == GateKind.PR201PortalRuntime)
+        {
+            ReleasePR201PortalRuntime(binding, targetReachable: true, recreatedTarget: true);
             return;
         }
 
@@ -2277,6 +2797,8 @@ internal sealed class PrayerRuntimeStatePort
                 return PrayerRuntimeGates.PR08ShieldSystemState;
             case GateKind.PR101Guardian:
                 return PrayerRuntimeGates.PR101GuardianState;
+            case GateKind.PR201PortalRuntime:
+                return PrayerRuntimeGates.PR201PortalRuntimeState;
             default:
                 return PrayerRuntimeGates.PR04DrainState;
         }
@@ -2288,7 +2810,8 @@ internal sealed class PrayerRuntimeStatePort
         PR201UnequipPortalDisposal,
         PR202GrabSuppression,
         PR08ShieldSystem,
-        PR101Guardian
+        PR101Guardian,
+        PR201PortalRuntime
     }
 
     private PrayerEffectReconcileResult RestorePendingParts(
@@ -2409,7 +2932,9 @@ internal sealed class PrayerRuntimeStatePort
             bool? pr201UnequipPortalDisposalOverride,
             bool? pr202GrabSuppressionOverride,
             PR08ShieldSystemOverride pr08ShieldSystemOverride = null,
-            PR101GuardianOverride pr101GuardianOverride = null)
+            PR101GuardianOverride pr101GuardianOverride = null,
+            PR201PortalOverride pr201PortalOverride = null,
+            PR201PlacementState originalPR201Placement = null)
         {
             Owner = owner;
             NativePrayerId = nativePrayerId;
@@ -2422,12 +2947,14 @@ internal sealed class PrayerRuntimeStatePort
             PR202GrabSuppressionOverride = pr202GrabSuppressionOverride;
             PR08ShieldSystemOverride = pr08ShieldSystemOverride;
             PR101GuardianOverride = pr101GuardianOverride;
+            PR201PortalOverride = pr201PortalOverride;
+            OriginalPR201Placement = originalPR201Placement;
         }
 
         internal object Owner { get; }
         internal string NativePrayerId { get; }
         internal object ItemTarget { get; }
-        internal GateKind Gate { get; }
+        internal GateKind Gate { get; set; }
         internal object Controller { get; }
         internal float OriginalPR04EquippedSwordLifeDrain { get; }
         internal float? PR04EquippedSwordLifeDrainOverride { get; set; }
@@ -2435,6 +2962,10 @@ internal sealed class PrayerRuntimeStatePort
         internal bool? PR202GrabSuppressionOverride { get; set; }
         internal PR08ShieldSystemOverride PR08ShieldSystemOverride { get; set; }
         internal PR101GuardianOverride PR101GuardianOverride { get; set; }
+        internal PR201PortalOverride PR201PortalOverride { get; set; }
+        internal PR201PlacementState OriginalPR201Placement { get; set; }
+        internal int PR201PlacementDepth { get; set; }
+        internal PR201PlacementFields PR201PlacementMask { get; set; }
         internal int ScopeDepth { get; set; }
     }
 

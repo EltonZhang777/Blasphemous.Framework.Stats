@@ -1,14 +1,7 @@
 # Prayer runtime tuning (PR04, PR08, PR101, PR201 and PR202): in-game verification (PENDING)
 
 **Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
-slice (PR04, PR08, PR101, PR201 or PR202).** The automated fake-host, pure-gate and synthetic-IL tests
-prove the typed sections, validation, owned capture or boolean publication, generated-owner
-identity capture, deferred application, dirty restoration, isolation, recreation and pending
-diagnostics. They do not load Unity, run a Harmony patch, or observe any native PR04, PR08,
-PR101, PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence and must not be
-reported as such, and no runtime claim here extends beyond behavior actually observed on the
-shield instances in PR08 checks below or the guardian instances in PR101 checks below. Runtime
-tuning for other Prayers is not implemented by this slice.
+slice (PR04, PR08 shield-system/child, PR101 guardian, PR201 gates or generated-portal numerics, or PR202).** The automated fake-host, pure-gate and synthetic-IL tests prove the typed sections, validation, owned capture or boolean publication, generated-owner identity capture, deferred application, dirty restoration, isolation, recreation and pending diagnostics. They do not load Unity, run a Harmony patch, or observe any native PR04, PR08, PR101, PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence and must not be reported as such, and no runtime claim here extends beyond behavior actually observed on the shield instances in PR08 checks below, the guardian instances in PR101 checks below, or the portal/placement owners in PR201 checks below. Runtime tuning for other Prayers is not implemented by this slice.
 
 ## What only the live game can establish for PR04
 
@@ -302,6 +295,234 @@ Prayer and reason, no gate override publishes, and the native behavior remains v
 2. Without any relevant active gate probe (or with only a PR04 probe active), both native
    outcomes match vanilla and no PR201/PR202 override is published. Deactivating all probes
    returns both gates to vanilla.
+
+## PR201 generated portal numeric inputs (ticket #167)
+
+### Static evidence and scope
+
+Static evidence from the decompiled game source (read outside this repository, not executable
+evidence):
+
+- `PrayerMiriam` owns the PR201 portal. `CalculateTargetPosition` starts from the Penitent
+  position, adds `Vector3.up * vOffset`, and then adds `-hOffest` on the `Right` orientation or
+  `+hOffest` on the other orientation. `InstantiatePortal` uses that position for a fresh
+  `MiriamPortalPrayer` and for its reuse position update. `vOffset` and `hOffest` are the native
+  field spellings; the typed JSON names are `verticalOffset` and `horizontalOffset`.
+- `MiriamPortalPrayerAttack.CreateHit` builds the native hit with
+  `DamageAmount = base.EntityOwner.Stats.Strength.Final * Core.Logic.Penitent.Stats.DamageMultiplier.Final * 0.5f`.
+  It keeps `DamageArea.DamageElement.Normal`, `DamageArea.DamageType.OptionalStunt`,
+  `DestroysProjectiles = true`, the attacking portal entity and the native hit sound. This slice
+  adds no damage type, target selection, ID behavior or damage-type JSON field.
+- `MiriamPortalPrayerBehaviour.CheckAndSpawnLandingVfx`, once its native landing condition is
+  reached, calls `Pillar.SetDamageStrength(MiriamPortal.Stats.Strength.Final * Core.Logic.Penitent.Stats.DamageMultiplier.Final * 0.2f)`
+  and then `Pillar.SummonAreas(position, direction, orientation)`. The native area coroutine
+  snapshots `totalAreas` and `distanceBetweenAreas`, places the first point from `offset`, uses
+  `seconds` as its duration and the animation curve to decide each spawn. The pool is created
+  earlier from `poolSize`; this slice does not write `poolSize`, the curve, area prefabs,
+  collision settings, `offset`, or the separate native `0.2f` area strength factor.
+- The production placement adapter is a Harmony prefix/finalizer on
+  `PrayerMiriam.CalculateTargetPosition`. Its prefix writes only supplied offsets through the
+  runtime host and its finalizer restores the captured placement fields before returning, even
+  when the native method throws. The gateway itself runs no Unity position calculation; tests
+  use a fake host and model the native formula.
+- The production generated-owner adapters are a prefix on
+  `MiriamPortalPrayerAttack.CreateHit` (strength and factor publication) and a prefix on
+  `MiriamPortalPrayerBehaviour.CheckAndSpawnLandingVfx` (strength, area count, duration and
+  spacing publication). They never suppress the native methods. A transpiler on `CreateHit`
+  replaces only the `ldc.r4 0.5` literal with the port's factor resolver. Harmony, Unity and the
+  real native hit/area coroutine are not executed by the automated tests.
+
+The typed JSON section is owned only by native PR201. `verticalOffset` and `horizontalOffset`
+are nullable finite signed numbers; `portalBaseStrength`, `portalDamageFactor`,
+`areaSummonDuration` and `areaSummonSpacing` are nullable finite non-negative numbers;
+`areaSummonCount` is a nullable non-negative whole number. Omission or `null` keeps the captured
+native input, and explicit zero is supplied. The portal strength write changes only that live
+portal's `Stats.Strength` base; native `Final` calculation and the shared Penitent
+`DamageMultiplier.Final` remain in the formula. No global `DamageMultiplier` or
+`PrayerStrengthMultiplier` is written. Publication captures nothing until a native PR201
+placement/hit/area read reaches a live target or generated portal. The port keeps one original
+record per generated portal identity, so multiple live portals are independent. The existing
+`unequipPortalDisposalEnabled` bool remains ticket #162's independent `OnUpdate` gate; these
+numeric hooks do not modify `OnUpdate` or `OnRemoveEffect` disposal.
+
+### Local PR201 probe
+
+Use the same Release deployment, `ModLog`, local-only uncommitted probe, and no-hot-reload rules
+as the PR04 checks above. Example probe document:
+
+```json
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.InventoryItemStatsPatch, StatsFramework",
+  "name": "local_pr201_portal_probe",
+  "activeType": "Manually",
+  "statsPatches": [
+    {
+      "itemId": "PR201",
+      "runtimeTuning": {
+        "pr201": {
+          "verticalOffset": -1.5,
+          "horizontalOffset": 3,
+          "portalBaseStrength": 320,
+          "portalDamageFactor": 0.75,
+          "areaSummonCount": 18,
+          "areaSummonDuration": 1.5,
+          "areaSummonSpacing": 0.75
+        }
+      }
+    }
+  ]
+}
+```
+
+Keep a save where PR201 (Cantiña of the Blue Rose) is owned and can be equipped. Register,
+activate, and deactivate with `statspatch activate local_pr201_portal_probe` and
+`statspatch deactivate local_pr201_portal_probe` in a level. Create separate local probes for
+omitted, partial, zero, negative, nonfinite and wrong-type variants; competing active claims
+for PR201 are diagnosed conflicts, not stacked overrides. Never commit or ship a probe. If a
+field cannot be inspected or separated visually, record that row as not exercised rather than
+inferring a live result from the automated tests.
+
+### N1. Omitted, partial and explicit-zero inputs
+
+1. Activate probes with no `runtimeTuning`, with `pr201` absent, with `pr201: {}` and with only
+   `unequipPortalDisposalEnabled` present. Cast PR201 and observe the portal position, hit,
+   landing areas and disposal: all must match the unpatched baseline. Confirm no PR201 numeric
+   diagnostic is logged and no numeric host read or write is attributed to PR201.
+2. Use a partial probe such as `portalBaseStrength: 320` alone. Confirm only the supplied input
+   changes while placement offsets, damage factor, area count/duration/spacing and the #162
+   disposal behavior remain native. Confirm the JSON round-trip keeps omitted members omitted.
+3. Restart with explicit numeric zeros (for example `horizontalOffset: 0`,
+   `portalDamageFactor: 0`, `areaSummonCount: 0`, `areaSummonDuration: 0`,
+   `areaSummonSpacing: 0`). Confirm each is accepted as supplied rather than treated as
+   omission. Observe and record the resulting placement/hit/area behavior; do not assume an
+   unobserved game outcome from the port tests.
+
+### N2. Placement offsets are transient and follow native facing
+
+1. Activate a probe with distinct signed `verticalOffset` and `horizontalOffset` values. Cast
+   PR201 facing right and then facing left. Under a debugger or equivalent observer, compare
+   the spawned portal position with the native formula: the vertical component follows the
+   supplied vertical offset and the horizontal component is `Penitent.x - suppliedHorizontalOffset`
+   when facing right and `Penitent.x + suppliedHorizontalOffset` otherwise. Record actual
+   coordinates rather than only the portal's visible location.
+2. Inspect `PrayerMiriam.vOffset` and `PrayerMiriam.hOffest` immediately after
+   `CalculateTargetPosition` returns (and during idle/another Prayer's cast). They must hold
+   their captured originals, never the projected values. If a natural exception path is
+   observable, confirm the finalizer still restores the originals before reporting the failure.
+3. Deactivate the probe in the level and cast/reuse PR201 again. Confirm the original placement
+   offsets return. Repeat activation/deactivation and confirm no drift or stacking.
+
+### N3. Raw portal hit uses strength, the shared Penitent multiplier and the factor
+
+1. With the example probe active, cast PR201 and let the portal attack an enemy. Using a raw
+   hit/damage observer (or an equivalent debugger breakpoint before enemy defenses), confirm
+   the portal hit's `DamageAmount` follows
+   `effectivePortalStrengthFinal * Penitent.Stats.DamageMultiplier.Final * effectiveDamageFactor`.
+   With native portal base `200` and omitted factor, the expected raw hit is
+   `200 * Penitent.Stats.DamageMultiplier.Final * 0.5`. Record the observed portal Strength
+   `Final`, Penitent multiplier and factor rather than inferring them from enemy health loss.
+2. Repeat with `portalBaseStrength` alone and with `portalDamageFactor` alone. Confirm the
+   supplied value replaces only its own term, omitted values stay native, and a zero factor
+   produces a zero raw portal hit without suppressing the hit object. Inspect the hit's damage
+   type/element and target: `OptionalStunt`, `Normal`, the attacking portal entity and native
+   targeting must remain unchanged. No new damage type or damage-type JSON input is present.
+3. During and after the hit, inspect `Penitent.Stats.DamageMultiplier.Final` and any
+   `PrayerStrengthMultiplier` attribute. Neither may be rewritten by this slice. Other Prayer
+   damage and ordinary sword/ability hits must retain their baseline values. Confirm a later
+   native portal read uses the publication once, with no additive or repeated multiplier.
+
+### N4. Area count, duration and spacing drive native area summoning
+
+1. With the example probe active, cast PR201 and let the portal reach its native landing
+   condition. Observe the summoned areas/landing effects over time. Compare the emitted count,
+   total active time and spacing between successive points with the native probe baseline.
+   Under static source, the native coroutine uses `totalAreas`, `seconds` and
+   `distanceBetweenAreas` directly; record the observed values/timing and any deviation.
+2. Repeat with each area input supplied alone and with explicit zero for count/duration/spacing.
+   Confirm supplied values are not treated as omitted and cannot be inferred from the area VFX
+   count alone if effects are pooled or visually overlap; mark a timing row not exercised when
+   it cannot be isolated.
+3. Confirm the native area strength formula still uses the portal's `Final` portal Strength and
+   the shared Penitent multiplier multiplied by the native `0.2f` factor, while any supplied
+   `portalDamageFactor` applies only to the direct portal hit. Confirm the animation curve,
+   pool size, area prefab, collision settings and `offset` remain native. In-flight area timing
+   after release is not assumed restored by this document; record it explicitly as PENDING
+   until observed.
+
+### N5. Multiple generated portals and other-Prayer isolation
+
+1. If ordinary play can leave more than one live PR201-generated portal at once (for example
+   across a natural target transition or separate prayer instances), identify each portal
+   separately and confirm each receives the supplied inputs, captures its own baseline and
+   restores independently. If normal play never exposes multiple live portals, record this row
+   as not exercised and rely only on the automated fake-owner multiplicity evidence.
+2. With the PR201 probe active, cast PR04, PR07, PR08, PR09, PR12, PR14, PR202 and other
+   Prayers normally available in the save. Confirm their native behavior and existing runtime
+   tuning are unchanged and that no PR201 diagnostic or generated-owner count is attributed to
+   them. With only another Prayer's probe active, PR201 position, hit, area timing and disposal
+   must match vanilla.
+
+### N6. Capture/restore, release and idempotence
+
+1. Activate the probe before casting PR201, then cast. Confirm publication itself did not write
+   an already-existing generated portal eagerly; the supplied portal/area inputs reach the
+   portal at its next native hit/area read, and placement offsets are visible only during the
+   position calculation. Repeat apply with the same active probe: no duplicate write,
+   diagnostic or compounded factor is observed.
+2. With a live portal still active, run `statspatch deactivate local_pr201_portal_probe`.
+   Inspect that the publication is gone and the captured dirty portal Strength base and area
+   fields are restored where the live object is reachable. Strength/factor effects already
+   consumed by an earlier hit or area spawn cannot be visually undone; do not claim that a past
+   hit amount or in-flight area coroutine was reversed unless directly observed. Repeat
+   activate/deactivate and confirm later native reads again use the supplied inputs once.
+3. Change level/save reload with the probe active and then deactivate. Confirm newly created
+   portals capture their own pre-write originals and a live-portal release never copies one
+   portal's original onto another.
+
+### N7. Lost owner, lost target and recreated ownership are runtime-pending
+
+Do not manufacture this condition by editing saves or runtime configuration. If a natural
+level transition, native portal disposal/replacement, or debugger-aided ordinary-play
+observation shows a captured portal destroyed or unreachable, or a PR201 placement target lost
+while offsets are being projected, trigger release or the next relevant native read. Expect a
+diagnostic naming `PR201`, `portal placement offsets, base strength, damage factor and
+area-summon inputs`, the lost owner/target, and `runtime result is pending.` The publication
+must be gone, still-live owners must have their captured dirty inputs restored, and no write to
+a destroyed/replaced owner may be claimed as restoration. If a recreated Prayer target appears,
+record whether the old portal was disposed and whether the new portal captured its own
+original; keep any earlier pending record visible. If this cannot be observed live, record
+`PENDING`; automated fake-host tests cover only the branches.
+
+### N8. Wrong owner, unknown field and structurally invalid values are diagnosed without writes
+
+Use locally modified probes and stop the game between variants. Confirm the log names the item,
+field and reason, no PR201 numeric publication occurs, native behavior remains vanilla, and
+unrelated generic Values changes on that entry still apply.
+
+1. Mismatch: target `PR09` (or another native Prayer) with a `pr201` numeric section. Expect
+   `Rejecting Prayer runtime tuning on PR09 ... declares the PR201 portal placement offsets,
+   base strength, damage factor and area-summon inputs ... owned only by native Prayer PR201
+   ... native Prayer ids are never remapped.` PR201 itself remains vanilla.
+2. Non-Prayer: target an item such as `RB01` with the same section. Expect
+   `... runtime tuning is valid only on a native Prayer.`
+3. Unknown field: add `"damageType": "Normal"` or another untyped member inside `pr201`.
+   Expect an `unsupported PR201 runtime tuning field(s)` diagnostic naming it and `never
+   remapped`; the framework must not expose, alias or accept a native damage-type field.
+4. Invalid typed values: use a nonfinite offset or portal number, a negative
+   `portalBaseStrength`/`portalDamageFactor`/`areaSummonDuration`/`areaSummonSpacing`, and a
+   negative or non-whole `areaSummonCount` (as accepted by the reader). Expect the usual
+   rejection diagnostic naming the field and its finite/non-negative/whole rule; no host read
+   or write occurs. Confirm negative signed offsets are accepted as valid rather than rejected.
+
+### N9. #162 disposal gate remains independent
+
+1. With a numeric-only PR201 probe active (no `unequipPortalDisposalEnabled`), cast PR201 and
+   unequip it. Vanilla `OnUpdate` disposal must still occur; numeric tuning does not suppress
+   unequipping disposal. Normal recast removal and `OnRemoveEffect` disposal must remain native.
+2. Run the G1/G3/G6 checks for #162 while numeric inputs are omitted and, separately, with the
+   local bool probe. Its `false` outcome and per-ID isolation are owned by #162 and must be
+   unchanged by these numeric hooks. Deactivate the numeric probe and confirm disposal and
+   placement/hit/area behavior return to vanilla.
 
 ## PR08 generated shield-system inputs and shield-child Strength (tickets #163/#164)
 
@@ -938,8 +1159,9 @@ play, record `PENDING`; fake-host tests cover the branch only.
 | ModLog path | PENDING |
 | R1-R9 observed results and any deviations | PENDING |
 | G1-G6 observed results and any deviations | PENDING |
-| P1-P17 observed PR08 shield-system and child-Strength behavior and any deviations | PENDING |
-| A1-A9 observed PR101 guardian behavior and any deviations | PENDING |
+| N1-N9 observed PR201 generated-portal numeric behavior and any deviations (#167) | PENDING |
+| P1-P17 observed PR08 shield-system and child-Strength behavior and any deviations (#163/#164) | PENDING |
+| A1-A9 observed PR101 guardian behavior and any deviations (#166) | PENDING |
 | Screenshots/video or debugger notes | PENDING |
 | Verdict per row (pass / fail / not exercised) | PENDING |
 

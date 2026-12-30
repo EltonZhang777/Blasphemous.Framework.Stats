@@ -35,6 +35,9 @@ internal sealed class ItemPatchApplier
         new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<object> _enabledAddedRelicEffects =
         new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<RelicAreaEffectKind, RelicAreaOwnership> _relicAreaOwnerships = [];
+    private readonly HashSet<object> _managedAreaComponents =
+        new(ReferenceEqualityComparer.Instance);
 
     private object _appliedTarget;
     private InheritanceCapture _inheritance;
@@ -73,10 +76,14 @@ internal sealed class ItemPatchApplier
         if (IsApplied)
         {
             if (ReferenceEquals(target, _appliedTarget))
+            {
+                ReconcileRelicAreaEffects(target);
                 return true;
+            }
 
             // The game recreated the inventory object, so the previously applied values no longer exist on it
             ModLogExtensions.InfoIfDebugBuild($"Inventory object `{_data.itemId}` was recreated; re-applying patch data");
+            StopAllRelicAreaConsequences("before re-applying to a recreated Relic target");
             Reset();
         }
 
@@ -88,6 +95,7 @@ internal sealed class ItemPatchApplier
         DeleteVanillaEffects(target);
         AddEffects(target);
         ApplyEffectOverrides(target);
+        ReconcileRelicAreaEffects(target);
 
         return true;
     }
@@ -107,6 +115,7 @@ internal sealed class ItemPatchApplier
         {
             // The patched object no longer exists, so its patched values are already gone
             ModLogExtensions.InfoIfDebugBuild($"Skipping revert of `{_data.itemId}`: the patched inventory object no longer exists");
+            StopAllRelicAreaConsequences("after the patched Relic target disappeared or was replaced");
             Reset();
             return false;
         }
@@ -116,9 +125,30 @@ internal sealed class ItemPatchApplier
         RestoreEffectOverrides(target);
         RemoveAddedEffects(target);
         RestoreDeletedEffects(target);
+        ReconcileRelicAreaEffects(target);
 
         Reset();
         return true;
+    }
+
+    /// <summary>
+    /// Reconciles DirtyNail/SilverLung area ownership after a Relic field pass or another existing
+    /// patch-pass boundary. A missing or replaced Relic target stops only the area consequences this
+    /// applier owns; it never guesses writes to the Relic component itself.
+    /// </summary>
+    internal void ReconcileRelicAreaEffectsDuringPass()
+    {
+        if (!IsApplied)
+            return;
+
+        object target = _host.ResolveTarget(_data.itemId);
+        if (target == null || !ReferenceEquals(target, _appliedTarget))
+        {
+            StopAllRelicAreaConsequences("after the patched Relic target disappeared or was replaced");
+            return;
+        }
+
+        ReconcileRelicAreaEffects(target);
     }
 
     /// <summary>
@@ -223,7 +253,17 @@ internal sealed class ItemPatchApplier
                 continue;
 
             CherubCapture cherub = null;
-            if (IsRelicCherub(target, component))
+            bool isAreaEffect = TryGetRelicAreaEffectKind(target, component, out RelicAreaEffectKind areaKind);
+            if (isAreaEffect)
+            {
+                // DirtyNail/SilverLung's vanilla un-equip hook is lossy: it force-enables every loaded
+                // area and erases state this patch does not own. Deleting the component must not run
+                // that path. The patch also does not claim area state the vanilla component may have
+                // changed before deletion, so pre-disabled and exempt areas are left untouched.
+                ModLogExtensions.InfoIfDebugBuild(
+                    $"Skipping the lossy un-equip hook for {areaKind} area RelicEffect on `{_data.itemId}`.");
+            }
+            else if (IsRelicCherub(target, component))
             {
                 cherub = CaptureCherubOwnership(target, component, "deleting");
                 if (_host.IsRelicEquipped(target))
@@ -276,8 +316,11 @@ internal sealed class ItemPatchApplier
             }
             if (IsRelicCherub(target, component))
                 _cherubCaptures[component] = CaptureCherubOwnership(target, component, "adding");
+            bool isAreaEffect = TryGetRelicAreaEffectKind(target, component, out _);
+            if (isAreaEffect)
+                _managedAreaComponents.Add(component);
             ApplyNewEffectValues(target, component, addition);
-            if (IsRelicEffect(target, component) && _host.IsRelicEquipped(target))
+            if (!isAreaEffect && IsRelicEffect(target, component) && _host.IsRelicEquipped(target))
                 _enabledAddedRelicEffects.Add(component);
             _addedComponents.Add(component);
         }
@@ -336,6 +379,12 @@ internal sealed class ItemPatchApplier
             else if (IsRelicCherub(target, component))
             {
                 RemoveAddedCherub(target, component);
+            }
+            else if (TryGetRelicAreaEffectKind(target, component, out _))
+            {
+                // Area consequences are restored by the post-removal Relic area reconcile. Never run
+                // the lossy vanilla un-equip hook for DirtyNail/SilverLung JSON additions.
+                _managedAreaComponents.Remove(component);
             }
             else if (IsRelicEffect(target, component)
                 && (_host.IsRelicEquipped(target) || _enabledAddedRelicEffects.Contains(component)))
@@ -623,6 +672,15 @@ internal sealed class ItemPatchApplier
         if (!IsRelicEffect(target, component))
             return;
 
+        if (TryGetRelicAreaEffectKind(target, component, out _))
+        {
+            // DirtyNail/SilverLung area state is established only by the ownership reconciler for
+            // JSON-added components. A recreated vanilla component is restored by exact type/values,
+            // but its raw equip hook is not replayed, and an unequipped component waits for the game's
+            // own later equip broadcast.
+            return;
+        }
+
         if (IsRelicCherub(target, component))
         {
             CherubCapture capture = restoredCherub ?? (_cherubCaptures.TryGetValue(component, out CherubCapture added)
@@ -641,8 +699,6 @@ internal sealed class ItemPatchApplier
             return;
         }
 
-        // DirtyNailRelicEffect and SilverLungRelicEffect use their real hooks; ownership of their
-        // area-effect state belongs to #125 and is deliberately not modeled here.
         _host.EnableComponent(component);
     }
 
@@ -671,6 +727,305 @@ internal sealed class ItemPatchApplier
 
         Type scriptType = _host.GetComponentType(component);
         return scriptType != null && typeof(CherubRelicEffect).IsAssignableFrom(scriptType);
+    }
+
+    private bool TryGetRelicAreaEffectKind(object target, object component, out RelicAreaEffectKind kind)
+    {
+        kind = default;
+        if (!_host.IsRelic(target))
+            return false;
+
+        Type scriptType = _host.GetComponentType(component);
+        if (scriptType == null)
+            return false;
+
+        if (typeof(DirtyNailRelicEffect).IsAssignableFrom(scriptType))
+        {
+            kind = RelicAreaEffectKind.Mud;
+            return true;
+        }
+
+        if (typeof(SilverLungRelicEffect).IsAssignableFrom(scriptType))
+        {
+            kind = RelicAreaEffectKind.Poison;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Establishes, updates, or stops the loaded mud/poison area consequences owned by JSON-added
+    /// DirtyNail/SilverLung components. Areas already disabled, exempt mud, missing targets, and
+    /// externally changed values are never overwritten without a conflict diagnostic.
+    /// </summary>
+    private void ReconcileRelicAreaEffects(object target)
+    {
+        if (_managedAreaComponents.Count == 0 && _relicAreaOwnerships.Count == 0)
+            return;
+
+        var liveManagedComponents = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        foreach (object component in _host.GetComponents(target))
+        {
+            if (component == null || !_managedAreaComponents.Contains(component))
+                continue;
+
+            if (_host.IsPendingDestruction(component))
+            {
+                ReportStoppedManagedAreaComponent(component);
+                _managedAreaComponents.Remove(component);
+                continue;
+            }
+
+            liveManagedComponents.Add(component);
+        }
+
+        foreach (object component in _managedAreaComponents
+            .Where(component => !liveManagedComponents.Contains(component))
+            .ToList())
+        {
+            ReportStoppedManagedAreaComponent(component);
+            _managedAreaComponents.Remove(component);
+        }
+
+        var activeKinds = new HashSet<RelicAreaEffectKind>();
+        bool relicEquipped = _host.IsRelic(target) && _host.IsRelicEquipped(target);
+        if (relicEquipped)
+        {
+            foreach (object component in liveManagedComponents)
+            {
+                if (TryGetRelicAreaEffectKind(target, component, out RelicAreaEffectKind activeKind))
+                    activeKinds.Add(activeKind);
+            }
+        }
+
+        RelicAreaEffectKind[] kinds = [RelicAreaEffectKind.Mud, RelicAreaEffectKind.Poison];
+        foreach (RelicAreaEffectKind kind in kinds)
+        {
+            bool effectActive = activeKinds.Contains(kind);
+            List<object> loadedAreas = (_host.GetRelicAreaTargets(kind) ?? Enumerable.Empty<object>())
+                .Where(area => area != null)
+                .ToList();
+            var loadedSet = new HashSet<object>(loadedAreas, ReferenceEqualityComparer.Instance);
+            _relicAreaOwnerships.TryGetValue(kind, out RelicAreaOwnership ownership);
+
+            if (!effectActive)
+            {
+                if (ownership == null)
+                    continue;
+
+                foreach (RelicAreaEntry entry in ownership.Entries.ToList())
+                {
+                    if (!entry.Missing)
+                        RestoreRelicAreaEntryState(kind, entry, "while stopping the Relic area consequence");
+                }
+
+                ownership.Entries.Clear();
+                _relicAreaOwnerships.Remove(kind);
+                continue;
+            }
+
+            if (ownership == null)
+            {
+                ownership = new RelicAreaOwnership(kind);
+                _relicAreaOwnerships[kind] = ownership;
+            }
+
+            foreach (RelicAreaEntry entry in ownership.Entries.ToList())
+            {
+                if (entry.Missing)
+                {
+                    if (!loadedSet.Contains(entry.Target) || !_host.IsRelicAreaTargetAlive(entry.Target, kind))
+                        continue;
+
+                    entry.Missing = false;
+                }
+
+                if (!loadedSet.Contains(entry.Target)
+                    || !_host.IsRelicAreaTargetAlive(entry.Target, kind)
+                    || !_host.TryReadRelicAreaState(entry.Target, kind, out bool isDisabled, out bool isExempt))
+                {
+                    entry.Missing = true;
+                    _host.ReportDiagnostic(
+                        $"{RelicAreaEffectName(kind)} on Relic `{_data.itemId}`: {RelicAreaLabel(kind)} area " +
+                        $"`{DescribeRelicArea(entry.Target)}` is missing, destroyed, or outside the loaded active vanilla scope; " +
+                        "its IsDisabled state was not guessed or written.");
+                    continue;
+                }
+
+                bool affected = kind != RelicAreaEffectKind.Mud || !isExempt;
+                if (!affected)
+                {
+                    RestoreRelicAreaEntryState(kind, entry, "after the area became effectively exempt");
+                    ownership.Entries.Remove(entry);
+                    continue;
+                }
+
+                if (entry.Conflict)
+                {
+                    if (entry.LaterValue != isDisabled)
+                        RecordRelicAreaConflict(kind, entry, isDisabled, "while reconciling an active Relic area consequence");
+                    continue;
+                }
+
+                if (isDisabled != entry.LastObservedIsDisabled)
+                    RecordRelicAreaConflict(kind, entry, isDisabled, "while reconciling an active Relic area consequence");
+            }
+
+            var ownedTargets = new HashSet<object>(
+                ownership.Entries.Select(entry => entry.Target),
+                ReferenceEqualityComparer.Instance);
+            foreach (object area in loadedAreas)
+            {
+                if (ownedTargets.Contains(area))
+                    continue;
+
+                if (!_host.IsRelicAreaTargetAlive(area, kind))
+                {
+                    _host.ReportDiagnostic(
+                        $"{RelicAreaEffectName(kind)} on Relic `{_data.itemId}`: {RelicAreaLabel(kind)} area " +
+                        $"`{DescribeRelicArea(area)}` is missing or destroyed; its IsDisabled state was not guessed or written.");
+                    continue;
+                }
+
+                if (!_host.TryReadRelicAreaState(area, kind, out bool isDisabled, out bool isExempt))
+                {
+                    _host.ReportDiagnostic(
+                        $"{RelicAreaEffectName(kind)} on Relic `{_data.itemId}`: {RelicAreaLabel(kind)} area " +
+                        $"`{DescribeRelicArea(area)}` could not be read; its IsDisabled state was not guessed or written.");
+                    continue;
+                }
+
+                if (kind == RelicAreaEffectKind.Mud && isExempt)
+                    continue;
+
+                // The patch only owns an enabled -> disabled transition it performs itself. An area
+                // already disabled before this pass is never claimed or later force-enabled.
+                if (isDisabled)
+                    continue;
+
+                var entry = new RelicAreaEntry(area, isDisabled)
+                {
+                    LastObservedIsDisabled = true,
+                };
+                ownership.Entries.Add(entry);
+                if (_host.TryWriteRelicAreaDisabled(area, kind, true))
+                    continue;
+
+                ownership.Entries.Remove(entry);
+                _host.ReportDiagnostic(
+                    $"{RelicAreaEffectName(kind)} on Relic `{_data.itemId}`: {RelicAreaLabel(kind)} area " +
+                    $"`{DescribeRelicArea(area)}` refused the IsDisabled write `True`; the current state was retained and is not owned by this patch.");
+            }
+
+            if (ownership.Entries.Count == 0)
+                _relicAreaOwnerships.Remove(kind);
+        }
+    }
+
+    private void ReportStoppedManagedAreaComponent(object component)
+    {
+        string componentName = _host.GetComponentType(component)?.Name ?? "RelicEffect";
+        _host.ReportDiagnostic(
+            $"{componentName} on Relic `{_data.itemId}`: a managed area-effect component is missing, destroyed, or pending destruction; " +
+            "its owned area consequence was stopped without guessing the component state.");
+    }
+
+    private void RecordRelicAreaConflict(
+        RelicAreaEffectKind kind,
+        RelicAreaEntry entry,
+        bool laterValue,
+        string context)
+    {
+        entry.Conflict = true;
+        entry.LaterValue = laterValue;
+        _host.ReportDiagnostic(
+            $"Conflict {context} on Relic `{_data.itemId}`: {RelicAreaEffectName(kind)} changed {RelicAreaLabel(kind)} area " +
+            $"`{DescribeRelicArea(entry.Target)}` IsDisabled from `{entry.LastObservedIsDisabled}` to `{laterValue}` " +
+            "after this patch's write; the later value is preserved instead of being overwritten.");
+    }
+
+    private void RestoreRelicAreaEntryState(
+        RelicAreaEffectKind kind,
+        RelicAreaEntry entry,
+        string context)
+    {
+        bool inLoadedScope = (_host.GetRelicAreaTargets(kind) ?? Enumerable.Empty<object>())
+            .Any(area => ReferenceEquals(area, entry.Target));
+        if (entry.Missing
+            || !inLoadedScope
+            || !_host.IsRelicAreaTargetAlive(entry.Target, kind)
+            || !_host.TryReadRelicAreaState(entry.Target, kind, out bool current, out _))
+        {
+            entry.Missing = true;
+            _host.ReportDiagnostic(
+                $"{RelicAreaEffectName(kind)} on Relic `{_data.itemId}` {context}: {RelicAreaLabel(kind)} area " +
+                $"`{DescribeRelicArea(entry.Target)}` is missing, destroyed, or outside the loaded active vanilla scope; " +
+                "its IsDisabled state was not guessed or written.");
+            return;
+        }
+
+        if (entry.Conflict)
+        {
+            if (entry.LaterValue != current)
+                RecordRelicAreaConflict(kind, entry, current, context);
+        }
+        else if (current != entry.LastObservedIsDisabled)
+        {
+            RecordRelicAreaConflict(kind, entry, current, context);
+        }
+
+        bool desired = entry.Conflict && entry.LaterValue.HasValue
+            ? entry.LaterValue.Value
+            : entry.PriorIsDisabled;
+        if (current == desired)
+        {
+            entry.LastObservedIsDisabled = desired;
+            return;
+        }
+
+        if (_host.TryWriteRelicAreaDisabled(entry.Target, kind, desired))
+        {
+            entry.LastObservedIsDisabled = desired;
+            return;
+        }
+
+        entry.LastObservedIsDisabled = current;
+        _host.ReportDiagnostic(
+            $"{RelicAreaEffectName(kind)} on Relic `{_data.itemId}` {context}: {RelicAreaLabel(kind)} area " +
+            $"`{DescribeRelicArea(entry.Target)}` refused the IsDisabled write `{desired}`; the current value `{current}` was retained.");
+    }
+
+    private void StopAllRelicAreaConsequences(string context)
+    {
+        foreach (RelicAreaEffectKind kind in _relicAreaOwnerships.Keys.ToList())
+        {
+            RelicAreaOwnership ownership = _relicAreaOwnerships[kind];
+            foreach (RelicAreaEntry entry in ownership.Entries.ToList())
+            {
+                if (!entry.Missing)
+                    RestoreRelicAreaEntryState(kind, entry, context);
+            }
+        }
+
+        _relicAreaOwnerships.Clear();
+    }
+
+    private static string RelicAreaEffectName(RelicAreaEffectKind kind)
+    {
+        return kind == RelicAreaEffectKind.Mud
+            ? nameof(DirtyNailRelicEffect)
+            : nameof(SilverLungRelicEffect);
+    }
+
+    private static string RelicAreaLabel(RelicAreaEffectKind kind)
+    {
+        return kind == RelicAreaEffectKind.Mud ? "mud" : "poison";
+    }
+
+    private static string DescribeRelicArea(object target)
+    {
+        return target?.ToString() ?? "<destroyed area>";
     }
 
     /// <summary>
@@ -1007,6 +1362,8 @@ internal sealed class ItemPatchApplier
         _overrideCaptures.Clear();
         _cherubCaptures.Clear();
         _enabledAddedRelicEffects.Clear();
+        _relicAreaOwnerships.Clear();
+        _managedAreaComponents.Clear();
     }
 
     private bool MatchesAnyDeletion(IItemEffectValues snapshot)
@@ -1093,6 +1450,42 @@ internal sealed class ItemPatchApplier
         internal object Target { get; }
         internal bool Prior { get; }
         internal bool LastObserved { get; set; }
+        internal bool Conflict { get; set; }
+        internal bool? LaterValue { get; set; }
+        internal bool Missing { get; set; }
+    }
+
+    /// <summary>
+    /// All area consequences one DirtyNail/SilverLung component established during the current
+    /// application, keyed by the loaded vanilla area set.
+    /// </summary>
+    private sealed class RelicAreaOwnership
+    {
+        internal RelicAreaOwnership(RelicAreaEffectKind kind)
+        {
+            Kind = kind;
+        }
+
+        internal RelicAreaEffectKind Kind { get; }
+        internal List<RelicAreaEntry> Entries { get; } = [];
+    }
+
+    /// <summary>
+    /// One patch-owned area IsDisabled transition. Prior is always the enabled state observed before
+    /// this patch wrote disabled; areas already disabled are never represented by an entry.
+    /// </summary>
+    private sealed class RelicAreaEntry
+    {
+        internal RelicAreaEntry(object target, bool priorIsDisabled)
+        {
+            Target = target;
+            PriorIsDisabled = priorIsDisabled;
+            LastObservedIsDisabled = priorIsDisabled;
+        }
+
+        internal object Target { get; }
+        internal bool PriorIsDisabled { get; }
+        internal bool LastObservedIsDisabled { get; set; }
         internal bool Conflict { get; set; }
         internal bool? LaterValue { get; set; }
         internal bool Missing { get; set; }

@@ -162,8 +162,6 @@ namespace Blasphemous.Framework.Stats.Tests
         [Theory]
         [InlineData(typeof(RelicEffect), typeof(RelicEffectValues))]
         [InlineData(typeof(CherubRelicEffect), typeof(CherubRelicEffectValues))]
-        [InlineData(typeof(DirtyNailRelicEffect), typeof(DirtyNailRelicEffectValues))]
-        [InlineData(typeof(SilverLungRelicEffect), typeof(SilverLungRelicEffectValues))]
         public void DeletionAndAdditionRecreateTheExactRealSubclassAndInvokeItsHooks(Type scriptType, Type valuesType)
         {
             var host = new FakeItemPatchHost();

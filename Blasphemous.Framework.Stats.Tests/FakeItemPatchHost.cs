@@ -18,6 +18,7 @@ namespace Blasphemous.Framework.Stats.Tests
         private readonly Dictionary<string, FakeItemTarget> _targets = [];
         private readonly Dictionary<string, bool> _flags = new(StringComparer.Ordinal);
         private readonly List<FakeTrapTarget> _trapTargets = [];
+        private readonly List<FakeRelicAreaTarget> _relicAreas = [];
         private readonly List<string> _calls = [];
         private readonly List<string> _diagnostics = [];
 
@@ -25,12 +26,30 @@ namespace Blasphemous.Framework.Stats.Tests
         internal IReadOnlyList<string> Diagnostics => _diagnostics;
         internal IReadOnlyList<string> SetFlagIds => _flags.Where(pair => pair.Value).Select(pair => pair.Key).ToList();
         internal IReadOnlyList<FakeTrapTarget> TrapTargets => _trapTargets;
+        internal IReadOnlyList<FakeRelicAreaTarget> RelicAreas => _relicAreas;
 
         internal FakeTrapTarget AddTrapTarget(bool avoidTrapDamage = false)
         {
             var trap = new FakeTrapTarget(avoidTrapDamage);
             _trapTargets.Add(trap);
             return trap;
+        }
+
+        internal FakeRelicAreaTarget AddMudArea(
+            string name,
+            bool disabled = false,
+            bool unafectedByRelic = false)
+        {
+            var area = new FakeRelicAreaTarget(RelicAreaEffectKind.Mud, name, disabled, unafectedByRelic);
+            _relicAreas.Add(area);
+            return area;
+        }
+
+        internal FakeRelicAreaTarget AddPoisonArea(string name, bool disabled = false)
+        {
+            var area = new FakeRelicAreaTarget(RelicAreaEffectKind.Poison, name, disabled, false);
+            _relicAreas.Add(area);
+            return area;
         }
 
         internal FakeItemTarget AddTarget(string itemId, bool isPrayer = false, bool isRelic = false)
@@ -149,6 +168,10 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.IsApplied = false;
                 if (typeof(CherubRelicEffect).IsAssignableFrom(fake.ScriptType))
                     WriteCherubAvoidance(false);
+                else if (typeof(DirtyNailRelicEffect).IsAssignableFrom(fake.ScriptType))
+                    WriteVanillaDirtyNailAreas(disableAreas: false);
+                else if (typeof(SilverLungRelicEffect).IsAssignableFrom(fake.ScriptType))
+                    WriteVanillaSilverLungAreas(disableAreas: false);
             }
         }
 
@@ -165,6 +188,10 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.IsApplied = true;
                 if (typeof(CherubRelicEffect).IsAssignableFrom(fake.ScriptType))
                     WriteCherubAvoidance(true);
+                else if (typeof(DirtyNailRelicEffect).IsAssignableFrom(fake.ScriptType))
+                    WriteVanillaDirtyNailAreas(disableAreas: true);
+                else if (typeof(SilverLungRelicEffect).IsAssignableFrom(fake.ScriptType))
+                    WriteVanillaSilverLungAreas(disableAreas: true);
                 return;
             }
             if (!IsRelicItemFlag(fake))
@@ -289,6 +316,76 @@ namespace Blasphemous.Framework.Stats.Tests
             trap.AvoidTrapDamage = value;
             _calls.Add($"trap-avoid:{value}");
             return true;
+        }
+
+        public IEnumerable<object> GetRelicAreaTargets(RelicAreaEffectKind kind)
+        {
+            return _relicAreas
+                .Where(area => area.Kind == kind && !area.Destroyed && area.InLoadedScope)
+                .Cast<object>()
+                .ToList();
+        }
+
+        public bool IsRelicAreaTargetAlive(object areaTarget, RelicAreaEffectKind kind)
+        {
+            return areaTarget is FakeRelicAreaTarget area
+                && area.Kind == kind
+                && !area.Destroyed;
+        }
+
+        public bool TryReadRelicAreaState(
+            object areaTarget,
+            RelicAreaEffectKind kind,
+            out bool isDisabled,
+            out bool isExempt)
+        {
+            isDisabled = false;
+            isExempt = false;
+            if (!IsRelicAreaTargetAlive(areaTarget, kind))
+                return false;
+
+            var area = (FakeRelicAreaTarget)areaTarget;
+            isDisabled = area.IsDisabled;
+            isExempt = kind == RelicAreaEffectKind.Mud && area.UnafectedByRelic;
+            return true;
+        }
+
+        public bool TryWriteRelicAreaDisabled(object areaTarget, RelicAreaEffectKind kind, bool isDisabled)
+        {
+            if (!IsRelicAreaTargetAlive(areaTarget, kind))
+                return false;
+
+            var area = (FakeRelicAreaTarget)areaTarget;
+            area.IsDisabled = isDisabled;
+            _calls.Add($"area-state:{kind}:{area.Name}:{(isDisabled ? "disabled" : "enabled")}");
+            return true;
+        }
+
+        private void WriteVanillaDirtyNailAreas(bool disableAreas)
+        {
+            foreach (FakeRelicAreaTarget area in _relicAreas
+                .Where(area => area.Kind == RelicAreaEffectKind.Mud
+                    && !area.Destroyed
+                    && area.InLoadedScope
+                    && !area.UnafectedByRelic)
+                .ToList())
+            {
+                area.IsDisabled = disableAreas;
+                _calls.Add($"area-vanilla-hook:Mud:{area.Name}:{(disableAreas ? "disabled" : "enabled")}");
+            }
+        }
+
+        private void WriteVanillaSilverLungAreas(bool disableAreas)
+        {
+            foreach (FakeRelicAreaTarget area in _relicAreas
+                .Where(area => area.Kind == RelicAreaEffectKind.Poison
+                    && !area.Destroyed
+                    && area.InLoadedScope)
+                .ToList())
+            {
+                area.IsDisabled = disableAreas;
+                _calls.Add($"area-vanilla-hook:Poison:{area.Name}:{(disableAreas ? "disabled" : "enabled")}");
+            }
         }
 
         private void WriteCherubAvoidance(bool value)
@@ -517,5 +614,29 @@ namespace Blasphemous.Framework.Stats.Tests
 
         internal bool AvoidTrapDamage { get; set; }
         internal bool Destroyed { get; set; }
+    }
+
+    internal sealed class FakeRelicAreaTarget
+    {
+        internal FakeRelicAreaTarget(
+            RelicAreaEffectKind kind,
+            string name,
+            bool isDisabled,
+            bool unafectedByRelic)
+        {
+            Kind = kind;
+            Name = name;
+            IsDisabled = isDisabled;
+            UnafectedByRelic = unafectedByRelic;
+        }
+
+        internal RelicAreaEffectKind Kind { get; }
+        internal string Name { get; }
+        internal bool IsDisabled { get; set; }
+        internal bool UnafectedByRelic { get; set; }
+        internal bool Destroyed { get; set; }
+        internal bool InLoadedScope { get; set; } = true;
+
+        public override string ToString() => Name;
     }
 }

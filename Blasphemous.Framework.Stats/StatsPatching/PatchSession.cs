@@ -313,6 +313,22 @@ internal sealed class PatchSession
 
         foreach (RelicMechanicsPatch patch in patches)
             MarkApplied(patch, IsActive(patch) && RelicMechanics.IsApplied(patch));
+
+        ReconcileAppliedRelicAreaEffects();
+    }
+
+    /// <summary>
+    /// Gives applied DirtyNail/SilverLung area ownership one existing patch-pass boundary after
+    /// Relic field rules settle. This lets an effective <c>unafectedByRelic</c> override written in the
+    /// same mechanics pass release or reclaim mud area ownership without adding a Harmony hook.
+    /// </summary>
+    private void ReconcileAppliedRelicAreaEffects()
+    {
+        foreach (ItemPatchApplier applier in _appliers.Values.ToList())
+        {
+            if (applier.IsApplied)
+                applier.ReconcileRelicAreaEffectsDuringPass();
+        }
     }
 
     /// <summary>

@@ -5,6 +5,20 @@ using System.Collections.Generic;
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 
 /// <summary>
+/// The two vanilla RelicEffect subclasses whose only consequence is toggling a loaded area set.
+/// This Relic-only classification never participates in the default lifecycle of prayers,
+/// ObjectEffects, or other RelicEffect subclasses.
+/// </summary>
+internal enum RelicAreaEffectKind
+{
+    /// <summary>DirtyNailRelicEffect disables loaded MudAreaEffect components except exempt ones.</summary>
+    Mud,
+
+    /// <summary>SilverLungRelicEffect disables every loaded PoisonAreaEffect component in vanilla scope.</summary>
+    Poison,
+}
+
+/// <summary>
 /// The port the <see cref="ItemPatchApplier"/> drives the game through. Everything the applier needs
 /// from the runtime — target lookup, component enumeration, component creation and destruction,
 /// inheritance fields, prayer fervour and cast duration — is expressed here.
@@ -123,10 +137,40 @@ internal interface IItemPatchHost
 
     /// <summary>
     /// Writes CheckTrap.AvoidTrapDamage on a live inspected target. Returns false when the target
-    /// disappeared since capture. This port is the ownership boundary for the Cherub consequence;
-    /// a dedicated future Relic area-state ownership port can be added alongside it for #125.
+    /// disappeared since capture. This port is the ownership boundary for the Cherub consequence.
     /// </summary>
     bool TryWriteAvoidTrapDamage(object stateTarget, bool value);
+
+    /// <summary>
+    /// Enumerates the loaded active vanilla area components for a Relic-only area consequence, using
+    /// the same scope as the vanilla subclass (<c>FindObjectsOfType&lt;MudAreaEffect&gt;</c> or
+    /// <c>FindObjectsOfType&lt;PoisonAreaEffect&gt;</c>). Runtime-created objects outside that loaded
+    /// active scan scope are not enumerated and are never claimed as tracked.
+    /// </summary>
+    IEnumerable<object> GetRelicAreaTargets(RelicAreaEffectKind kind);
+
+    /// <summary>
+    /// Whether a previously inspected Relic area target still exists and is the expected area type.
+    /// A destroyed, missing, or wrong-kind handle is refused by the caller with a diagnostic.
+    /// </summary>
+    bool IsRelicAreaTargetAlive(object areaTarget, RelicAreaEffectKind kind);
+
+    /// <summary>
+    /// Reads the live <c>AreaEffect.IsDisabled</c> state and the effective
+    /// <c>MudAreaEffect.unafectedByRelic</c> exemption (always false for poison areas). The
+    /// exemption is the live value seen by the game after any Relic field-rule pass has written the
+    /// effective override into the component, not an authored JSON or catalog default. Returns false
+    /// for a missing, destroyed, wrong-kind, or unreadable target; no state is guessed.
+    /// </summary>
+    bool TryReadRelicAreaState(object areaTarget, RelicAreaEffectKind kind, out bool isDisabled, out bool isExempt);
+
+    /// <summary>
+    /// Writes <c>AreaEffect.IsDisabled</c> through the game's <c>EnableEffect</c> entry point on a
+    /// live inspected area target. Returns false when the target disappeared or refused the write.
+    /// This Relic-only port exists for DirtyNail/SilverLung area ownership; it is not a generic
+    /// effect lifecycle for prayers, ObjectEffects, or other RelicEffect subclasses.
+    /// </summary>
+    bool TryWriteRelicAreaDisabled(object areaTarget, RelicAreaEffectKind kind, bool isDisabled);
 
     /// <summary>
     /// Reads the target's <c>carryonstart</c> field.

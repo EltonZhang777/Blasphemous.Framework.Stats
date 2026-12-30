@@ -3,6 +3,7 @@ using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Framework.Inventory;
 using Framework.Managers;
+using Gameplay.GameControllers.Environment.AreaEffects;
 using Gameplay.GameControllers.Entities;
 using Gameplay.GameControllers.Penitent;
 using HarmonyLib;
@@ -178,6 +179,90 @@ internal sealed class UnityItemPatchHost : IItemPatchHost
             return false;
 
         trap.AvoidTrapDamage = value;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public IEnumerable<object> GetRelicAreaTargets(RelicAreaEffectKind kind)
+    {
+        switch (kind)
+        {
+            case RelicAreaEffectKind.Mud:
+                return UnityEngine.Object.FindObjectsOfType<MudAreaEffect>().Cast<object>().ToList();
+            case RelicAreaEffectKind.Poison:
+                return UnityEngine.Object.FindObjectsOfType<PoisonAreaEffect>().Cast<object>().ToList();
+            default:
+                return [];
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool IsRelicAreaTargetAlive(object areaTarget, RelicAreaEffectKind kind)
+    {
+        switch (kind)
+        {
+            case RelicAreaEffectKind.Mud:
+                return areaTarget is MudAreaEffect mudArea && mudArea != null;
+            case RelicAreaEffectKind.Poison:
+                return areaTarget is PoisonAreaEffect poisonArea && poisonArea != null;
+            default:
+                return false;
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool TryReadRelicAreaState(
+        object areaTarget,
+        RelicAreaEffectKind kind,
+        out bool isDisabled,
+        out bool isExempt)
+    {
+        isDisabled = false;
+        isExempt = false;
+        switch (kind)
+        {
+            case RelicAreaEffectKind.Mud:
+                if (!(areaTarget is MudAreaEffect mudArea) || mudArea == null)
+                    return false;
+
+                isDisabled = mudArea.IsDisabled;
+                // The live field is the effective value consumed by vanilla DirtyNail: the Relic
+                // field-rule pass writes any override into this component field before this read.
+                isExempt = mudArea.unafectedByRelic;
+                return true;
+            case RelicAreaEffectKind.Poison:
+                if (!(areaTarget is PoisonAreaEffect poisonArea) || poisonArea == null)
+                    return false;
+
+                isDisabled = poisonArea.IsDisabled;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool TryWriteRelicAreaDisabled(object areaTarget, RelicAreaEffectKind kind, bool isDisabled)
+    {
+        AreaEffect area;
+        switch (kind)
+        {
+            case RelicAreaEffectKind.Mud:
+                area = areaTarget as MudAreaEffect;
+                break;
+            case RelicAreaEffectKind.Poison:
+                area = areaTarget as PoisonAreaEffect;
+                break;
+            default:
+                return false;
+        }
+
+        if (area == null)
+            return false;
+
+        // Always go through EnableEffect so MudAreaEffect applies/resets its movement settings
+        // along with the base IsDisabled flag.
+        area.EnableEffect(!isDisabled);
         return true;
     }
 

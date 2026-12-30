@@ -27,6 +27,9 @@ internal static class PrayerRuntimeGates
     internal const string PR101Id = "PR101";
     internal const string PR101GuardianState =
         "guardian base strength, action cooldown, attack distance and follow-distance inputs";
+    internal const string PR15Id = "PR15";
+    internal const string PR15ToxicCloudState =
+        "toxic-cloud effect damage, instantiation interval, spawn offset and generated cloud tick lapse";
 
     /// <summary>
     /// Resolves the coefficient used by PR04's native equipped-sword Life-drain branch.
@@ -119,6 +122,37 @@ internal static class PrayerRuntimeGates
     internal static string FormatPR101GuardianInput(float value)
     {
         return value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Whether a PR15 damage, instantiation interval or generated-cloud tick lapse satisfies the
+    /// native finite, non-negative input invariant. Zero is a supplied value, not an omission, and
+    /// no balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR15ToxicCloudInput(float value)
+    {
+        return IsFinite(value) && value >= 0f;
+    }
+
+    /// <summary>
+    /// Whether one PR15 spawn-offset axis is finite. Both signs are valid.
+    /// </summary>
+    internal static bool IsValidPR15SpawnOffset(float value)
+    {
+        return IsFinite(value);
+    }
+
+    /// <summary>
+    /// Formats a PR15 input or captured native value invariantly for diagnostics.
+    /// </summary>
+    internal static string FormatPR15ToxicCloudInput(float value)
+    {
+        return value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    private static bool IsFinite(float value)
+    {
+        return !float.IsNaN(value) && !float.IsInfinity(value);
     }
 
     /// <summary>

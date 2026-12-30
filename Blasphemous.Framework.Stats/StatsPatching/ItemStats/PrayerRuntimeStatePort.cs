@@ -43,6 +43,10 @@ internal sealed class PrayerRuntimeStatePort
     private readonly GeneratedOwnerLedger<PR201PortalState> _pr201PortalOwners =
         new GeneratedOwnerLedger<PR201PortalState>();
     private readonly Stack<Binding> _pr201PlacementScopes = new Stack<Binding>();
+    private readonly GeneratedOwnerLedger<PR15ToxicCloudEffectState> _pr15ToxicCloudEffectOwners =
+        new GeneratedOwnerLedger<PR15ToxicCloudEffectState>();
+    private readonly GeneratedOwnerLedger<PR15GeneratedCloudState> _pr15GeneratedCloudOwners =
+        new GeneratedOwnerLedger<PR15GeneratedCloudState>();
     private readonly Dictionary<object, EffectCleanupRecord> _effectCleanups =
         new Dictionary<object, EffectCleanupRecord>(ReferenceComparer.Instance);
 
@@ -325,6 +329,20 @@ internal sealed class PrayerRuntimeStatePort
     }
 
     /// <summary>
+    /// The currently published PR15 toxic-cloud inputs, or <c>null</c> when inactive.
+    /// </summary>
+    internal PR15ToxicCloudOverride PR15ToxicCloudOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR15Id, out Binding binding)
+                && binding.Gate == GateKind.PR15ToxicCloud
+                    ? binding.PR15ToxicCloudOverride
+                    : null;
+        }
+    }
+
+    /// <summary>
     /// The currently published PR201 numeric inputs, or <c>null</c> when no numeric publication
     /// (including a numeric publication subsequently narrowed to a gate only) owns PR201.
     /// </summary>
@@ -349,6 +367,13 @@ internal sealed class PrayerRuntimeStatePort
     /// Number of generated PR201 portal instances currently captured for the published owner.
     /// </summary>
     internal int PR201PortalOwnerCount => _pr201PortalOwners.Count;
+
+    /// <summary>
+    /// Number of live-or-captured PR15 effect and generated-cloud instances currently bound to
+    /// the published PR15 override.
+    /// </summary>
+    internal int PR15ToxicCloudOwnerCount =>
+        _pr15ToxicCloudEffectOwners.Count + _pr15GeneratedCloudOwners.Count;
 
     /// <summary>
     /// The controller captured for the published PR07 multishot route, or <c>null</c> when no
@@ -893,6 +918,34 @@ internal sealed class PrayerRuntimeStatePort
             return PrayerRuntimeApplyResult.RejectedResult;
         }
 
+        if (tuning.pr15 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR15Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR15 " +
+                $"{PrayerRuntimeGates.PR15ToxicCloudState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR15Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr15 != null && tuning.pr15.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR15 runtime " +
+                $"tuning field(s) `{tuning.pr15.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR15-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr15?.spawnOffset != null && tuning.pr15.spawnOffset.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR15 spawn-offset " +
+                $"field(s) `{tuning.pr15.spawnOffset.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR15-owned offset fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
         if (tuning.pr08 != null && tuning.pr08.HasAnyValue)
         {
             return AcquirePR08ShieldSystem(owner, target, nativeId, tuning.pr08);
@@ -925,6 +978,11 @@ internal sealed class PrayerRuntimeStatePort
         if (tuning.pr201 != null && tuning.pr201.HasAnyNumericValue)
         {
             return AcquirePR201PortalRuntime(owner, target, nativeId, tuning.pr201);
+        }
+
+        if (tuning.pr15 != null && tuning.pr15.HasAnyValue)
+        {
+            return AcquirePR15ToxicCloud(owner, target, nativeId, tuning.pr15);
         }
 
         if (tuning.pr201 != null && tuning.pr201.unequipPortalDisposalEnabled.HasValue)
@@ -1145,6 +1203,118 @@ internal sealed class PrayerRuntimeStatePort
             $"{PrayerRuntimeGates.PR08ShieldSystemState} `{fieldName}` value " +
             $"`{PrayerRuntimeGates.FormatPR08ShieldSystemInput(value.Value)}` " +
             "must be a finite, non-negative number.");
+        return false;
+    }
+
+    private PrayerRuntimeApplyResult AcquirePR15ToxicCloud(
+        object owner,
+        object target,
+        string nativeId,
+        PR15PrayerRuntimeTuning tuning)
+    {
+        PR15SpawnOffset offset = tuning.spawnOffset;
+        if (!ValidatePR15ToxicCloudInput(nativeId, "effectDamage", tuning.effectDamage)
+            || !ValidatePR15ToxicCloudInput(nativeId, "instantiationInterval", tuning.instantiationInterval)
+            || !ValidatePR15ToxicCloudInput(nativeId, "cloudTickLapse", tuning.cloudTickLapse)
+            || !ValidatePR15SpawnOffsetInput(nativeId, "spawnOffset.x", offset?.x)
+            || !ValidatePR15SpawnOffsetInput(nativeId, "spawnOffset.y", offset?.y))
+        {
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        var overrides = new PR15ToxicCloudOverride
+        {
+            EffectDamage = tuning.effectDamage,
+            InstantiationInterval = tuning.instantiationInterval,
+            SpawnOffsetX = offset?.x,
+            SpawnOffsetY = offset?.y,
+            CloudTickLapse = tuning.cloudTickLapse,
+        };
+
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner) || existing.Gate != GateKind.PR15ToxicCloud)
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{PrayerRuntimeGates.PR15ToxicCloudState} is already owned by another active patch; " +
+                    "the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    string lostDiagnostic =
+                        $"Prayer runtime state for `{nativeId}` ({PrayerRuntimeGates.PR15ToxicCloudState}) " +
+                        "could not be kept active: the patched Prayer target is destroyed or " +
+                        "replaced; runtime result is pending.";
+                    RecordPending(nativeId, PrayerRuntimeGates.PR15ToxicCloudState, lostDiagnostic);
+                    return PrayerRuntimeApplyResult.RuntimePendingResult;
+                }
+
+                if (existing.PR15ToxicCloudOverride.SameAs(overrides))
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+
+                // Captured effects and clouds keep their applied values until the next native
+                // PR15 read/spawn passes through the PR15 Harmony prefix/postfix.
+                existing.PR15ToxicCloudOverride = overrides;
+                return PrayerRuntimeApplyResult.PublishedResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        // No effect or cloud is captured here: PR15 effects are attached to the Prayer item, while
+        // clouds are generated by native pool spawns. Each is captured on its first native hook
+        // while this publication is active.
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            GateKind.PR15ToxicCloud,
+            null,
+            0f,
+            null,
+            null,
+            null,
+            pr15ToxicCloudOverride: overrides);
+        return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private bool ValidatePR15ToxicCloudInput(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR15ToxicCloudInput(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR15ToxicCloudState} `{fieldName}` value " +
+            $"`{PrayerRuntimeGates.FormatPR15ToxicCloudInput(value.Value)}` " +
+            "must be a finite, non-negative number.");
+        return false;
+    }
+
+    private bool ValidatePR15SpawnOffsetInput(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR15SpawnOffset(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR15ToxicCloudState} `{fieldName}` value " +
+            $"`{PrayerRuntimeGates.FormatPR15ToxicCloudInput(value.Value)}` " +
+            "must be a finite number; negative offset components are allowed.");
         return false;
     }
 
@@ -1456,6 +1626,325 @@ internal sealed class PrayerRuntimeStatePort
         return dirtyFields;
     }
 
+    private static int SetDirtyBit(int dirtyFields, int bit, bool dirty)
+    {
+        return dirty ? dirtyFields | bit : dirtyFields & ~bit;
+    }
+
+    /// <summary>
+    /// Native PR15 prefix for <c>ToxicCloudEffect.OnApplyEffect</c> and <c>OnUpdate</c>. It
+    /// synchronizes only the effect attached to the exact live Prayer target that owns the
+    /// active publication. The native methods continue to perform spawning, damage scaling and
+    /// periodic toxic hits with no new rule or global timer control.
+    /// </summary>
+    internal bool SynchronizePR15ToxicCloudEffect(object effect)
+    {
+        if (effect == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR15Id, out Binding binding)
+            || binding.Gate != GateKind.PR15ToxicCloud)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR15ToxicCloudEffectOwnedBy(effect, binding.ItemTarget))
+            return false;
+
+        if (!_pr15ToxicCloudEffectOwners.TryGet(
+                effect,
+                out GeneratedOwnerLedger<PR15ToxicCloudEffectState>.Entry entry))
+        {
+            if (!_host.TryReadPR15ToxicCloudEffectState(effect, out PR15ToxicCloudEffectState original, out string diagnostic))
+            {
+                ReportPR15StructuralFailure(binding, effectDiagnostic: diagnostic, cloudDiagnostic: null);
+                return false;
+            }
+
+            entry = _pr15ToxicCloudEffectOwners.Bind(binding, effect, original);
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            return false;
+        }
+
+        PR15ToxicCloudOverride overrides = binding.PR15ToxicCloudOverride;
+        PR15ToxicCloudEffectState desired = ComposePR15ToxicCloudEffectState(entry.Original, overrides);
+        PR15ToxicCloudEffectFields fields =
+            DiffPR15ToxicCloudEffectState(entry.Applied, desired) & PR15ToxicCloudEffectFields.All;
+        if (fields != PR15ToxicCloudEffectFields.None)
+        {
+            _host.WritePR15ToxicCloudEffectState(effect, desired, fields);
+            entry.Applied = MergePR15ToxicCloudEffectState(entry.Applied, desired, fields);
+            entry.DirtyFields = UpdatePR15EffectDirtyFields(
+                entry.DirtyFields,
+                entry.Original,
+                desired,
+                fields);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Native PR15 postfix for the private <c>InstantiateToxicCloud</c> spawn helper. A null cloud
+    /// means native spawning returned without creating one; a non-null invalid or destroyed handle
+    /// is a structural/lost-owner diagnostic. New cloud identities capture their own original
+    /// tick lapse before the first write; pooled reuse keeps the existing ledger entry.
+    /// </summary>
+    internal bool CapturePR15GeneratedCloud(object effect)
+    {
+        if (effect == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR15Id, out Binding binding)
+            || binding.Gate != GateKind.PR15ToxicCloud)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR15ToxicCloudEffectOwnedBy(effect, binding.ItemTarget))
+            return false;
+
+        if (!_host.TryResolvePR15GeneratedCloud(effect, out object cloud, out string resolveDiagnostic))
+        {
+            ReportPR15StructuralFailure(binding, effectDiagnostic: resolveDiagnostic, cloudDiagnostic: null);
+            return false;
+        }
+
+        if (cloud == null)
+            return false;
+
+        if (!_host.IsPR15GeneratedCloudAlive(cloud))
+        {
+            if (_pr15GeneratedCloudOwners.Remove(
+                    cloud,
+                    out GeneratedOwnerLedger<PR15GeneratedCloudState>.Entry lost)
+                && ReferenceEquals(lost.Publication, binding))
+            {
+                RecordPR15GeneratedCloudLost(binding);
+            }
+            else
+            {
+                ReportPR15StructuralFailure(
+                    binding,
+                    effectDiagnostic: null,
+                    cloudDiagnostic: "the native PR15 spawn returned a handle that is not a live PoisonAreaEffect cloud.");
+            }
+            return false;
+        }
+
+        if (!_pr15GeneratedCloudOwners.TryGet(
+                cloud,
+                out GeneratedOwnerLedger<PR15GeneratedCloudState>.Entry entry))
+        {
+            if (!_host.TryReadPR15GeneratedCloudState(cloud, out PR15GeneratedCloudState original, out string readDiagnostic))
+            {
+                ReportPR15StructuralFailure(binding, effectDiagnostic: null, cloudDiagnostic: readDiagnostic);
+                return false;
+            }
+
+            entry = _pr15GeneratedCloudOwners.Bind(binding, cloud, original);
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            return false;
+        }
+
+        return ApplyPR15GeneratedCloudState(binding, cloud, entry);
+    }
+
+    /// <summary>
+    /// Native PR15 prefix for <c>AreaEffect.Update</c>. It applies a changed generated-cloud tick
+    /// lapse only to clouds already spawned and captured by the active PR15 effect. Unknown clouds
+    /// and unrelated area effects remain untouched. A destroyed captured cloud is removed and
+    /// reported as a lost owner rather than guessed or recreated.
+    /// </summary>
+    internal bool SynchronizePR15GeneratedCloudRead(object cloud)
+    {
+        if (cloud == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR15Id, out Binding binding)
+            || binding.Gate != GateKind.PR15ToxicCloud)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR15GeneratedCloudAlive(cloud))
+        {
+            if (_pr15GeneratedCloudOwners.Remove(
+                    cloud,
+                    out GeneratedOwnerLedger<PR15GeneratedCloudState>.Entry lost)
+                && ReferenceEquals(lost.Publication, binding))
+            {
+                RecordPR15GeneratedCloudLost(binding);
+            }
+            return false;
+        }
+
+        if (!_pr15GeneratedCloudOwners.TryGet(
+                cloud,
+                out GeneratedOwnerLedger<PR15GeneratedCloudState>.Entry entry)
+            || !ReferenceEquals(entry.Publication, binding))
+        {
+            return false;
+        }
+
+        return ApplyPR15GeneratedCloudState(binding, cloud, entry);
+    }
+
+    private bool ApplyPR15GeneratedCloudState(
+        Binding binding,
+        object cloud,
+        GeneratedOwnerLedger<PR15GeneratedCloudState>.Entry entry)
+    {
+        PR15GeneratedCloudState desired = ComposePR15GeneratedCloudState(entry.Original, binding.PR15ToxicCloudOverride);
+        PR15GeneratedCloudFields fields =
+            DiffPR15GeneratedCloudState(entry.Applied, desired) & PR15GeneratedCloudFields.All;
+        if (fields == PR15GeneratedCloudFields.None)
+            return true;
+
+        _host.WritePR15GeneratedCloudState(cloud, desired, fields);
+        entry.Applied = MergePR15GeneratedCloudState(entry.Applied, desired, fields);
+        entry.DirtyFields = UpdatePR15CloudDirtyFields(
+            entry.DirtyFields,
+            entry.Original,
+            desired,
+            fields);
+        return true;
+    }
+
+    private static PR15ToxicCloudEffectState ComposePR15ToxicCloudEffectState(
+        PR15ToxicCloudEffectState original,
+        PR15ToxicCloudOverride overrides)
+    {
+        PR15ToxicCloudEffectState desired = original.Copy();
+        if (overrides.EffectDamage.HasValue)
+            desired.DamageAmount = overrides.EffectDamage.Value;
+        if (overrides.InstantiationInterval.HasValue)
+            desired.InstantiationLapse = overrides.InstantiationInterval.Value;
+        if (overrides.SpawnOffsetX.HasValue)
+            desired.OffsetX = overrides.SpawnOffsetX.Value;
+        if (overrides.SpawnOffsetY.HasValue)
+            desired.OffsetY = overrides.SpawnOffsetY.Value;
+        return desired;
+    }
+
+    private static PR15ToxicCloudEffectFields DiffPR15ToxicCloudEffectState(
+        PR15ToxicCloudEffectState applied,
+        PR15ToxicCloudEffectState desired)
+    {
+        PR15ToxicCloudEffectFields fields = PR15ToxicCloudEffectFields.None;
+        if (applied.DamageAmount != desired.DamageAmount)
+            fields |= PR15ToxicCloudEffectFields.EffectDamage;
+        if (applied.InstantiationLapse != desired.InstantiationLapse)
+            fields |= PR15ToxicCloudEffectFields.InstantiationInterval;
+        if (applied.OffsetX != desired.OffsetX)
+            fields |= PR15ToxicCloudEffectFields.SpawnOffsetX;
+        if (applied.OffsetY != desired.OffsetY)
+            fields |= PR15ToxicCloudEffectFields.SpawnOffsetY;
+        return fields;
+    }
+
+    private static PR15ToxicCloudEffectState MergePR15ToxicCloudEffectState(
+        PR15ToxicCloudEffectState applied,
+        PR15ToxicCloudEffectState desired,
+        PR15ToxicCloudEffectFields fields)
+    {
+        PR15ToxicCloudEffectState merged = applied.Copy();
+        if ((fields & PR15ToxicCloudEffectFields.EffectDamage) != 0)
+            merged.DamageAmount = desired.DamageAmount;
+        if ((fields & PR15ToxicCloudEffectFields.InstantiationInterval) != 0)
+            merged.InstantiationLapse = desired.InstantiationLapse;
+        if ((fields & PR15ToxicCloudEffectFields.SpawnOffsetX) != 0)
+            merged.OffsetX = desired.OffsetX;
+        if ((fields & PR15ToxicCloudEffectFields.SpawnOffsetY) != 0)
+            merged.OffsetY = desired.OffsetY;
+        return merged;
+    }
+
+    private static int UpdatePR15EffectDirtyFields(
+        int dirtyFields,
+        PR15ToxicCloudEffectState original,
+        PR15ToxicCloudEffectState desired,
+        PR15ToxicCloudEffectFields changed)
+    {
+        if ((changed & PR15ToxicCloudEffectFields.EffectDamage) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR15ToxicCloudEffectFields.EffectDamage, original.DamageAmount != desired.DamageAmount);
+        if ((changed & PR15ToxicCloudEffectFields.InstantiationInterval) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR15ToxicCloudEffectFields.InstantiationInterval, original.InstantiationLapse != desired.InstantiationLapse);
+        if ((changed & PR15ToxicCloudEffectFields.SpawnOffsetX) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR15ToxicCloudEffectFields.SpawnOffsetX, original.OffsetX != desired.OffsetX);
+        if ((changed & PR15ToxicCloudEffectFields.SpawnOffsetY) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR15ToxicCloudEffectFields.SpawnOffsetY, original.OffsetY != desired.OffsetY);
+        return dirtyFields;
+    }
+
+    private static PR15GeneratedCloudState ComposePR15GeneratedCloudState(
+        PR15GeneratedCloudState original,
+        PR15ToxicCloudOverride overrides)
+    {
+        PR15GeneratedCloudState desired = original.Copy();
+        if (overrides.CloudTickLapse.HasValue)
+            desired.EffectLapse = overrides.CloudTickLapse.Value;
+        return desired;
+    }
+
+    private static PR15GeneratedCloudFields DiffPR15GeneratedCloudState(
+        PR15GeneratedCloudState applied,
+        PR15GeneratedCloudState desired)
+    {
+        return applied.EffectLapse != desired.EffectLapse
+            ? PR15GeneratedCloudFields.TickLapse
+            : PR15GeneratedCloudFields.None;
+    }
+
+    private static PR15GeneratedCloudState MergePR15GeneratedCloudState(
+        PR15GeneratedCloudState applied,
+        PR15GeneratedCloudState desired,
+        PR15GeneratedCloudFields fields)
+    {
+        PR15GeneratedCloudState merged = applied.Copy();
+        if ((fields & PR15GeneratedCloudFields.TickLapse) != 0)
+            merged.EffectLapse = desired.EffectLapse;
+        return merged;
+    }
+
+    private static int UpdatePR15CloudDirtyFields(
+        int dirtyFields,
+        PR15GeneratedCloudState original,
+        PR15GeneratedCloudState desired,
+        PR15GeneratedCloudFields changed)
+    {
+        if ((changed & PR15GeneratedCloudFields.TickLapse) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR15GeneratedCloudFields.TickLapse, original.EffectLapse != desired.EffectLapse);
+        return dirtyFields;
+    }
+
+    private void ReportPR15StructuralFailure(
+        Binding binding,
+        string effectDiagnostic,
+        string cloudDiagnostic)
+    {
+        string detail = !string.IsNullOrEmpty(effectDiagnostic)
+            ? effectDiagnostic
+            : cloudDiagnostic;
+        if (!binding.PR15ReportedStructuralFailures.Add(detail))
+            return;
+
+        string diagnostic =
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR15Id}` " +
+            $"({PrayerRuntimeGates.PR15ToxicCloudState}) could not be applied: {detail} " +
+            "No native owner was guessed or replaced, and runtime result is pending.";
+        RecordPending(PrayerRuntimeGates.PR15Id, PrayerRuntimeGates.PR15ToxicCloudState, diagnostic);
+    }
+
+    private void RecordPR15GeneratedCloudLost(Binding binding)
+    {
+        string diagnostic =
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR15Id}` " +
+            $"({PrayerRuntimeGates.PR15ToxicCloudState}) could not be kept active: a generated " +
+            "toxic-cloud owner is destroyed, pooled away, replaced, or unreachable; runtime result is pending.";
+        RecordPending(PrayerRuntimeGates.PR15Id, PrayerRuntimeGates.PR15ToxicCloudState, diagnostic);
+    }
+
     private PrayerRuntimeApplyResult AcquirePR101Guardian(
         object owner,
         object target,
@@ -1737,11 +2226,6 @@ internal sealed class PrayerRuntimeStatePort
         if ((changed & PR101GuardianFields.FollowDistanceMax) != 0)
             dirtyFields = SetDirtyBit(dirtyFields, (int)PR101GuardianFields.FollowDistanceMax, original.FollowDistanceMax != desired.FollowDistanceMax);
         return dirtyFields;
-    }
-
-    private static int SetDirtyBit(int dirtyFields, int bit, bool dirty)
-    {
-        return dirty ? dirtyFields | bit : dirtyFields & ~bit;
     }
 
     private PrayerRuntimeApplyResult AcquirePR201PortalRuntime(
@@ -2263,6 +2747,12 @@ internal sealed class PrayerRuntimeStatePort
         if (binding.Gate == GateKind.PR201PortalRuntime)
             return ReleasePR201PortalRuntime(binding, targetReachable, recreatedTarget: false);
 
+        if (binding.Gate == GateKind.PR15ToxicCloud)
+            return ReleasePR15ToxicCloudOwners(
+                binding,
+                recreatedTarget: false,
+                targetReachable: targetReachable);
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return PrayerRuntimeReleaseResult.RestoredResult;
 
@@ -2488,6 +2978,86 @@ internal sealed class PrayerRuntimeStatePort
         RecordPending(
             PrayerRuntimeGates.PR101Id,
             PrayerRuntimeGates.PR101GuardianState,
+            diagnostic);
+        return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
+    }
+
+    private PrayerRuntimeReleaseResult ReleasePR15ToxicCloudOwners(
+        Binding binding,
+        bool recreatedTarget,
+        bool targetReachable)
+    {
+        List<GeneratedOwnerLedger<PR15ToxicCloudEffectState>.Entry> effectEntries =
+            _pr15ToxicCloudEffectOwners.TakeEntriesFor(binding);
+        List<GeneratedOwnerLedger<PR15GeneratedCloudState>.Entry> cloudEntries =
+            _pr15GeneratedCloudOwners.TakeEntriesFor(binding);
+
+        bool targetLive = targetReachable && _host.IsTargetAlive(binding.ItemTarget);
+        int lostEffects = 0;
+        foreach (GeneratedOwnerLedger<PR15ToxicCloudEffectState>.Entry entry in effectEntries)
+        {
+            if (!targetLive || !_host.IsPR15ToxicCloudEffectAlive(entry.GeneratedOwner))
+            {
+                lostEffects++;
+                continue;
+            }
+
+            PR15ToxicCloudEffectFields dirtyFields =
+                (PR15ToxicCloudEffectFields)entry.DirtyFields;
+            if (dirtyFields != PR15ToxicCloudEffectFields.None)
+            {
+                _host.RestorePR15ToxicCloudEffectState(
+                    entry.GeneratedOwner,
+                    entry.Original,
+                    dirtyFields);
+            }
+        }
+
+        int lostClouds = 0;
+        foreach (GeneratedOwnerLedger<PR15GeneratedCloudState>.Entry entry in cloudEntries)
+        {
+            if (!_host.IsPR15GeneratedCloudAlive(entry.GeneratedOwner))
+            {
+                lostClouds++;
+                continue;
+            }
+
+            PR15GeneratedCloudFields dirtyFields =
+                (PR15GeneratedCloudFields)entry.DirtyFields;
+            if (dirtyFields != PR15GeneratedCloudFields.None)
+            {
+                _host.RestorePR15GeneratedCloudState(
+                    entry.GeneratedOwner,
+                    entry.Original,
+                    dirtyFields);
+            }
+        }
+
+        int lostOwners = lostEffects + lostClouds;
+        if (lostOwners == 0)
+            return PrayerRuntimeReleaseResult.RestoredResult;
+
+        List<string> reasons = new List<string>();
+        if (lostEffects == 1)
+            reasons.Add("one native PR15 ToxicCloudEffect owner is destroyed, replaced, or unreachable");
+        else if (lostEffects > 1)
+            reasons.Add($"{lostEffects} native PR15 ToxicCloudEffect owners are destroyed, replaced, or unreachable");
+
+        if (lostClouds == 1)
+            reasons.Add("one generated toxic-cloud owner is destroyed, pooled away, replaced, or unreachable");
+        else if (lostClouds > 1)
+            reasons.Add($"{lostClouds} generated toxic-cloud owners are destroyed, pooled away, replaced, or unreachable");
+
+        string carryPrefix = recreatedTarget
+            ? "could not be carried to a recreated Prayer target"
+            : "could not be fully restored";
+        string diagnostic =
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR15Id}` " +
+            $"({PrayerRuntimeGates.PR15ToxicCloudState}) {carryPrefix}: " +
+            $"{string.Join("; ", reasons.ToArray())}; runtime result is pending.";
+        RecordPending(
+            PrayerRuntimeGates.PR15Id,
+            PrayerRuntimeGates.PR15ToxicCloudState,
             diagnostic);
         return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
     }
@@ -2735,6 +3305,15 @@ internal sealed class PrayerRuntimeStatePort
             return;
         }
 
+        if (binding.Gate == GateKind.PR15ToxicCloud)
+        {
+            ReleasePR15ToxicCloudOwners(
+                binding,
+                recreatedTarget: true,
+                targetReachable: false);
+            return;
+        }
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return;
 
@@ -2799,6 +3378,8 @@ internal sealed class PrayerRuntimeStatePort
                 return PrayerRuntimeGates.PR101GuardianState;
             case GateKind.PR201PortalRuntime:
                 return PrayerRuntimeGates.PR201PortalRuntimeState;
+            case GateKind.PR15ToxicCloud:
+                return PrayerRuntimeGates.PR15ToxicCloudState;
             default:
                 return PrayerRuntimeGates.PR04DrainState;
         }
@@ -2811,7 +3392,8 @@ internal sealed class PrayerRuntimeStatePort
         PR202GrabSuppression,
         PR08ShieldSystem,
         PR101Guardian,
-        PR201PortalRuntime
+        PR201PortalRuntime,
+        PR15ToxicCloud
     }
 
     private PrayerEffectReconcileResult RestorePendingParts(
@@ -2934,7 +3516,8 @@ internal sealed class PrayerRuntimeStatePort
             PR08ShieldSystemOverride pr08ShieldSystemOverride = null,
             PR101GuardianOverride pr101GuardianOverride = null,
             PR201PortalOverride pr201PortalOverride = null,
-            PR201PlacementState originalPR201Placement = null)
+            PR201PlacementState originalPR201Placement = null,
+            PR15ToxicCloudOverride pr15ToxicCloudOverride = null)
         {
             Owner = owner;
             NativePrayerId = nativePrayerId;
@@ -2949,6 +3532,7 @@ internal sealed class PrayerRuntimeStatePort
             PR101GuardianOverride = pr101GuardianOverride;
             PR201PortalOverride = pr201PortalOverride;
             OriginalPR201Placement = originalPR201Placement;
+            PR15ToxicCloudOverride = pr15ToxicCloudOverride;
         }
 
         internal object Owner { get; }
@@ -2966,7 +3550,10 @@ internal sealed class PrayerRuntimeStatePort
         internal PR201PlacementState OriginalPR201Placement { get; set; }
         internal int PR201PlacementDepth { get; set; }
         internal PR201PlacementFields PR201PlacementMask { get; set; }
+        internal PR15ToxicCloudOverride PR15ToxicCloudOverride { get; set; }
         internal int ScopeDepth { get; set; }
+        internal HashSet<string> PR15ReportedStructuralFailures { get; } =
+            new HashSet<string>(StringComparer.Ordinal);
     }
 
     /// <summary>

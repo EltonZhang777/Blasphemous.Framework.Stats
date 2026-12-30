@@ -34,6 +34,10 @@ namespace Blasphemous.Framework.Stats.Tests
         private readonly List<PR201PlacementFields> _pr201PlacementRestoreMasks = [];
         private readonly List<PR201PortalFields> _pr201PortalWriteMasks = [];
         private readonly List<PR201PortalFields> _pr201PortalRestoreMasks = [];
+        private readonly List<PR15ToxicCloudEffectFields> _pr15EffectWriteMasks = [];
+        private readonly List<PR15ToxicCloudEffectFields> _pr15EffectRestoreMasks = [];
+        private readonly List<PR15GeneratedCloudFields> _pr15CloudWriteMasks = [];
+        private readonly List<PR15GeneratedCloudFields> _pr15CloudRestoreMasks = [];
 
         internal IReadOnlyList<string> Calls => _calls;
         internal IReadOnlyList<string> RouteCalls => _routeCalls;
@@ -53,6 +57,12 @@ namespace Blasphemous.Framework.Stats.Tests
         internal IReadOnlyList<PR201PortalFields> PR201PortalRestoreMasks => _pr201PortalRestoreMasks;
         internal int PR201PlacementReadCount { get; private set; }
         internal int PR201PortalReadCount { get; private set; }
+        internal IReadOnlyList<PR15ToxicCloudEffectFields> PR15EffectWriteMasks => _pr15EffectWriteMasks;
+        internal IReadOnlyList<PR15ToxicCloudEffectFields> PR15EffectRestoreMasks => _pr15EffectRestoreMasks;
+        internal IReadOnlyList<PR15GeneratedCloudFields> PR15CloudWriteMasks => _pr15CloudWriteMasks;
+        internal IReadOnlyList<PR15GeneratedCloudFields> PR15CloudRestoreMasks => _pr15CloudRestoreMasks;
+        internal int PR15EffectReadCount { get; private set; }
+        internal int PR15CloudReadCount { get; private set; }
         internal int ReadCount { get; private set; }
 
         internal FakeSwordController InstallSwordController(float lifeDrain = 0.25f)
@@ -695,6 +705,178 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.AreaSpacing = original.AreaSpacing;
         }
 
+        public bool IsPR15ToxicCloudEffectAlive(object effect)
+        {
+            return effect is FakePR15ToxicCloudEffect fake
+                && fake.Alive;
+        }
+
+        public bool IsPR15ToxicCloudEffectOwnedBy(object effect, object itemTarget)
+        {
+            return effect is FakePR15ToxicCloudEffect fake
+                && fake.Alive
+                && itemTarget is FakeItemTarget target
+                && target.Alive
+                && ReferenceEquals(fake.Owner, target);
+        }
+
+        public bool TryReadPR15ToxicCloudEffectState(
+            object effect,
+            out PR15ToxicCloudEffectState state,
+            out string diagnostic)
+        {
+            state = null!;
+            diagnostic = null!;
+            if (!IsPR15ToxicCloudEffectAlive(effect))
+            {
+                diagnostic = "fake PR15 toxic-cloud effect is stale";
+                return false;
+            }
+
+            FakePR15ToxicCloudEffect fake = (FakePR15ToxicCloudEffect)effect;
+            if (fake.InvalidEffectStructure)
+            {
+                diagnostic = "fake PR15 toxic-cloud effect is structurally invalid";
+                return false;
+            }
+
+            PR15EffectReadCount++;
+            _routeCalls.Add(
+                "read-pr15-effect:" + Format(fake.DamageAmount) + ":" +
+                Format(fake.InstantiateLapse) + ":" + Format(fake.OffsetX) + ":" +
+                Format(fake.OffsetY));
+            state = new PR15ToxicCloudEffectState
+            {
+                DamageAmount = fake.DamageAmount,
+                InstantiationLapse = fake.InstantiateLapse,
+                OffsetX = fake.OffsetX,
+                OffsetY = fake.OffsetY,
+            };
+            return true;
+        }
+
+        public void WritePR15ToxicCloudEffectState(
+            object effect,
+            PR15ToxicCloudEffectState state,
+            PR15ToxicCloudEffectFields fields)
+        {
+            FakePR15ToxicCloudEffect fake = ExpectLivePR15Effect(effect);
+            _pr15EffectWriteMasks.Add(fields);
+            _routeCalls.Add(
+                "write-pr15-effect:" + fields + ":" + Format(state.DamageAmount) + ":" +
+                Format(state.InstantiationLapse) + ":" + Format(state.OffsetX) + ":" +
+                Format(state.OffsetY));
+            if ((fields & PR15ToxicCloudEffectFields.EffectDamage) != 0)
+                fake.DamageAmount = state.DamageAmount;
+            if ((fields & PR15ToxicCloudEffectFields.InstantiationInterval) != 0)
+                fake.InstantiateLapse = state.InstantiationLapse;
+            if ((fields & PR15ToxicCloudEffectFields.SpawnOffsetX) != 0)
+                fake.OffsetX = state.OffsetX;
+            if ((fields & PR15ToxicCloudEffectFields.SpawnOffsetY) != 0)
+                fake.OffsetY = state.OffsetY;
+        }
+
+        public void RestorePR15ToxicCloudEffectState(
+            object effect,
+            PR15ToxicCloudEffectState original,
+            PR15ToxicCloudEffectFields fields)
+        {
+            FakePR15ToxicCloudEffect fake = ExpectLivePR15Effect(effect);
+            _pr15EffectRestoreMasks.Add(fields);
+            _routeCalls.Add(
+                "restore-pr15-effect:" + fields + ":" + Format(original.DamageAmount) + ":" +
+                Format(original.InstantiationLapse) + ":" + Format(original.OffsetX) + ":" +
+                Format(original.OffsetY));
+            if ((fields & PR15ToxicCloudEffectFields.EffectDamage) != 0)
+                fake.DamageAmount = original.DamageAmount;
+            if ((fields & PR15ToxicCloudEffectFields.InstantiationInterval) != 0)
+                fake.InstantiateLapse = original.InstantiationLapse;
+            if ((fields & PR15ToxicCloudEffectFields.SpawnOffsetX) != 0)
+                fake.OffsetX = original.OffsetX;
+            if ((fields & PR15ToxicCloudEffectFields.SpawnOffsetY) != 0)
+                fake.OffsetY = original.OffsetY;
+        }
+
+        public bool TryResolvePR15GeneratedCloud(
+            object effect,
+            out object cloud,
+            out string diagnostic)
+        {
+            cloud = null!;
+            diagnostic = null!;
+            if (!IsPR15ToxicCloudEffectAlive(effect))
+            {
+                diagnostic = "fake PR15 toxic-cloud effect is stale";
+                return false;
+            }
+
+            FakePR15ToxicCloudEffect fake = (FakePR15ToxicCloudEffect)effect;
+            if (fake.InvalidGeneratedCloudStructure)
+            {
+                diagnostic = "fake PR15 generated-cloud property is structurally invalid";
+                return false;
+            }
+
+            cloud = fake.GeneratedCloud!;
+            return true;
+        }
+
+        public bool IsPR15GeneratedCloudAlive(object generatedOwner)
+        {
+            return generatedOwner is FakePR15PoisonAreaEffect fake
+                && fake.Alive;
+        }
+
+        public bool TryReadPR15GeneratedCloudState(
+            object generatedOwner,
+            out PR15GeneratedCloudState state,
+            out string diagnostic)
+        {
+            state = null!;
+            diagnostic = null!;
+            if (!IsPR15GeneratedCloudAlive(generatedOwner))
+            {
+                diagnostic = "fake PR15 generated toxic cloud is stale";
+                return false;
+            }
+
+            FakePR15PoisonAreaEffect fake = (FakePR15PoisonAreaEffect)generatedOwner;
+            if (fake.InvalidCloudStructure)
+            {
+                diagnostic = "fake PR15 generated toxic cloud is structurally invalid";
+                return false;
+            }
+
+            PR15CloudReadCount++;
+            _routeCalls.Add("read-pr15-cloud:" + Format(fake.EffectLapse));
+            state = new PR15GeneratedCloudState { EffectLapse = fake.EffectLapse };
+            return true;
+        }
+
+        public void WritePR15GeneratedCloudState(
+            object generatedOwner,
+            PR15GeneratedCloudState state,
+            PR15GeneratedCloudFields fields)
+        {
+            FakePR15PoisonAreaEffect fake = ExpectLivePR15Cloud(generatedOwner);
+            _pr15CloudWriteMasks.Add(fields);
+            _routeCalls.Add("write-pr15-cloud:" + fields + ":" + Format(state.EffectLapse));
+            if ((fields & PR15GeneratedCloudFields.TickLapse) != 0)
+                fake.EffectLapse = state.EffectLapse;
+        }
+
+        public void RestorePR15GeneratedCloudState(
+            object generatedOwner,
+            PR15GeneratedCloudState original,
+            PR15GeneratedCloudFields fields)
+        {
+            FakePR15PoisonAreaEffect fake = ExpectLivePR15Cloud(generatedOwner);
+            _pr15CloudRestoreMasks.Add(fields);
+            _routeCalls.Add("restore-pr15-cloud:" + fields + ":" + Format(original.EffectLapse));
+            if ((fields & PR15GeneratedCloudFields.TickLapse) != 0)
+                fake.EffectLapse = original.EffectLapse;
+        }
+
         public void ReportDiagnostic(string message)
         {
             if (!string.IsNullOrEmpty(message))
@@ -753,6 +935,26 @@ namespace Blasphemous.Framework.Stats.Tests
             if (!IsPR201PortalAlive(generatedOwner))
                 throw new InvalidOperationException("The fake PR201 portal is stale.");
             return (FakePR201Portal)generatedOwner;
+        }
+
+        private FakePR15ToxicCloudEffect ExpectLivePR15Effect(object effect)
+        {
+            if (!IsPR15ToxicCloudEffectAlive(effect))
+                throw new InvalidOperationException("The fake PR15 toxic-cloud effect is stale.");
+            FakePR15ToxicCloudEffect fake = (FakePR15ToxicCloudEffect)effect;
+            if (fake.InvalidEffectStructure)
+                throw new InvalidOperationException("The fake PR15 toxic-cloud effect is structurally invalid.");
+            return fake;
+        }
+
+        private FakePR15PoisonAreaEffect ExpectLivePR15Cloud(object generatedOwner)
+        {
+            if (!IsPR15GeneratedCloudAlive(generatedOwner))
+                throw new InvalidOperationException("The fake PR15 generated toxic cloud is stale.");
+            FakePR15PoisonAreaEffect fake = (FakePR15PoisonAreaEffect)generatedOwner;
+            if (fake.InvalidCloudStructure)
+                throw new InvalidOperationException("The fake PR15 generated toxic cloud is structurally invalid.");
+            return fake;
         }
 
         private static string Format(float value)
@@ -1004,6 +1206,49 @@ namespace Blasphemous.Framework.Stats.Tests
         internal int AreaCount { get; set; }
         internal float AreaDuration { get; set; }
         internal float AreaSpacing { get; set; }
+        internal bool Alive { get; set; } = true;
+    }
+
+    internal sealed class FakePR15ToxicCloudEffect
+    {
+        internal FakePR15ToxicCloudEffect(
+            FakeItemTarget owner,
+            float damageAmount = 1f,
+            float instantiateLapse = 2f,
+            float offsetX = 0.25f,
+            float offsetY = -0.5f)
+        {
+            Owner = owner;
+            DamageAmount = damageAmount;
+            InstantiateLapse = instantiateLapse;
+            OffsetX = offsetX;
+            OffsetY = offsetY;
+        }
+
+        internal FakeItemTarget Owner { get; }
+        internal float DamageAmount { get; set; }
+        internal float InstantiateLapse { get; set; }
+        internal float OffsetX { get; set; }
+        internal float OffsetY { get; set; }
+        internal FakePR15PoisonAreaEffect GeneratedCloud { get; set; } = null!;
+        internal bool InvalidEffectStructure { get; set; }
+        internal bool InvalidGeneratedCloudStructure { get; set; }
+        internal bool Alive { get; set; } = true;
+    }
+
+    internal sealed class FakePR15PoisonAreaEffect
+    {
+        internal FakePR15PoisonAreaEffect(float effectLapse = 0.5f)
+        {
+            EffectLapse = effectLapse;
+        }
+
+        internal float EffectLapse { get; set; }
+        internal float DamageAmount { get; set; }
+        internal float CurrentEffectLapse { get; set; }
+        internal int ToxicHitCount { get; set; }
+        internal float LastToxicHitDamage { get; set; }
+        internal bool InvalidCloudStructure { get; set; }
         internal bool Alive { get; set; } = true;
     }
 }

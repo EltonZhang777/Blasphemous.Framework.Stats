@@ -2,6 +2,18 @@
 
 **Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
 slice (PR04, PR08 shield-system/child, PR101 guardian, PR201 gates or generated-portal numerics, or PR202).** The automated fake-host, pure-gate and synthetic-IL tests prove the typed sections, validation, owned capture or boolean publication, generated-owner identity capture, deferred application, dirty restoration, isolation, recreation and pending diagnostics. They do not load Unity, run a Harmony patch, or observe any native PR04, PR08, PR101, PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence and must not be reported as such, and no runtime claim here extends beyond behavior actually observed on the shield instances in PR08 checks below, the guardian instances in PR101 checks below, or the portal/placement owners in PR201 checks below. Runtime tuning for other Prayers is not implemented by this slice.
+# Prayer runtime tuning (PR04, PR08, PR15, PR201 and PR202): in-game verification (PENDING)
+
+**Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
+slice (PR04, PR08, PR15, PR201 or PR202).** The automated fake-host, pure-gate and synthetic-IL
+tests prove the typed sections, validation, owned capture or boolean publication,
+generated-owner identity capture, deferred application, dirty restoration, isolation,
+recreation and pending diagnostics. They do not load Unity, run a Harmony patch, or observe any
+native PR04, PR08, PR15, PR201 or PR202 branch. A green `dotnet test` run is not in-game
+evidence and must not be reported as such, and no runtime claim here extends beyond behavior
+actually observed on the shield or toxic-cloud owners in the PR08/PR15 checks below. The #168
+implementation worker did not launch the game, deploy a profile, change a save, or change
+runtime configuration; all PR15 live rows remain PENDING for a future tester.
 
 ## What only the live game can establish for PR04
 
@@ -1148,6 +1160,183 @@ another remains live or a replacement is later captured, record the live guardia
 behavior and note that the earlier pending record remains. If this cannot be observed in live
 play, record `PENDING`; fake-host tests cover the branch only.
 
+## PR15 toxic-cloud runtime inputs (ticket #168) {#pr15-toxic-cloud-runtime-inputs-ticket-168}
+
+### Static evidence and scope
+
+Static evidence from the decompiled game source and exported PR15 prefab (read outside this
+repository, not executable evidence):
+
+- `ToxicCloudEffect` is the PR15 Prayer effect component. The native class default fields are
+  `DamageAmount = 1f`, `InstantiateLapse = 2f`, and `OffsetInstantiationPosition = (0, 0)`; the
+  exported PR15 prefab serializes `DamageAmount: 25`, `InstantiateLapse: 1`, and
+  `OffsetInstantiationPosition: (0, 1)`. The generated cloud prefab has `EffectLapse: 0.5`.
+- `OnApplyEffect` calls `InstantiateToxicCloud()` and resets `_currentLapse` to zero. While the
+  effect remains applied, `OnUpdate` adds `Time.deltaTime` to `_currentLapse`; the native guard
+  returns while `_currentLapse <= InstantiateLapse`, then spawns, resets the lapse, and repeats.
+- Native spawn position is `Core.Logic.Penitent.transform.position +
+  OffsetInstantiationPosition`. After pool reuse, the effect resolves its private
+  `PoisonAreaEffect` property and assigns
+  `PoisonAreaEffect.DamageAmount = Core.Logic.Penitent.Stats.PrayerStrengthMultiplier.Final *
+  DamageAmount`. The framework does not write that cloud damage field, the multiplier, or the
+  existing toxic-hit reduction/DOT path.
+- `PoisonAreaEffect` inherits `AreaEffect.Update`: after the level-ready and populated guards,
+  the native accumulator adds delta time and returns while `_currentEffectLapse < EffectLapse`;
+  reaching the lapse resets the accumulator and runs the existing area/stay toxic-hit path.
+- The four production hooks are always declared but behavior-neutral without an active, exact
+  native PR15 owner:
+  - `ToxicCloudEffect_OnApplyEffect_PR15ToxicCloudInputs_Patch`: prefix before
+    `ToxicCloudEffect.OnApplyEffect`;
+  - `ToxicCloudEffect_OnUpdate_PR15ToxicCloudInputs_Patch`: prefix before
+    `ToxicCloudEffect.OnUpdate`;
+  - `ToxicCloudEffect_InstantiateToxicCloud_PR15GeneratedOwner_Patch`: postfix after the private
+    native spawn helper, capturing only the cloud returned to that same PR15 effect;
+  - `AreaEffect_Update_PR15GeneratedCloudTickLapse_Patch`: prefix before private base
+    `AreaEffect.Update`, synchronizing only an already tracked generated cloud's `EffectLapse`.
+- The typed JSON section is owned only by native PR15. `effectDamage`,
+  `instantiationInterval`, and `cloudTickLapse` are finite, non-negative nullable numbers;
+  `spawnOffset.x` and `spawnOffset.y` are finite nullable numbers and either sign is valid.
+  Omission or null keeps the captured native value; explicit zero is an override. Unknown
+  fields, wrong-Prayer sections, non-Prayer targets, conflicts, dead owners, unresolved private
+  properties, and structurally invalid handles are diagnosed; no Prayer ID remap, global timer,
+  new toxic rule, default-on Mechanics Patch, or persistent generated-object write is added.
+
+### Local PR15 probe for a future live run
+
+The #168 implementation worker did **not** launch the game, deploy a profile, change a save, or
+change runtime configuration. The following is the future manual probe shape only. Use the
+same local-only, uncommitted probe, `ModLog`, Release artifact, no-hot-reload, and disposable
+test-save rules as the PR04/PR08 checks above; never commit or ship a probe.
+
+```json
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.InventoryItemStatsPatch, StatsFramework",
+  "name": "local_pr15_toxic_cloud_probe",
+  "activeType": "Manually",
+  "statsPatches": [
+    {
+      "itemId": "PR15",
+      "runtimeTuning": {
+        "pr15": {
+          "effectDamage": 40,
+          "instantiationInterval": 0.75,
+          "cloudTickLapse": 0.25,
+          "spawnOffset": {
+            "x": 0.5,
+            "y": 1.5
+          }
+        }
+      }
+    }
+  ]
+}
+```
+
+Keep a save where PR15 is owned and can be equipped. Future live activation/deactivation can
+use the existing manual probe commands in a level, but this worker did not run them. Create
+separate local probes for omitted, partial, zero, wrong-owner, unknown-field, invalid-value,
+conflict, and release variants. Visual observation alone cannot prove raw cloud damage or
+private object identity; record those rows as not exercised unless read-only debugger
+inspection, an existing damage log, target health deltas with native reduction accounted for,
+or another non-save-modifying instrument supplies evidence.
+
+### PR15-1. Omitted section and omitted keys remain native
+
+With no `runtimeTuning`, with `pr15` absent, and with a PR15 section whose keys are all omitted,
+cast PR15 and keep the effect applied. The expected native baseline is one immediate cloud,
+later clouds only after the native interval condition, spawn offset `(0, 1)` from the Penitent,
+cloud `EffectLapse` `0.5`, and cloud damage assignment `25 × PrayerStrengthMultiplier.Final`.
+Record timing, placement, and any diagnostics as PENDING/pass/fail; do not infer host-read
+isolation from visuals alone.
+
+### PR15-2. Raw effect damage and Prayer-strength scaling drive only the next cloud
+
+Activate a probe containing only `effectDamage`, for example `40`, at a known
+`PrayerStrengthMultiplier.Final`. On the next native spawn, read-only inspection should show
+the effect's raw `DamageAmount` as `40` and the newly spawned cloud's native assigned damage as
+`40 × PrayerStrengthMultiplier.Final`. At a second known multiplier, the next spawn should use
+the new product. Already live clouds are not retroactively rewritten by the damage override;
+the native spawn assignment is the only cloud-damage write. Existing toxic-hit acceptance,
+reduction, status, and periodic-damage rules must remain unchanged. If final enemy health loss
+is observed instead of the assigned field, account for native `GetReducedDamage` and enemy
+resistances; otherwise mark the exact formula row not exercised.
+
+### PR15-3. Instantiation interval follows the native strict boundary
+
+Set `instantiationInterval` to a distinctive positive value such as `2.5`. The immediate apply
+spawn remains native. While applied, native accumulation must still use the strict
+`_currentLapse <= InstantiateLapse` return: no second spawn occurs at or before the interval,
+and the next spawn occurs after accumulated time exceeds it, followed by the native reset.
+Changing the published interval affects the effect prefix before the next native update/read;
+the existing native accumulator is not reset or globally controlled. Explicit zero is an active
+override and is covered by fake-host tests; a future live zero probe should be treated as a
+separate, potentially high-frequency spawn/pool-reuse observation and only run under the
+tester's disposable-save rules.
+
+### PR15-4. Spawn offset is partial, signed, and placement-only
+
+Use `spawnOffset.x` with a negative value such as `-1.25` while omitting `y`; expect the native
+formula to use the supplied x axis and retain the captured native y axis. Then test a supplied
+`y`, zero axis, and positive/negative combinations. Placement remains exactly
+`Penitent.transform.position + OffsetInstantiationPosition`; the framework does not move the
+Penitent, raycast, alter cloud prefab data, or change spawn pooling. Omitted axes must return to
+their captured originals after release.
+
+### PR15-5. Generated-cloud tick lapse drives existing periodic timing
+
+Set `cloudTickLapse` to a smaller positive value such as `0.25`. For a cloud generated by the
+active PR15 effect, the tracked cloud prefix synchronizes `EffectLapse` before native
+`AreaEffect.Update`; the existing native accumulator and strict
+`_currentEffectLapse < EffectLapse` guard then determine the next toxic-hit check. Expect the
+same toxic-hit and damage rules at the native cadence, not a new DOT, global tick, or cloud
+damage write. Multiple live clouds must keep their own timing and originals. An omitted tick
+lapse leaves the native `0.5` value, and release restores only dirty reachable cloud fields.
+
+### PR15-6. Repeated spawns, pooled reuse, multiple clouds, and next-read behavior
+
+Wait through several native spawn intervals and, if safe in the disposable test session, move
+or recast to create multiple clouds. Native PR15 pooling may reuse an inactive cloud object; the
+port's reference-identity ledger is expected to preserve one original and dirty state per live
+object, support repeated pooled spawns and simultaneous clouds, and avoid adopting unrelated
+world clouds. Changed damage applies to clouds spawned after the update, changed interval is
+read before the next effect update/spawn decision, and changed tick lapse is read before the
+next tracked cloud update. Without a debugger or object-reference log, pooled identity and
+per-cloud ledger behavior remain fake-test evidence and the live row should be not exercised.
+
+### PR15-7. Capture, deactivation, restore, idempotence, and isolation
+
+With live PR15 clouds present, deactivate the probe through the existing manual command. The
+publication is removed first; reachable live effect fields (`DamageAmount`,
+`InstantiateLapse`, and `OffsetInstantiationPosition`) and tracked cloud `EffectLapse` dirty
+values should restore to captured originals. The framework never wrote cloud
+`DamageAmount`, so the native damage already assigned to an existing cloud is not a framework
+restore field; later native spawns use restored effect inputs. Repeated deactivate/reactivate
+must be idempotent, and unrelated prayers, environmental `PoisonAreaEffect` clouds, toxic
+hits, and global timers must remain native. Record any ModLog pending diagnostic or deviation.
+
+### PR15-8. Wrong owner, unknown fields, invalid values, and conflicts
+
+Use separate local probes for: `pr15` declared on another Prayer such as `PR08`; a non-Prayer
+item; unknown top-level or nested offset keys; negative or non-finite
+`effectDamage`/`instantiationInterval`/`cloudTickLapse`; and a conflicting active PR15 patch.
+Signed finite offset axes, including negative x/y, must remain valid. Invalid or wrong-owner
+probes should be rejected with a diagnostic naming `PR15`,
+`toxic-cloud effect damage, instantiation interval, spawn offset and generated cloud tick
+lapse`, and the concrete reason; no override should publish or write. A conflicting second
+owner must not replace the first active publication. Do not alter GitHub issues, labels,
+comments, relationships, or PR state.
+
+### PR15-9. Lost, pooled-away, replaced, or structurally invalid owners
+
+Do not manufacture loss by editing a save. During ordinary future play, natural cloud expiry,
+pool reuse, scene transition, destruction, or read-only debugger inspection may show a tracked
+cloud/effect becoming unreachable or structurally invalid. The expected result is removal from
+the live ledger where applicable, a `PR15` runtime-pending diagnostic, no guessed owner or
+global unsafe write, and restoration of other still-live dirty owners. If loss cannot be
+observed live, leave this row `PENDING`; fake-host tests cover dead clouds, dead effects,
+recreated targets, unresolved private properties, invalid handles, and release pending
+behavior only.
+
 ## Evidence record to fill when a player runs this
 
 | Field | Value |
@@ -1162,6 +1351,8 @@ play, record `PENDING`; fake-host tests cover the branch only.
 | N1-N9 observed PR201 generated-portal numeric behavior and any deviations (#167) | PENDING |
 | P1-P17 observed PR08 shield-system and child-Strength behavior and any deviations (#163/#164) | PENDING |
 | A1-A9 observed PR101 guardian behavior and any deviations (#166) | PENDING |
+| P1-P9 observed PR08 shield behavior and any deviations | PENDING |
+| PR15-1–PR15-9 observed toxic-cloud behavior and any deviations | PENDING |
 | Screenshots/video or debugger notes | PENDING |
 | Verdict per row (pass / fail / not exercised) | PENDING |
 

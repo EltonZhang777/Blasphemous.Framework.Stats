@@ -8,6 +8,7 @@ using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Entities;
 using Gameplay.GameControllers.Entities.Guardian;
 using Gameplay.GameControllers.Entities.Guardian.AI;
+using Gameplay.GameControllers.Environment.AreaEffects;
 using Gameplay.GameControllers.Effects.Player.Protection;
 using Gameplay.GameControllers.Entities.MiriamPortal;
 using Gameplay.GameControllers.Entities.MiriamPortal.AI;
@@ -556,6 +557,181 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
         PR201PortalFields fields)
     {
         WritePR201PortalState(generatedOwner, original, fields);
+    }
+
+    /// <inheritdoc/>
+    public bool IsPR15ToxicCloudEffectAlive(object effect)
+    {
+        return effect is ToxicCloudEffect toxicCloudEffect
+            && IsUnityAlive(toxicCloudEffect);
+    }
+
+    /// <inheritdoc/>
+    public bool IsPR15ToxicCloudEffectOwnedBy(object effect, object itemTarget)
+    {
+        if (!(effect is ToxicCloudEffect toxicCloudEffect)
+            || !IsUnityAlive(toxicCloudEffect)
+            || !(itemTarget is Prayer prayer)
+            || !IsUnityAlive(prayer))
+        {
+            return false;
+        }
+
+        // Native ObjectEffect.Awake resolves the Prayer on this same GameObject. Parent lookup
+        // would incorrectly adopt an effect from another item or a nested unrelated component.
+        Prayer owner = toxicCloudEffect.GetComponent<Prayer>();
+        return ReferenceEquals(owner, prayer);
+    }
+
+    /// <inheritdoc/>
+    public bool TryReadPR15ToxicCloudEffectState(
+        object effect,
+        out PR15ToxicCloudEffectState state,
+        out string diagnostic)
+    {
+        state = null;
+        diagnostic = null;
+
+        if (!(effect is ToxicCloudEffect native) || !IsUnityAlive(native))
+        {
+            diagnostic = "the effect handle is not a live native ToxicCloudEffect component.";
+            return false;
+        }
+
+        float damageAmount = native.DamageAmount;
+        float instantiationLapse = native.InstantiateLapse;
+        Vector2 offset = native.OffsetInstantiationPosition;
+        if (!IsFiniteNativeValue(damageAmount)
+            || !IsFiniteNativeValue(instantiationLapse)
+            || !IsFiniteNativeValue(offset.x)
+            || !IsFiniteNativeValue(offset.y))
+        {
+            diagnostic =
+                "the native ToxicCloudEffect contains a non-finite damage, interval, or offset value; " +
+                "the structurally invalid state was not captured or written.";
+            return false;
+        }
+
+        state = new PR15ToxicCloudEffectState
+        {
+            DamageAmount = damageAmount,
+            InstantiationLapse = instantiationLapse,
+            OffsetX = offset.x,
+            OffsetY = offset.y,
+        };
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void WritePR15ToxicCloudEffectState(
+        object effect,
+        PR15ToxicCloudEffectState state,
+        PR15ToxicCloudEffectFields fields)
+    {
+        ToxicCloudEffect native = (ToxicCloudEffect)effect;
+        if ((fields & PR15ToxicCloudEffectFields.EffectDamage) != 0)
+            native.DamageAmount = state.DamageAmount;
+        if ((fields & PR15ToxicCloudEffectFields.InstantiationInterval) != 0)
+            native.InstantiateLapse = state.InstantiationLapse;
+        if ((fields & (PR15ToxicCloudEffectFields.SpawnOffsetX | PR15ToxicCloudEffectFields.SpawnOffsetY)) != 0)
+            native.OffsetInstantiationPosition = new Vector2(state.OffsetX, state.OffsetY);
+    }
+
+    /// <inheritdoc/>
+    public void RestorePR15ToxicCloudEffectState(
+        object effect,
+        PR15ToxicCloudEffectState original,
+        PR15ToxicCloudEffectFields fields)
+    {
+        WritePR15ToxicCloudEffectState(effect, original, fields);
+    }
+
+    /// <inheritdoc/>
+    public bool TryResolvePR15GeneratedCloud(
+        object effect,
+        out object generatedCloud,
+        out string diagnostic)
+    {
+        generatedCloud = null;
+        diagnostic = null;
+
+        if (!(effect is ToxicCloudEffect native) || !IsUnityAlive(native))
+        {
+            diagnostic = "the effect handle is not a live native ToxicCloudEffect component.";
+            return false;
+        }
+
+        try
+        {
+            generatedCloud = TraverseUtils.GetValue<PoisonAreaEffect>(
+                native,
+                "PoisonAreaEffect",
+                TraverseUtils.TraverseAccessType.Property);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            // Reflection is a structural boundary: a missing, ambiguous, or dynamic native
+            // property must be diagnosed rather than allowed to escape an update hook.
+            diagnostic =
+                "the native generated-cloud property could not be resolved: " +
+                $"{exception.GetType().Name}: {exception.Message}";
+            return false;
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool IsPR15GeneratedCloudAlive(object generatedCloud)
+    {
+        return generatedCloud is PoisonAreaEffect cloud && IsUnityAlive(cloud);
+    }
+
+    /// <inheritdoc/>
+    public bool TryReadPR15GeneratedCloudState(
+        object generatedCloud,
+        out PR15GeneratedCloudState state,
+        out string diagnostic)
+    {
+        state = null;
+        diagnostic = null;
+
+        if (!(generatedCloud is PoisonAreaEffect cloud) || !IsUnityAlive(cloud))
+        {
+            diagnostic = "the generated handle is not a live native PoisonAreaEffect cloud.";
+            return false;
+        }
+
+        float effectLapse = cloud.EffectLapse;
+        if (!IsFiniteNativeValue(effectLapse))
+        {
+            diagnostic =
+                "the generated PoisonAreaEffect contains a non-finite EffectLapse; the structurally " +
+                "invalid cloud state was not captured or written.";
+            return false;
+        }
+
+        state = new PR15GeneratedCloudState { EffectLapse = effectLapse };
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void WritePR15GeneratedCloudState(
+        object generatedCloud,
+        PR15GeneratedCloudState state,
+        PR15GeneratedCloudFields fields)
+    {
+        PoisonAreaEffect cloud = (PoisonAreaEffect)generatedCloud;
+        if ((fields & PR15GeneratedCloudFields.TickLapse) != 0)
+            cloud.EffectLapse = state.EffectLapse;
+    }
+
+    /// <inheritdoc/>
+    public void RestorePR15GeneratedCloudState(
+        object generatedCloud,
+        PR15GeneratedCloudState original,
+        PR15GeneratedCloudFields fields)
+    {
+        WritePR15GeneratedCloudState(generatedCloud, original, fields);
     }
 
     /// <inheritdoc/>
@@ -1568,5 +1744,10 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
         {
             return true;
         }
+    }
+
+    private static bool IsFiniteNativeValue(float value)
+    {
+        return !float.IsNaN(value) && !float.IsInfinity(value);
     }
 }

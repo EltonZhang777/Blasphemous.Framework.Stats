@@ -178,6 +178,7 @@ internal sealed class PrayerHitSpec
             case PenitentCrawlerOrbsEffectValues pr14:
                 _pr14 = true;
                 pr14.hitData?.CopyNonNullValuesTo(PR14);
+                PrayerRawInputPrecedence.ApplyRawPrayerDamage(PR14, pr14.rawDamage, pr14.hitData);
                 break;
         }
     }

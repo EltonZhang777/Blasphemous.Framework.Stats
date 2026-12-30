@@ -62,10 +62,15 @@ public class HitPatchData
     /// </summary>
     public Hit CreateHit(Hit originalHit)
     {
+        return CreateHit(originalHit, FinalDamage);
+    }
+
+    internal Hit CreateHit(Hit originalHit, float? resolvedFinalDamage)
+    {
         Hit result = originalHit;
         hitValues.SetValueTo(ref result);
-        result.DamageAmount = FinalDamage.HasValue
-            ? FinalDamage.Value
+        result.DamageAmount = resolvedFinalDamage.HasValue
+            ? resolvedFinalDamage.Value
             : result.DamageAmount;
         return result;
     }

@@ -62,6 +62,9 @@ internal sealed class PrayerRuntimeStatePort
     private readonly GeneratedOwnerLedger<PR03BeamAreaState> _pr03BeamAreaOwners =
         new GeneratedOwnerLedger<PR03BeamAreaState>();
     private int _pr03BeamAreaSpawnDepth;
+    private readonly GeneratedOwnerLedger<PR14ProjectileState> _pr14ProjectileOwners =
+        new GeneratedOwnerLedger<PR14ProjectileState>();
+    private int _pr14ProjectileSpawnDepth;
     private readonly Dictionary<object, EffectCleanupRecord> _effectCleanups =
         new Dictionary<object, EffectCleanupRecord>(ReferenceComparer.Instance);
 
@@ -518,6 +521,53 @@ internal sealed class PrayerRuntimeStatePort
     {
         if (_pr03BeamAreaSpawnDepth > 0)
             _pr03BeamAreaSpawnDepth--;
+    }
+
+    /// <summary>
+    /// The currently published PR14 generated projectiles, or <c>null</c> when inactive.
+    /// </summary>
+    internal PR14ProjectileOverride PR14ProjectileOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR14Id, out Binding binding)
+                && binding.Gate == GateKind.PR14Projectile
+                    ? binding.PR14ProjectileOverride
+                    : null;
+        }
+    }
+
+    /// <summary>
+    /// Number of live-or-captured PR14 generated projectiles currently bound to the published
+    /// PR14 override.
+    /// </summary>
+    internal int PR14ProjectileOwnerCount => _pr14ProjectileOwners.Count;
+
+    /// <summary>
+    /// Whether one native PR14 orb spawn is currently in progress. Other consumers of pooled
+    /// <c>StraightProjectile</c>/<c>ProjectileWeapon</c> instances never enter the PR14 binding
+    /// unless this PR14-owned scope is active.
+    /// </summary>
+    internal bool IsPR14ProjectileSpawnActive => _pr14ProjectileSpawnDepth > 0;
+
+    /// <summary>
+    /// Marks the start of one PR14 orb spawn. The PR14 hit route opens this scope around both
+    /// the vanilla and the custom-hit paths, and each orb passes through
+    /// <see cref="SynchronizePR14ProjectileOnReuse"/> and
+    /// <see cref="SynchronizePR14ProjectileSpeedOnInit"/> inside it.
+    /// </summary>
+    internal void BeginPR14ProjectileSpawn()
+    {
+        _pr14ProjectileSpawnDepth++;
+    }
+
+    /// <summary>
+    /// Marks the end of one PR14 orb spawn. Repeated calls without a matching begin are a no-op.
+    /// </summary>
+    internal void EndPR14ProjectileSpawn()
+    {
+        if (_pr14ProjectileSpawnDepth > 0)
+            _pr14ProjectileSpawnDepth--;
     }
 
     /// <summary>
@@ -1251,6 +1301,39 @@ internal sealed class PrayerRuntimeStatePort
             return AcquirePR07MultishotTuning(owner, target, nativeId, tuning.pr07);
         }
 
+        if (tuning.pr14 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR14Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR14 " +
+                $"{PrayerRuntimeGates.PR14ProjectileState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR14Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr14 != null && tuning.pr14.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR14 runtime " +
+                $"tuning field(s) `{tuning.pr14.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR14-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr14?.acceleration != null && tuning.pr14.acceleration.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR14 acceleration " +
+                $"field(s) `{tuning.pr14.acceleration.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR14-owned acceleration fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr14 != null && tuning.pr14.HasAnyValue)
+        {
+            return AcquirePR14Projectile(owner, target, nativeId, tuning.pr14);
+        }
+
         if (tuning.pr08 != null && tuning.pr08.HasAnyValue)
         {
             return AcquirePR08ShieldSystem(owner, target, nativeId, tuning.pr08);
@@ -1502,7 +1585,7 @@ internal sealed class PrayerRuntimeStatePort
             null,
             null,
             null,
-            overrides);
+            pr03BeamAreaOverride: overrides);
         return PrayerRuntimeApplyResult.PublishedResult;
     }
 
@@ -1912,6 +1995,412 @@ internal sealed class PrayerRuntimeStatePort
             dirtyFields = SetDirtyBit(dirtyFields, (int)PR03BeamAreaFields.Unavoidable, original.Unavoidable != desired.Unavoidable);
         if ((changed & PR03BeamAreaFields.GroundDetectionRange) != 0)
             dirtyFields = SetDirtyBit(dirtyFields, (int)PR03BeamAreaFields.GroundDetectionRange, original.GroundDetectionRange != desired.GroundDetectionRange);
+        return dirtyFields;
+    }
+
+    private PrayerRuntimeApplyResult AcquirePR14Projectile(
+        object owner,
+        object target,
+        string nativeId,
+        PR14PrayerRuntimeTuning tuning)
+    {
+        if (!ValidatePR14ProjectileInput(nativeId, "projectileSpeed", tuning.projectileSpeed)
+            || !ValidatePR14ProjectileInput(nativeId, "timeToLive", tuning.timeToLive)
+            || !ValidatePR14ProjectileCount(nativeId, "numberOfHits", tuning.numberOfHits)
+            || !ValidatePR14AccelerationAxis(nativeId, "acceleration.x", tuning.acceleration?.x)
+            || !ValidatePR14AccelerationAxis(nativeId, "acceleration.y", tuning.acceleration?.y))
+        {
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        var overrides = new PR14ProjectileOverride
+        {
+            ProjectileSpeed = tuning.projectileSpeed,
+            MultiHit = tuning.multiHit,
+            NumberOfHits = tuning.numberOfHits,
+            TimeToLive = tuning.timeToLive,
+            Unavoidable = tuning.unavoidable,
+            AccelerationX = tuning.acceleration?.x,
+            AccelerationY = tuning.acceleration?.y,
+        };
+
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner) || existing.Gate != GateKind.PR14Projectile)
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{PrayerRuntimeGates.PR14ProjectileState} is already owned by another active patch; " +
+                    "the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    string lostDiagnostic =
+                        $"Prayer runtime state for `{nativeId}` ({PrayerRuntimeGates.PR14ProjectileState}) " +
+                        "could not be kept active: the patched Prayer target is destroyed or " +
+                        "replaced; runtime result is pending.";
+                    RecordPending(nativeId, PrayerRuntimeGates.PR14ProjectileState, lostDiagnostic);
+                    return PrayerRuntimeApplyResult.RuntimePendingResult;
+                }
+
+                if (existing.PR14ProjectileOverride.SameAs(overrides))
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+
+                // Already-captured projectiles keep their values until their next spawn/use;
+                // the next orb spawned inside PR14's scope reads the updated override.
+                existing.PR14ProjectileOverride = overrides;
+                return PrayerRuntimeApplyResult.PublishedResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        // No state is captured here: each orb is a pooled generated owner outside the item
+        // component, so it is captured on first observation inside PR14's own spawn scope.
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            GateKind.PR14Projectile,
+            null,
+            0f,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            pr14ProjectileOverride: overrides);
+        return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private bool ValidatePR14ProjectileInput(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR14ProjectileInput(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR14ProjectileState} `{fieldName}` value " +
+            $"`{PrayerRuntimeGates.FormatPR14ProjectileValue(value.Value)}` " +
+            "must be a finite, non-negative number.");
+        return false;
+    }
+
+    private bool ValidatePR14ProjectileCount(string nativeId, string fieldName, int? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR14ProjectileCount(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR14ProjectileState} `{fieldName}` value " +
+            $"`{value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}` " +
+            "must be a non-negative integer.");
+        return false;
+    }
+
+    private bool ValidatePR14AccelerationAxis(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR14Acceleration(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR14ProjectileState} `{fieldName}` value " +
+            $"`{PrayerRuntimeGates.FormatPR14ProjectileValue(value.Value)}` " +
+            "must be a finite number.");
+        return false;
+    }
+
+    /// <summary>
+    /// Native <c>ProjectileWeapon.OnObjectReuse</c> hook for a pooled projectile. Only a reuse
+    /// inside a PR14-owned orb spawn scope is eligible. The capture and writes happen before the
+    /// native body resets the hit budget, lifetime and hit, so those read the effective inputs.
+    /// Speed is excluded here because native <c>Init</c> assigns the velocity afterwards.
+    /// </summary>
+    internal bool SynchronizePR14ProjectileOnReuse(object generatedOwner)
+    {
+        if (_pr14ProjectileSpawnDepth == 0)
+            return false;
+
+        return SynchronizePR14Projectile(
+            generatedOwner,
+            PR14ProjectileFields.All & ~PR14ProjectileFields.ProjectileSpeed);
+    }
+
+    /// <summary>
+    /// Native <c>StraightProjectile.Init(Vector3, float)</c> postfix hook. Captures the native
+    /// speed once from the velocity native initialization just assigned, then applies only the
+    /// speed input. Other inputs were already applied at <c>OnObjectReuse</c>.
+    /// </summary>
+    internal bool SynchronizePR14ProjectileSpeedOnInit(object generatedOwner)
+    {
+        if (_pr14ProjectileSpawnDepth == 0 || generatedOwner == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR14Id, out Binding binding)
+            || binding.Gate != GateKind.PR14Projectile)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR14ProjectileAlive(generatedOwner))
+        {
+            ReportPR14ProjectileLost(generatedOwner, binding);
+            return false;
+        }
+
+        if (!_pr14ProjectileOwners.TryGet(generatedOwner, out GeneratedOwnerLedger<PR14ProjectileState>.Entry entry)
+            || !ReferenceEquals(entry.Publication, binding))
+        {
+            return false;
+        }
+
+        // Keep the launch direction beside the speed. Native Init can assign zero velocity, and a
+        // later restore of the original non-zero speed must still use the direction of the most
+        // recent native launch rather than defaulting a zero vector to the right.
+        float nativeSpeed = _host.ReadPR14ProjectileSpeed(generatedOwner);
+        _host.ReadPR14ProjectileDirection(
+            generatedOwner,
+            out float directionX,
+            out float directionY);
+        entry.Original.DirectionX = directionX;
+        entry.Original.DirectionY = directionY;
+        entry.Applied.DirectionX = directionX;
+        entry.Applied.DirectionY = directionY;
+
+        if (!entry.Original.SpeedCaptured)
+        {
+            entry.Original.ProjectileSpeed = nativeSpeed;
+            entry.Original.SpeedCaptured = true;
+            entry.Applied.ProjectileSpeed = nativeSpeed;
+            entry.Applied.SpeedCaptured = true;
+        }
+        else
+        {
+            // Native Init rewrites the live velocity from the weapon's base speed on every use,
+            // whether or not the pooled instance has been used before. Re-read that reset value
+            // so a published speed override is reapplied on reuse instead of being mistaken for
+            // the already-applied effective speed. The captured original stays from first use.
+            entry.Applied.ProjectileSpeed = nativeSpeed;
+            entry.Applied.SpeedCaptured = true;
+            entry.DirtyFields = SetDirtyBit(
+                entry.DirtyFields,
+                (int)PR14ProjectileFields.ProjectileSpeed,
+                entry.Original.ProjectileSpeed != entry.Applied.ProjectileSpeed);
+        }
+
+        ApplyPR14ProjectileState(binding, entry, generatedOwner, PR14ProjectileFields.ProjectileSpeed);
+        return true;
+    }
+
+    /// <summary>
+    /// Captures or updates one PR14 generated projectile. The first observation of a live instance
+    /// inside the published PR14 binding records its original inputs before any write; later
+    /// spawns/uses apply changed published values. Only fields selected by
+    /// <paramref name="eligibleFields"/> are written.
+    /// </summary>
+    internal bool SynchronizePR14Projectile(
+        object generatedOwner,
+        PR14ProjectileFields eligibleFields)
+    {
+        if (generatedOwner == null || _pr14ProjectileSpawnDepth == 0)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR14Id, out Binding binding)
+            || binding.Gate != GateKind.PR14Projectile)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR14ProjectileAlive(generatedOwner))
+        {
+            ReportPR14ProjectileLost(generatedOwner, binding);
+            return false;
+        }
+
+        if (!_pr14ProjectileOwners.TryGet(generatedOwner, out GeneratedOwnerLedger<PR14ProjectileState>.Entry entry))
+        {
+            PR14ProjectileState original = _host.ReadPR14ProjectileState(generatedOwner);
+            entry = _pr14ProjectileOwners.Bind(binding, generatedOwner, original);
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            // A publication always releases its generated-owner entries; keep this guard so a
+            // stale capture can never be mistaken for the current publication's original.
+            return false;
+        }
+
+        ApplyPR14ProjectileState(binding, entry, generatedOwner, eligibleFields);
+        return true;
+    }
+
+    private void ReportPR14ProjectileLost(object generatedOwner, Binding binding)
+    {
+        if (_pr14ProjectileOwners.Remove(generatedOwner, out GeneratedOwnerLedger<PR14ProjectileState>.Entry lost)
+            && ReferenceEquals(lost.Publication, binding))
+        {
+            RecordPending(
+                PrayerRuntimeGates.PR14Id,
+                PrayerRuntimeGates.PR14ProjectileState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR14Id}` " +
+                $"({PrayerRuntimeGates.PR14ProjectileState}) could not be kept active: " +
+                "a generated projectile owner is destroyed, replaced, or unreachable; " +
+                "runtime result is pending.");
+        }
+    }
+
+    private void ApplyPR14ProjectileState(
+        Binding binding,
+        GeneratedOwnerLedger<PR14ProjectileState>.Entry entry,
+        object generatedOwner,
+        PR14ProjectileFields eligibleFields)
+    {
+        PR14ProjectileOverride overrides = binding.PR14ProjectileOverride;
+        PR14ProjectileState desired = ComposePR14ProjectileState(entry.Original, overrides);
+        PR14ProjectileFields fields =
+            DiffPR14ProjectileState(entry.Applied, desired) & eligibleFields;
+        if (fields != PR14ProjectileFields.None)
+        {
+            _host.WritePR14ProjectileState(generatedOwner, desired, fields);
+            entry.Applied = MergePR14ProjectileState(entry.Applied, desired, fields);
+            entry.DirtyFields = UpdatePR14DirtyFields(
+                entry.DirtyFields,
+                entry.Original,
+                desired,
+                fields);
+        }
+    }
+
+    /// <summary>
+    /// Whether a PR14-owned projectile's repeated-contact hit must be suppressed because this
+    /// binding changed its hit multiplicity from enabled to disabled. Unrelated projectiles and
+    /// projectiles without that effective change are never affected.
+    /// </summary>
+    internal bool ShouldSuppressPR14Stay(object generatedOwner, bool currentMultiHit)
+    {
+        if (currentMultiHit || generatedOwner == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR14Id, out Binding binding)
+            || binding.Gate != GateKind.PR14Projectile)
+        {
+            return false;
+        }
+        if (!_pr14ProjectileOwners.TryGet(generatedOwner, out GeneratedOwnerLedger<PR14ProjectileState>.Entry entry)
+            || !ReferenceEquals(entry.Publication, binding))
+        {
+            return false;
+        }
+
+        return (entry.DirtyFields & (int)PR14ProjectileFields.MultiHit) != 0
+            && !entry.Applied.MultiHit;
+    }
+
+    private static PR14ProjectileState MergePR14ProjectileState(
+        PR14ProjectileState applied,
+        PR14ProjectileState desired,
+        PR14ProjectileFields fields)
+    {
+        PR14ProjectileState merged = applied.Copy();
+        if ((fields & PR14ProjectileFields.ProjectileSpeed) != 0)
+            merged.ProjectileSpeed = desired.ProjectileSpeed;
+        if ((fields & PR14ProjectileFields.MultiHit) != 0)
+            merged.MultiHit = desired.MultiHit;
+        if ((fields & PR14ProjectileFields.HitCount) != 0)
+            merged.HitCount = desired.HitCount;
+        if ((fields & PR14ProjectileFields.Lifetime) != 0)
+            merged.Lifetime = desired.Lifetime;
+        if ((fields & PR14ProjectileFields.Unavoidable) != 0)
+            merged.Unavoidable = desired.Unavoidable;
+        if ((fields & PR14ProjectileFields.AccelerationX) != 0)
+            merged.AccelerationX = desired.AccelerationX;
+        if ((fields & PR14ProjectileFields.AccelerationY) != 0)
+            merged.AccelerationY = desired.AccelerationY;
+        merged.SpeedCaptured = applied.SpeedCaptured || desired.SpeedCaptured;
+        return merged;
+    }
+
+    private static PR14ProjectileState ComposePR14ProjectileState(
+        PR14ProjectileState original,
+        PR14ProjectileOverride overrides)
+    {
+        PR14ProjectileState desired = original.Copy();
+        if (overrides.ProjectileSpeed.HasValue)
+            desired.ProjectileSpeed = overrides.ProjectileSpeed.Value;
+        if (overrides.MultiHit.HasValue)
+            desired.MultiHit = overrides.MultiHit.Value;
+        if (overrides.NumberOfHits.HasValue)
+            desired.HitCount = overrides.NumberOfHits.Value;
+        if (overrides.TimeToLive.HasValue)
+            desired.Lifetime = overrides.TimeToLive.Value;
+        if (overrides.Unavoidable.HasValue)
+            desired.Unavoidable = overrides.Unavoidable.Value;
+        if (overrides.AccelerationX.HasValue)
+            desired.AccelerationX = overrides.AccelerationX.Value;
+        if (overrides.AccelerationY.HasValue)
+            desired.AccelerationY = overrides.AccelerationY.Value;
+        return desired;
+    }
+
+    private static PR14ProjectileFields DiffPR14ProjectileState(
+        PR14ProjectileState applied,
+        PR14ProjectileState desired)
+    {
+        PR14ProjectileFields fields = PR14ProjectileFields.None;
+        if (applied.ProjectileSpeed != desired.ProjectileSpeed)
+            fields |= PR14ProjectileFields.ProjectileSpeed;
+        if (applied.MultiHit != desired.MultiHit)
+            fields |= PR14ProjectileFields.MultiHit;
+        if (applied.HitCount != desired.HitCount)
+            fields |= PR14ProjectileFields.HitCount;
+        if (applied.Lifetime != desired.Lifetime)
+            fields |= PR14ProjectileFields.Lifetime;
+        if (applied.Unavoidable != desired.Unavoidable)
+            fields |= PR14ProjectileFields.Unavoidable;
+        if (applied.AccelerationX != desired.AccelerationX)
+            fields |= PR14ProjectileFields.AccelerationX;
+        if (applied.AccelerationY != desired.AccelerationY)
+            fields |= PR14ProjectileFields.AccelerationY;
+        return fields;
+    }
+
+    private static int UpdatePR14DirtyFields(
+        int dirtyFields,
+        PR14ProjectileState original,
+        PR14ProjectileState desired,
+        PR14ProjectileFields changed)
+    {
+        if ((changed & PR14ProjectileFields.ProjectileSpeed) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR14ProjectileFields.ProjectileSpeed, original.ProjectileSpeed != desired.ProjectileSpeed);
+        if ((changed & PR14ProjectileFields.MultiHit) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR14ProjectileFields.MultiHit, original.MultiHit != desired.MultiHit);
+        if ((changed & PR14ProjectileFields.HitCount) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR14ProjectileFields.HitCount, original.HitCount != desired.HitCount);
+        if ((changed & PR14ProjectileFields.Lifetime) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR14ProjectileFields.Lifetime, original.Lifetime != desired.Lifetime);
+        if ((changed & PR14ProjectileFields.Unavoidable) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR14ProjectileFields.Unavoidable, original.Unavoidable != desired.Unavoidable);
+        if ((changed & PR14ProjectileFields.AccelerationX) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR14ProjectileFields.AccelerationX, original.AccelerationX != desired.AccelerationX);
+        if ((changed & PR14ProjectileFields.AccelerationY) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR14ProjectileFields.AccelerationY, original.AccelerationY != desired.AccelerationY);
         return dirtyFields;
     }
 
@@ -4484,6 +4973,9 @@ internal sealed class PrayerRuntimeStatePort
         if (binding.Gate == GateKind.PR07MultishotTuning)
             return ReleasePR07MultishotTuning(binding);
 
+        if (binding.Gate == GateKind.PR14Projectile)
+            return ReleasePR14ProjectileOwners(binding, recreatedTarget: false);
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return PrayerRuntimeReleaseResult.RestoredResult;
 
@@ -4920,6 +5412,52 @@ internal sealed class PrayerRuntimeStatePort
         return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
     }
 
+    private PrayerRuntimeReleaseResult ReleasePR14ProjectileOwners(
+        Binding binding,
+        bool recreatedTarget)
+    {
+        List<GeneratedOwnerLedger<PR14ProjectileState>.Entry> entries =
+            _pr14ProjectileOwners.TakeEntriesFor(binding);
+
+        int lostOwners = 0;
+        foreach (GeneratedOwnerLedger<PR14ProjectileState>.Entry entry in entries)
+        {
+            if (!_host.IsPR14ProjectileAlive(entry.GeneratedOwner))
+            {
+                lostOwners++;
+                continue;
+            }
+
+            PR14ProjectileFields dirtyFields = (PR14ProjectileFields)entry.DirtyFields;
+            if (dirtyFields != PR14ProjectileFields.None)
+            {
+                _host.RestorePR14ProjectileState(
+                    entry.GeneratedOwner,
+                    entry.Original,
+                    dirtyFields);
+            }
+        }
+
+        if (lostOwners == 0)
+            return PrayerRuntimeReleaseResult.RestoredResult;
+
+        string carryPrefix = recreatedTarget
+            ? "could not be carried to a recreated Prayer target"
+            : "could not be fully restored";
+        string lostReason = lostOwners == 1
+            ? "one generated projectile owner is destroyed, replaced, or unreachable"
+            : $"{lostOwners} generated projectile owners are destroyed, replaced, or unreachable";
+        string diagnostic =
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR14Id}` " +
+            $"({PrayerRuntimeGates.PR14ProjectileState}) {carryPrefix}: {lostReason}; " +
+            "runtime result is pending.";
+        RecordPending(
+            PrayerRuntimeGates.PR14Id,
+            PrayerRuntimeGates.PR14ProjectileState,
+            diagnostic);
+        return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
+    }
+
     /// <summary>
     /// Begins a transient PR04 equipped-sword native read. Returns <c>true</c> when the original
     /// native field was temporarily overridden for this synchronous native branch; the caller
@@ -5213,6 +5751,12 @@ internal sealed class PrayerRuntimeStatePort
             return;
         }
 
+        if (binding.Gate == GateKind.PR14Projectile)
+        {
+            ReleasePR14ProjectileOwners(binding, recreatedTarget: true);
+            return;
+        }
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return;
 
@@ -5287,6 +5831,9 @@ internal sealed class PrayerRuntimeStatePort
                 return PrayerRuntimeGates.PR03BeamAreaState;
             case GateKind.PR07MultishotTuning:
                 return PrayerRuntimeGates.PR07MultishotState;
+
+            case GateKind.PR14Projectile:
+                return PrayerRuntimeGates.PR14ProjectileState;
             default:
                 return PrayerRuntimeGates.PR04DrainState;
         }
@@ -5299,6 +5846,7 @@ internal sealed class PrayerRuntimeStatePort
         PR202GrabSuppression,
         PR08ShieldSystem,
         PR03BeamArea,
+        PR14Projectile,
         PR101Guardian,
         PR201PortalRuntime,
         PR15ToxicCloud,
@@ -5434,7 +5982,8 @@ internal sealed class PrayerRuntimeStatePort
             PR05CherubSystemOverride pr05CherubSystemOverride = null,
             PR203TrapLoopOverride pr203TrapLoopOverride = null,
             float? pr12DelayDecayCoefficientOverride = null,
-            PR07MultishotOverride pr07MultishotTuningOverride = null)
+            PR07MultishotOverride pr07MultishotTuningOverride = null,
+            PR14ProjectileOverride pr14ProjectileOverride = null)
         {
             Owner = owner;
             NativePrayerId = nativePrayerId;
@@ -5455,6 +6004,7 @@ internal sealed class PrayerRuntimeStatePort
             PR03BeamAreaOverride = pr03BeamAreaOverride;
             PR12DelayDecayCoefficientOverride = pr12DelayDecayCoefficientOverride;
             PR07MultishotTuningOverride = pr07MultishotTuningOverride;
+            PR14ProjectileOverride = pr14ProjectileOverride;
         }
 
         internal object Owner { get; }
@@ -5478,6 +6028,7 @@ internal sealed class PrayerRuntimeStatePort
         internal PR03BeamAreaOverride PR03BeamAreaOverride { get; set; }
         internal float? PR12DelayDecayCoefficientOverride { get; set; }
         internal PR07MultishotOverride PR07MultishotTuningOverride { get; set; }
+        internal PR14ProjectileOverride PR14ProjectileOverride { get; set; }
         internal int ScopeDepth { get; set; }
         internal HashSet<string> PR15ReportedStructuralFailures { get; } =
             new HashSet<string>(StringComparer.Ordinal);

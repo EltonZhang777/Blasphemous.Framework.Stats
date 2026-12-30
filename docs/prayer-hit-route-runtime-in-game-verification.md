@@ -1,15 +1,15 @@
-# Prayer hit-route runtime state (PR07/PR09 and PR03/PR07 raw beam damage): in-game verification (PENDING)
+# Prayer hit-route runtime state (PR07/PR09 and PR03/PR07 raw beam damage, PR14 raw orb damage): in-game verification (PENDING)
 
-**Status: PENDING for #160, #170 and #171. No live-game observation has been recorded for these
-tickets; #171's live scoped evidence is deferred to #175.** The automated fake-host and unit tests
+**Status: PENDING for #160, #170, #171 and #174. No live-game observation has been recorded for these
+tickets; #171's live scoped evidence and PR14's live orb evidence are deferred to #175.** The automated fake-host and unit tests
 prove typed publication, capture-before-write, transient PR07 shot and PR09 frame scopes, isolation
 from another reader, deferred release/restoration, idempotency, pending diagnostics, legacy route
 defaults, and the PR09 pool-size reach diagnostic. For #170 they also pin PR03 raw beam damage,
 explicit `hitData` precedence, and neither-input legacy behavior at the arithmetic/spec layer. For
 #171 they pin the same precedence for PR07, Values persistence of PR07 raw beam damage, and scoped
 PR07 geometry, parryability, slow-time and vertical-spread inputs including tuning-only native-hit
-preservation. They do not load Unity, execute Harmony, run the real
-coroutines, or observe screen-freeze/storm timing or PR03 beam hits in the game. A green
+preservation. For #174 they pin PR14 raw orb damage persistence, raw-only scaling and explicit `hitData` precedence for both native directions, and the absence of a takeover when PR14 has no damage inputs; generated projectile tuning is recorded separately in [prayer-runtime-tuning-in-game-verification.md](prayer-runtime-tuning-in-game-verification.md#pr14-generated-projectile-inputs-ticket-174). They do not load Unity, execute Harmony, run the real
+coroutines, or observe screen-freeze/storm timing or PR03 beam or PR14 orb hits in the game. A green
 `dotnet test` run and a Release build are not in-game evidence and must not be reported as such.
 
 ## What only the live game can establish
@@ -297,13 +297,12 @@ executed run):
   40 at strength 1, unscaled. This #170 document records PR03's contract: its three-argument
   effective raw-only form pins efficiency to 1 and gives `rawDamage × PSM` (raw 40 at PSM 2.5
   gives 100); explicit hitData or omitted raw leaves PR03's seeded efficiency and all fallbacks
-  unchanged. Since #173 the shared precedence also supports a four-argument route-efficiency
+  unchanged. PR14 also calls the three-argument helper after composing from its native `weaponHit`, giving undamped `rawDamage × PSM` for effective raw-only input; its raw/hitData precedence is checked in its route below. Since #173 the shared precedence also supports a four-argument route-efficiency
   overload and PR12 calls it with its native seeded `0.5`, so PR12 raw-only gives
   `Amount × (1 + 0.5 × (PSM − 1))` (raw 210 gives 315 at PSM 2 and 420 at PSM 3; raw zero is
   effective). PR03's efficiency-1 contract and tests are unchanged, and the PR03 probe below
   does not change PR12's independent route-efficiency contract or its PENDING #175 live evidence.
-  PR07, PR09 and PR14 remain unwired in this delivery and keep their existing hitData handling
-  and legacy fallbacks.
+  PR07 and PR09 remain unwired in this delivery and keep their existing hitData handling and legacy fallbacks.
 - The PR03 prefix also opens a transient beam-spawn scope for generated-area runtime tuning. That
   scope is owned by [prayer-runtime-tuning-in-game-verification.md](prayer-runtime-tuning-in-game-verification.md#pr03-generated-beam-area-inputs-ticket-170)
   and is separate from this damage-precedence check.
@@ -427,11 +426,11 @@ the raw hit formula as final health loss if reduction or resistance was active.
    rawDamage omitted and hitData omitted/null must keep its native `DamageAmount` (55) unchanged
    by the Values writer, while the active route's hit remains the legacy 40. Do not describe this
    as a repair of the legacy fallback.
-3. While the PR03 raw-only probe is active, cast PR07, PR09, and PR14 and confirm their existing
-   route behavior and hit values are unchanged: those three routes remain unwired and keep their
-   legacy hitData handling and fallbacks. PR03's probe must not affect PR12's independently wired
-   raw precedence (since #173, using the route-efficiency overload with seeded `0.5`). PR12's
-   own in-game observation is PENDING for #175 and is not evidence for #170.
+3. While the PR03 raw-only probe is active, cast PR07 and PR09 and confirm their existing
+   route behavior and hit values are unchanged: those two routes remain unwired and keep their
+   legacy hitData handling and fallbacks. PR14 has its own raw input and uses the shared precedence contract as well; check its independent behavior separately under R12–R15. PR03's probe must not affect PR12's independently wired
+   raw precedence (since #173, using the route-efficiency overload with seeded `0.5`) or PR14's independently wired raw precedence. PR12's and PR14's
+   own in-game observations are PENDING for #175 and are not evidence for #170.
 
 ### R11. Deactivate/revert restores native PR03 damage and repeated lifecycle stays clean
 
@@ -618,6 +617,155 @@ activating only one at a time.
    publishes on a later pass.
 
 
+
+## PR14 raw orb damage and explicit hitData precedence (ticket #174) {#pr14-raw-orb-damage-and-explicit-hitdata-precedence-ticket-174}
+
+### Static evidence and scope
+
+Static facts from the decompiled game source and exported prefabs (read-only evidence, not an
+executed run):
+
+- Native `PenitentCrawlerOrbsEffect` serializes `DamageAmount: 18`, which drives both right and
+  left projectile paths, so native PR14 damage is `18 × PSM` when the spell fires normally. The
+  generated `CrawlerBullet_Base` prefab has its own shadowed `damage: 28`, which is not a second
+  raw source. The attack prefab's `projectileSpeed: 16` and structural `poolSize: 2` are not raw
+  orb damage inputs.
+- `PenitentCrawlerOrbsEffectValues` exposes nullable `rawDamage` (`int?`) beside `hitData`. `Read`
+  captures native `DamageAmount` into `rawDamage` and seeds `hitData.basePrayerDamage` with that
+  native value and `prayerBonusEfficiency: 1`. `Write` calls the base effect writer and, when
+  `rawDamage` is non-null, persists it to the component's own `DamageAmount`. Explicit
+  `rawDamage: 0` writes 0; omitted/null leaves native `DamageAmount` untouched; `hitData` alone
+  does not rewrite the component. This applies to a newly added or recreated component through
+  the normal Values writer, and the shadowed prefab damage is never written.
+- In the PR14 `PrayerHitSpec.Apply` branch, `hitData.CopyNonNullValuesTo(PR14)` runs first, then
+  shared `PrayerRawInputPrecedence.ApplyRawPrayerDamage` uses `pr14.rawDamage`. Raw-only
+  (`rawDamage` non-null, `hitData` null/omitted) sets `basePrayerDamage = rawDamage` and pins
+  efficiency to 1, giving `FinalDamage = rawDamage × PSM` with no legacy damping. Any explicit
+  `hitData` object masks raw, including explicit zero damage and hitData carrying only
+  efficiency or multiplier fields. With neither damage input, `FinalDamage` stays null.
+- `PenitentCrawlerOrbsEffect_OnApplyEffect_Hit_Patch` returns to the native body when PR14 is
+  inactive **or** when the applied entry lacks supplied base damage/efficiency; it opens only a
+  transient generated-projectile spawn scope and does not take over. Thus no-damage-input PR14
+  preserves native vanilla `18 × PSM` on both directions rather than inheriting PR03's legacy
+  unscaled result. With supplied damage it creates the native-equivalent custom hit once per
+  spawned right/left orb (through `PR14OrbHitComposition.CreateEffectiveHit(projectileWeapon, spec.PR14)` and `CreateCustomHit`), so raw-only scaling and
+  explicit hitData precedence reach both spawn directions. The effective-hit factory reads the orb's freshly created native `weaponHit`, applies non-null `hitData.hitValues`, and then applies `FinalDamage`; it therefore preserves native unavoidability (including the effective `runtimeTuning.pr14.unavoidable` input) unless explicit `hitData.hitValues.unavoidable` overrides it, without changing raw/hitData damage precedence. Raw persistence in Values is
+  independent of whether explicit hitData wins the calculated custom hit.
+- This ticket adds no outcome override, no damage-type/status change, no target reduction
+  bypass, and no new projectile type/targeting rule/spawn pattern. Runtime projectile inputs are
+  separate scoped tuning documented in the runtime-tuning verification page; the shared spawn
+  scope opened here contains those inputs but does not change the raw-damage formula. A change
+  applies to the calculation/spawn when the effect runs; it does not retroactively rewrite an
+  already-fired projectile's hit or movement, and live timing stays unobserved.
+
+Automated tests evaluate production arithmetic with explicit Prayer strength and fake hosts;
+they do not load Unity or execute the real PR14 prefix against game objects. `PR14EffectiveHitTests` invokes the production composition with a real `Hit` baseline stored in the native `weaponHit` field and a resolved-damage overload; the fake runtime covers the spawned orb's effective unavoidability, and contract IL checks require the patch to call this baseline factory rather than no-original `CreateHit()`. These remain automated checks, not live hit acceptance evidence. Live rows below
+must confirm actual orb damage before target defenses and component persistence in a real cast.
+
+### Local PR14 raw-orb probes
+
+Use the same Release deployment, `ModLog`, local-only uncommitted probe and no-hot-reload rules as
+the PR03 probes above. Keep a save where PR14 (Verdiales of the Forsaken Hamlet) is owned and
+equippable. Record live PSM from the real `PrayerStrengthMultiplier.Final` and native
+`DamageAmount: 18` before activating. Create separate local probe variants, activated one at a
+time and never committed or shipped. A raw-only Values addition on item `PR14` uses the same
+object-effect fields as the PR03 example above with this concrete type and no `hitData` property:
+
+```json
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentCrawlerOrbsEffectValues, StatsFramework",
+  "rawDamage": 80,
+  "effectType": "OnUse",
+  "abilityName": "",
+  "limitTime": false,
+  "effectTime": 0.0,
+  "usePrayerDurationAddition": false,
+  "triggerOnlyOnce": true,
+  "onlyWhenUsingPrayer": false,
+  "percentToExecute": 100,
+  "pingTime": 0.4,
+  "timeToWait": 3.0,
+  "useWhenCastingPrayer": true,
+  "conditions": [],
+  "stoppingConditions": [],
+  "activationFxSound": ""
+}
+```
+
+Register/activate/deactivate with `statspatch register`, `statspatch activate <probe>` and
+`statspatch deactivate <probe>` using a unique local name. These are instructions for a future
+first-hand run, not executed steps.
+
+| Variant | Fields on the PR14 Values addition | Expected hit damage per orb (static arithmetic) |
+| --- | --- | --- |
+| Raw only | `rawDamage: 80`, `hitData` omitted | `80 × PSM` on both right and left directions; new/recreated component persists `DamageAmount: 80` |
+| Raw zero | `rawDamage: 0`, `hitData` omitted | `0` on both directions; component persists `DamageAmount: 0` |
+| Explicit hitData damage | `rawDamage: 80`, `hitData: { "basePrayerDamage": 50 }` | `50 × PSM`; component still persists `rawDamage: 80` |
+| Explicit hitData zero | `rawDamage: 80`, `hitData: { "basePrayerDamage": 0 }` | `0`; component still persists `rawDamage: 80`; raw does not leak |
+| hitData multiplier | `rawDamage: 80`, `hitData: { "basePrayerDamage": 50, "prayerBonusEfficiency": 0.5 }` | `50 × (1 + 0.5 × (PSM − 1))` (for example PSM 3 → 100) |
+| hitData masks raw without base damage | `rawDamage: 80`, `hitData: { "prayerBonusEfficiency": 0.5 }` | `FinalDamage` null → native vanilla fallback `18 × PSM`, not `80 × PSM` and not a legacy custom-route result |
+| Neither input | `rawDamage` omitted/null and `hitData` omitted | `FinalDamage` null → native vanilla `18 × PSM` exactly on both directions |
+
+Formula values are static expectations, not observations. Observe each spawned right/left orb's
+created hit before target defenses/status processing, or use a controlled target whose reduction
+and resistance stay constant and record them separately. Do not report raw hit arithmetic as
+final health loss when reduction was active. Timing between the two projectiles and collision
+timing are not asserted by this table.
+
+### R12. Raw-only PR14 orb damage persists and scales on both directions
+
+1. With no probe active, cast PR14 and record the native hit damage of right and left orbs before
+   target defenses, plus PSM and both native component values. Expected: each component
+   `DamageAmount` is 18 and each direction's hit is `18 × PSM` (for example PSM 2 → 36). Record an
+   observation limitation if only health loss is visible.
+2. Activate the raw-only probe and cast PR14. Confirm the newly added/recreated effect persists
+   `DamageAmount: 80` through Values `Write`, and inspect both orb directions: each hit must be
+   `80 × PSM` (PSM 2 → 160; PSM 2.5 → 200), not `18 × PSM` and not shadowed prefab 28. Record any
+   direction-specific deviation exactly.
+3. Activate raw zero and cast: the component persists 0 and both orbital hits are 0, not native
+   18. Record PSM, both component/hit observations, probe variant and any observation limits.
+
+### R13. Explicit PR14 hitData wins over raw orb damage, including zero and multiplier
+
+1. Activate the explicit hitData damage variant and cast PR14. Confirm the component still
+   persists `rawDamage: 80` while both orb hits are `50 × PSM`, not `80 × PSM`, at the same PSM.
+2. Activate explicit hitData zero and cast: the component still persists 80 while each hit is 0;
+   explicit zero does not fall back to raw or native damage.
+3. Activate the hitData multiplier variant and cast: each hit follows
+   `50 × (1 + 0.5 × (PSM − 1))` (PSM 3 → 100), not `80 × PSM`, confirming supplied damage and
+   multiplier both win.
+4. Activate a hitData-only efficiency/multiplier variant with rawDamage 80 and no
+   `hitData.basePrayerDamage`, then cast. Raw is masked because an explicit hitData object is
+   present and no base damage is supplied; the route must take its native vanilla path and both
+   hits must remain `18 × PSM`, not raw-scaled 80. Record the exact live values if different.
+
+### R14. Neither-input PR14 preserves native vanilla exactly
+
+1. Activate an otherwise active PR14 Values addition omitting both `rawDamage` and `hitData`;
+   cast PR14 and inspect both orbs. Each must be native `18 × PSM`, with the same PSM dependence
+   as an unpatched cast. It must not use PR03's legacy 40-at-strength-1 style fallback or produce
+   zero damage because of a missing custom damage field.
+2. Confirm Values `Write` did not rewrite an existing/native component's `DamageAmount` (18) when
+   rawDamage was omitted. Compare the hit and component with R12's raw-only and explicit-hitData
+   runs. Keep PR14 active while casting another configured Prayer only as an isolation check; do
+   not attribute that Prayer's hit to PR14 raw damage.
+
+### R15. Deactivate/revert restores native PR14 behavior and repeated lifecycle stays clean
+
+1. With raw-only active and its new/recreated component observed as `DamageAmount: 80`,
+   deactivate the probe in a level. Confirm the framework-added component is removed or the
+   native one restored from capture so `rawDamage: 80` no longer persists. Cast again with no
+   probe active: both orb directions return to `18 × PSM` at the same recorded PSM, not 80.
+2. Repeat activate/cast/deactivate three times without restarting. Each active period applies
+   once, each release restores native behavior and no raw value accumulates; record duplicate or
+   error diagnostics from `ModLog`.
+3. With raw-only active, change level or reload and cast on the recreated Prayer target; confirm
+   the patch reads/persists raw normally on that target. Record any runtime-pending transition
+   exactly instead of claiming restoration across it. Start two conflicting PR14 probes and
+   confirm first active claimant wins with a conflict diagnostic; after its deactivation the
+   other can publish on a later pass. Do not expect an already-fired orb's hit to be rewritten by
+   activating/deactivating runtime projectile tuning; next-spawn behavior and lost-owner
+   diagnostics are verified separately in the runtime-tuning document.
 ## Evidence table (all PENDING)
 
 No row below has been executed. Replace `PENDING` only with dated, first-hand observations from a
@@ -637,11 +785,16 @@ substitutes for this table.
 | R8 | PR03 raw-only `rawDamage` persists on the new/recreated component and the beam hit is `rawDamage × PSM`; raw zero yields 0 | **PENDING** — not run |
 | R9 | Explicit PR03 `hitData` masks raw: damage/multiplier follow hitData, explicit zero yields 0, hitData-only-without-damage keeps legacy 40 | **PENDING** — not run |
 | R10 | PR03 with neither raw nor hitData keeps the legacy active-route result 40 unscaled; other Prayer hit routes unchanged | **PENDING** — not run |
-| R12 | PR07 raw-only `rawDamage` persists on the new/recreated effect and effective beam hit is `rawDamage × (1 + 0.35 × (PSM − 1))` (raw 90 at PSM 2 → 121.5); raw zero yields 0 | **PENDING** — not run |
-| R13 | Explicit PR07 `hitData` masks raw: damage/multiplier follow hitData, explicit zero yields 0, hitData-only-without-damage keeps legacy unscaled fallback | **PENDING** — not run |
-| R14 | PR07 with neither raw nor hitData keeps the legacy unscaled fresh attack-component result; other Prayer hit routes unchanged | **PENDING** — not run |
-| R15 | PR07 deactivate/revert removes rawDamage and restores native damage; scoped typed geometry/parry/slow-time/spread observed with restore; next-use/idempotence/recreation/conflict clean | **PENDING** — not run |
+| R11 | PR03 deactivate/revert removes rawDamage and restores native `55 × PSM`; repeated apply/revert and recreated target behave cleanly | **PENDING** — not run |
+| R12 (PR07) | PR07 raw-only `rawDamage` persists on the new/recreated effect and effective beam hit is `rawDamage × (1 + 0.35 × (PSM − 1))` (raw 90 at PSM 2 → 121.5); raw zero yields 0 | **PENDING** — not run |
+| R13 (PR07) | Explicit PR07 `hitData` masks raw: damage/multiplier follow hitData, explicit zero yields 0, hitData-only-without-damage keeps legacy unscaled fallback | **PENDING** — not run |
+| R14 (PR07) | PR07 with neither raw nor hitData keeps the legacy unscaled fresh attack-component result; other Prayer hit routes unchanged | **PENDING** — not run |
+| R15 (PR07) | PR07 deactivate/revert removes rawDamage and restores native damage; scoped typed geometry/parry/slow-time/spread observed with restore; next-use/idempotence/recreation/conflict clean | **PENDING** — not run |
 | M1-M4 (#171/#175) | PR07 typed controller geometry, slow time, parryability, vertical spread, tuning-only native-hit preservation, Values composition, restoration, validation and lost owner in live play (runtime-tuning document) | **PENDING** — not run |
+| R12 (PR14) | PR14 raw-only persists on new/recreated effect and both orb directions hit `rawDamage × PSM`; raw zero persists and hits 0 | **PENDING** — not run |
+| R13 (PR14) | Explicit PR14 hitData masks raw: damage/multiplier follow hitData for both directions, explicit zero hits 0, multiplier-only without base damage keeps native fallback | **PENDING** — not run |
+| R14 (PR14) | PR14 with neither raw nor hitData keeps native vanilla `18 × PSM` on both directions; omitted raw does not rewrite native component | **PENDING** — not run |
+| R15 (PR14) | PR14 deactivate/revert removes stored raw and restores native `18 × PSM`; repeated lifecycle, recreated target and conflicts behave cleanly | **PENDING** — not run |
 
 ## Automated evidence boundary (recorded separately from the live table)
 
@@ -664,6 +817,4 @@ foreign-session and direct-route isolation that preserves the paired contributio
 reapply updates, next-use/deferred release/idempotence, conflicts and lost-controller pending),
 the updated `PreservingEfficiencyAppliesRawOnlyUnderTheSamePrecedenceDecision` fact in
 `PrayerRawInputPrecedenceTests.cs`, and the updated unknown-section test in
-`PrayerRuntimeTuningTests.cs`. Those results are automated evidence only. No live game run or
-deployment was performed for ticket #160, #170 or #171; #171 live evidence is deferred to #175,
-and all R1–R15 and M1-M4 rows remain PENDING.
+`PrayerRuntimeTuningTests.cs`. For ticket #174, the Release run also covers `PR14RawOrbValuesTests.cs` (rawDamage JSON round-trip, write/capture/restore on new or recreated effects, raw-only scaling on both native directions, explicit hitData damage/multiplier/zero precedence, and exact neither-input native fallback) and the fake-host generated-projectile coverage listed in the runtime-tuning verification document. Those results are automated evidence only. No live game run or deployment was performed for ticket #160, #170, #171 or #174; #171 live scoped evidence and #174 live orb evidence are deferred to #175, and all R1–R15, PR14 and M1-M4 rows remain PENDING.

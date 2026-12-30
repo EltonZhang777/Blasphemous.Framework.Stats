@@ -1,11 +1,11 @@
-# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam areas, PR07 multishot and PR12 delay decay): in-game verification (PENDING)
+# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam areas, PR07 multishot, PR12 delay decay and PR14 projectiles): in-game verification (PENDING)
 
 **Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
-slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR203 trap-loop, PR201 gates or generated-portal numerics, PR202, the PR03 generated beam-area inputs, the PR07 multishot controller inputs, or the PR12 delay-decay coefficient).** PR07 live scoped evidence is deferred to #175. The automated fake-host, pure-gate and synthetic-IL tests prove the
+slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR203 trap-loop, PR201 gates or generated-portal numerics, PR202, the PR03 generated beam-area inputs, the PR07 multishot controller inputs, the PR12 delay-decay coefficient, or the PR14 generated-projectile inputs).** PR07 live scoped evidence and PR14 live projectile evidence are deferred to #175. The automated fake-host, pure-gate and synthetic-IL tests prove the
 typed sections, validation, owned capture or boolean publication, generated-owner identity capture, deferred application, dirty restoration, isolation, recreation and pending
-diagnostics. For PR203 they also pin the native-equivalent trap damage, phase-wait and pulse-count arithmetic, including the native positive-duration-addition pulse condition. For PR03 they pin the generated beam-area input binding and Release/fake-host behavior. For PR07 they pin typed validation, scoped capture/write/restore, tuning-only native-hit preservation and later-shot spread policy through fake-host/unit tests. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam-area or PR07 multishot branch. A green `dotnet test` run is not in-game evidence and must
- not be reported as such, and no runtime claim here extends beyond behavior actually observed on the cherub systems and children in PR05 checks below, the shield instances in PR08 checks below, the toxic-cloud effects and generated clouds in PR15 checks below, the guardian instances in PR101 checks below, the portal/placement owners in PR201 checks below, the trap owners in PR203 checks below, or the PR03 generated beam areas and placement/capture checks below. PR03 raw damage and explicit `hitData` precedence are covered in
-[prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr03-raw-beam-damage-and-explicit-hitdata-precedence-ticket-170). PR07 raw beam damage and explicit `hitData` precedence are covered in [prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr07-raw-beam-damage-and-scoped-multishot-inputs-ticket-171). Runtime tuning for other Prayers is not implemented by these slices. Implementation workers did not launch the game, deploy a profile, change a save, or change runtime configuration; all live rows remain PENDING for a future tester.
+diagnostics. For PR203 they also pin the native-equivalent trap damage, phase-wait and pulse-count arithmetic, including the native positive-duration-addition pulse condition. For PR03 they pin the generated beam-area input binding and Release/fake-host behavior. For PR07 they pin typed validation, scoped capture/write/restore, tuning-only native-hit preservation and later-shot spread policy through fake-host/unit tests. For PR14 they pin typed generated-projectile input validation, publication without eager writes, scoped reference-identity capture, deferred next-use behavior and dirty restoration. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam-area, PR07 multishot or PR14 projectile branch. A green `dotnet test` run is not in-game evidence and must
+ not be reported as such, and no runtime claim here extends beyond behavior actually observed on the cherub systems and children in PR05 checks below, the shield instances in PR08 checks below, the toxic-cloud effects and generated clouds in PR15 checks below, the guardian instances in PR101 checks below, the portal/placement owners in PR201 checks below, the trap owners in PR203 checks below, or the PR03 generated beam areas and placement/capture checks below, or the scoped PR14 generated projectiles in the checks below. PR03 raw damage and explicit `hitData` precedence are covered in
+[prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr03-raw-beam-damage-and-explicit-hitdata-precedence-ticket-170). PR07 raw beam damage and explicit `hitData` precedence are covered in [prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr07-raw-beam-damage-and-scoped-multishot-inputs-ticket-171). PR14 raw orb damage and explicit `hitData` precedence, including the exact native fallback when damage inputs are absent, are covered in [prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr14-raw-orb-damage-and-explicit-hitdata-precedence-ticket-174). Runtime tuning for other Prayers is not implemented by these slices. Implementation workers did not launch the game, deploy a profile, change a save, or change runtime configuration; all live rows remain PENDING for a future tester.
 
 ## What only the live game can establish for PR04
 
@@ -2032,6 +2032,237 @@ Register with `statspatch list`, activate with `statspatch activate local_pr07_m
 Activate local-only rejected variants on PR07 and on another Prayer (for example `pr07` on PR09 or a non-Prayer), and unknown PR07 fields (for example `damage` from the shadowed attack prefab, `beamsCount` or `shotDelay`) or invalid negatives/NaN/infinity if JSON admits them. Expect diagnostics without remapping IDs and without host writes; the attack prefab's shadowed default damage is not an independent knob. Record exact `ModLog` diagnostics and confirm native controller fields remain unchanged.
 
 
+
+## PR14 generated projectile inputs (ticket #174) {#pr14-generated-projectile-inputs-ticket-174}
+
+### Static evidence and scope
+
+Static evidence from the decompiled game source and exported prefabs (read outside this
+repository, not executable evidence):
+
+- PR14's native `PenitentCrawlerOrbsEffect` spawns right and left crawler projectiles through
+  `BossStraightProjectileAttack.Shoot`. The exported attack uses `projectileSpeed: 16` and
+  `poolSize: 2`; `Shoot` initializes the generated projectile with the attack's speed before
+  applying hit strength/damage. The `CrawlerBullet_Base` prefab's `damage: 28` is shadowed by the
+  effect's own damage path and is not an authorable raw or tuning source. Pool capacity is
+  structural and not modeled.
+- The generated `ProjectileWeapon`/`StraightProjectile` prefab carries `multiHit: true`,
+  `numberOfHits: 3`, `timeToLive: 2`, `unavoidable: true`, and crawler `acceleration: (-8, 0)`.
+  Native `ProjectileWeapon.OnObjectReuse` assigns the hit budget from `numberOfHits`, subscribes
+  life-ended handling, resets TTL and calls `CreateHit`. The effective `unavoidable` value is written before that native call; when the PR14 hit route has damage inputs, its custom hit then starts from this freshly created native `weaponHit` through `PR14OrbHitComposition`, preserving the native unavoidability value unless explicit `hitData.hitValues.unavoidable` overrides it. Native initialization rewrites the
+  projectile velocity from the attack's base speed on every use. Native `OnStart` subscribes the
+  stay handler only when the prefab's initial `multiHit` is true, while `AttackArea_OnStay`
+  performs its attack without rechecking that field.
+- The three always-declared hooks are `ProjectileWeapon_OnObjectReuse_PR14GeneratedOwner_Patch`
+  (prefix before native reuse), `StraightProjectile_Init_PR14GeneratedOwner_Patch` (postfix
+  after native initialization) and `ProjectileWeapon_AttackArea_OnStay_PR14GeneratedOwner_Patch`
+  (prefix on the stay handler). They act only while the PR14 hit patch has opened its transient
+  spawn scope and a `runtimeTuning.pr14` binding is published for the native PR14 target.
+  Outside that scope or without a publication they perform no read, write or diagnostic; other
+  consumers of these shared native classes stay native. Unit tests fake the host and invoke the
+  port/hooks' logic directly; they do not execute Harmony or create Unity projectiles.
+
+The typed JSON section is owned only by native PR14 and accepts six independently nullable
+inputs: `projectileSpeed` (`float?`), `multiHit` (`bool?`), `numberOfHits` (`int?`),
+`timeToLive` (`float?`), `unavoidable` (`bool?`), and `acceleration` with nullable `x` and `y`
+floats. Speed and lifetime require finite, non-negative values; hit count requires a
+non-negative integer; acceleration axes require finite numbers and may be negative or zero. An
+explicit zero or `false` is supplied, while omission or `null` keeps the captured native input.
+No balance upper bound is imposed. Unknown fields (including `poolSize`, `damage` or
+`basePrayerDamage`), unknown acceleration fields, wrong-Prayer declarations (for example on
+PR09), non-Prayer declarations, invalid values and conflicting owners are rejected with concrete
+diagnostics and never remapped. Activation publishes the checked inputs only: it resolves no
+projectile and performs no native write. The generated-projectile binding is independent of
+Values `rawDamage` persistence and hit-damage precedence, which are documented in the hit-route
+verification page above.
+
+### Local PR14 projectile probe
+
+Use the same Release deployment, `ModLog`, local-only uncommitted probe and no-hot-reload rules
+as the PR04/PR03 checks above. Example probe document:
+
+```json
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.InventoryItemStatsPatch, StatsFramework",
+  "name": "local_pr14_projectile_probe",
+  "activeType": "Manually",
+  "statsPatches": [
+    {
+      "itemId": "PR14",
+      "runtimeTuning": {
+        "pr14": {
+          "projectileSpeed": 8.0,
+          "multiHit": false,
+          "numberOfHits": 2,
+          "timeToLive": 4.0,
+          "unavoidable": false,
+          "acceleration": { "x": -4.0, "y": 1.0 }
+        }
+      }
+    }
+  ]
+}
+```
+
+Keep a save where PR14 (Verdiales of the Forsaken Hamlet) is owned and can be equipped. Record
+the live PSM and native attack/projectile fields before activating anything, using debugger or
+instrumentation observation where available. Register, activate and deactivate with
+`statspatch activate local_pr14_projectile_probe` and
+`statspatch deactivate local_pr14_projectile_probe` in a level. Create separate named local
+probes for single-field variants, partial omission, explicit zero/false, invalid inputs and
+conflicting owners; never commit or ship one. One full probe demonstrates combined behavior but
+cannot attribute individual speed, acceleration, hit-budget, lifetime and unavoidability
+effects. Record timing/collision limitations as not observed rather than inferring them from
+unit tests; all projectile-timing observations remain `PENDING`.
+
+### PR14-1. Omitted section, individual omitted keys, explicit zero/false and equal originals
+
+1. Activate a PR14 probe whose `runtimeTuning.pr14` is omitted, null or `{}` and cast PR14.
+   Activation and the cast must leave native projectiles as before: both directions use speed
+   16, multi-hit behavior, hit count 3, lifetime 2, unavoidability true and acceleration
+   `(-8, 0)`. Omit individual keys in separate partial probes and confirm each omitted native
+   input is preserved while supplied siblings take effect.
+2. Supply explicit numeric zero or boolean `false` where natively valid (for example speed 0,
+   acceleration axes 0, `multiHit: false`, `unavoidable: false`) and confirm these are supplied
+   values, distinct from omission. Supply values equal to captured natives and confirm no
+   effective field changes or restore is needed. Numbers and booleans must keep their JSON
+   types; malformed shapes are rejected without replacing native inputs.
+
+### PR14-2. Activation publishes only; first PR14 spawn captures and applies both directions
+
+1. Activate the full probe while PR14 is not casting. Confirm activation does not mutate an
+   unrelated projectile already in the world, another Prayer, or the shared attack prefab
+   defaults. No generated projectile should enter the ledger before PR14's hit route spawns one
+   inside its transitively opened scope.
+2. Cast PR14 and observe both right and left generated projectiles. With instrumentation, each
+   orb should be captured by reference on its first native reuse and show its supplied effective
+   inputs after the sync hooks; native-then-override ordering matters because initialization and
+   reuse rewrite parts of the state. Visually confirm both directions differ from native as
+   predicted by separate probes, and record any direction that cannot be isolated.
+3. Cast again so multiple live/pooled orbs exist across successive casts. Each reference keeps
+   its own original/applied state; changing or releasing the binding must not alias another
+   orb's state. Record the number of distinct live owners observed and whether pooling reused a
+   reference or produced another one.
+
+### PR14-3. Speed and acceleration change movement only at native spawn/use
+
+1. Use separate single-field probes for `projectileSpeed` (for example 8 versus native 16) and
+   for `acceleration` (for example `x: -4`, or partial `y: 1` with omitted `x` retaining
+   `-8`). With timing instrumentation, confirm supplied speed is visible in the newly
+   initialized/reused projectile's velocity, and supplied acceleration components drive native
+   movement on subsequent frames. Native initialization rewrites velocity on every use, so an
+   override must be re-applied on the next use of the same pooled owner rather than only on its
+   first capture.
+2. Confirm right and left directions remain native PR14's directions and spawn count; no new
+   projectile type, targeting rule, spawn pattern or direction behavior is authored. Observe a
+   different Prayer that happens to use shared projectile classes (or an unrelated world
+   projectile) and confirm it keeps its native speed/acceleration and is not diagnosed as a
+   PR14 owner. Record measured path/timing only if actually observed; trajectory timing is
+   unobserved until then and remains `PENDING`.
+
+### PR14-4. Hit multiplicity and hit count reach later native uses
+
+1. Using separate probes, change `multiHit` to false and `numberOfHits` to a clearly different
+   non-negative value (for example 2 and then 1). At the next PR14 spawn/use, inspect the
+   native weapon's hit budget/configuration before collisions and observe how many projectile
+   hits are applied to a controlled target or target formation. With native multi-plus-three
+   behavior, `multiHit: false` must suppress repeat attacks for that tracked orb; changing the
+   count alone bounds how many hits the reused orb can deliver.
+2. Record actual hit applications and timing, including whether a target is struck more than
+   once. The stay suppression is intentionally narrow: it applies only to a tracked PR14 orb
+   whose effective changed `multiHit` is false and whose captured dirty bit says the value
+   differs from its native original. Confirm an unrelated projectile with native multi-hit is
+   unaffected, an unchanged true input stays native, and releasing/reapplying restores native
+   multi-hit behavior for subsequent uses. Do not claim a live count from inspection of only
+   the serialized field.
+
+### PR14-5. Lifetime and unavoidability are observable natively
+
+1. Use separate `timeToLive` probes (shorter and longer than native 2, for example 4) and
+   confirm at the next native reuse that the lifetime is reset from the effective value and
+   the orb persists for the correspondingly longer interval before life-ended cleanup.
+   Explicit zero is supplied; whether it creates an immediately expired/never-spawning orb
+   must be recorded from live observation, not assumed from fake-host tests. Measure elapsed
+   time or frame counts and report timing limitations.
+2. Use `unavoidable: false` versus omission/true and observe the created hit or target reaction.
+   Confirm the native unavoidability flag is read when the native hit is created and survives the PR14 custom-hit composition for raw-only or explicit-damage casts; explicit `hitData.hitValues.unavoidable` must win instead. The value can be
+   distinguished from the native true value; if dodge behavior cannot be isolated, record only
+   the directly observed hit flag or mark the behavioral row not exercised. Partial probes must
+   not disturb omitted sibling inputs.
+
+### PR14-6. Published changes wait for the next spawn/use; already-fired projectiles do not replay
+
+1. Cast PR14 under a native or one-input probe, then while an orb is already flying activate,
+   update or remove a different effective projectile input. Confirm the already-fired projectile
+   does not have its hit result, hit budget or movement retroactively replayed by publication.
+   The native reuse hooks run at spawn/reuse inside the route scope, not merely because a
+   binding was acquired.
+2. Observe the next PR14 cast/use, including reuse of the same pooled reference, and confirm
+   the updated supplied inputs take effect there. Record which object reference was reused,
+   whether the earlier in-flight orb reached native lifetime/cleanup, and any instrumentation
+   showing the next-use boundary. Do not attribute behavior of an orb already in flight to a
+   newly published override.
+
+### PR14-7. Capture, deactivate/revert restore, repeated lifecycle and conflicts
+
+1. With the full probe active and generated orbs observed as changed, deactivate it in a
+   level. The publication is removed first; still-live owners must restore only their captured
+   dirty originals (for example speed 16, multi-hit true, count 3, lifetime 2, unavoidability
+   true and acceleration `(-8, 0)`), while unmodified/omitted values need no write. Cast again
+   and confirm newly generated native PR14 orbs behave as before with no lingering override.
+   Observe carefully whether restoration on a still-flying orb affects its current movement or
+   cleanup; record the first-hand result, and do not claim already-applied damage was replayed
+   or rolled back.
+2. Repeat activate/cast/deactivate several times, including release followed by reacquire of
+   identical inputs and then a changed input. Confirm apply is idempotent, no effective original
+   is overwritten by a supplied value, updates still wait for next use, and no duplicate or
+   accumulating diagnostics appear. With a probe active, change level/reload and cast on the
+   recreated Prayer target; record re-capture behavior or an explicit pending transition rather
+   than claiming restoration across loading. Activate two conflicting PR14 tuning probes and
+   confirm the first active claimant owns the binding with a conflict diagnostic; after its
+   deactivation the remaining claimant can publish on a later pass.
+
+### PR14-8. Wrong owner, unknown fields and invalid values are diagnosed without writes
+
+1. Register separate invalid local probes: PR14 tuning with an unknown top-level field (for
+   example `poolSize` or `damage`), an unknown acceleration field, a wrong-Prayer owner such as
+   `PR09`, and a non-Prayer item. Each must be rejected with a concrete diagnostic naming the
+   ownership/field problem; no binding publishes, no native projectile fields are written and
+   unrelated valid patches are not blocked or remapped.
+2. Test negative or non-finite speed/lifetime (for example `-1`, NaN/Infinity if expressible),
+   a negative or non-integer hit count (for example `-1`, `1.5`), and non-finite acceleration
+   components. Reject the invalid declaration without partial publication or writes. Explicit
+   zero speed/lifetime/count or zero/negative finite acceleration is valid per static gates;
+   record the distinction between invalid input and a native zero-valued outcome. Never infer
+   live behavior from the diagnostic alone; also confirm the native fields remain untouched.
+
+### PR14-9. Lost owners are pending; structural fields stay out of reach
+
+1. With at least two tracked PR14 orbs, let one be destroyed/unloaded/replaced or made
+   unreachable before release, or let the next reuse observe that its captured owner is no
+   longer alive. Expect a `PR14` diagnostic describing `projectile speed, hit multiplicity, hit
+   count, lifetime, unavoidability and acceleration` and a pending runtime result; the lost
+   reference is removed from the ledger, never written, revived, rebound or claimed restored.
+   A still-live sibling must restore normally, while the overall release result remains
+   pending because of the lost owner. Record exact `ModLog` text and live sibling behavior.
+2. Confirm attack `poolSize: 2` and shadowed prefab damage 28 are never authored: no probe
+   changes pool capacity or raw hit damage through `runtimeTuning.pr14`, no new projectile type
+   or spawn pattern appears, and raw orb damage is verified only through the separate Values /
+   hit-route probes. If the lost-owner branch cannot be induced in live play, leave PR14-9
+   `PENDING` with the limitation; fake-host coverage does not upgrade it to live evidence.
+
+### Automated boundary for #174
+
+The Release run covers `PR14RawOrbValuesTests.cs`, `PR14GeneratedOwnerBindingTests.cs`, `PR14EffectiveHitTests.cs`, and hook metadata plus patch-IL checks in `PR14GeneratedOwnerContractTests.cs`. `PR14EffectiveHitTests` calls the production `PR14OrbHitComposition` with a real `Hit` baseline stored in the native `weaponHit` field and a resolved-damage overload, pinning raw-only native-unavoidable preservation, tuning `false`/`true` composition on the spawned fake orb, explicit hit-data unavoidability override, and explicit damage/multiplier/zero precedence. The IL contract requires the patch to call the baseline factory and not no-original `CreateHit()`.
+The latter uses the fake runtime host to pin JSON round-trip/null omission and explicit
+zero/false, invalid/wrong-owner/unknown diagnostics, no eager writes on acquire, both spawn
+directions and multiple live owners, speed re-read/reapplication after native initialization,
+hit-budget/lifetime/unavoidability/acceleration capture and write order, next-spawn/use defer,
+narrow multi-hit suppression, dirty capture/restore, isolation, idempotence, conflict handling
+and lost/destroyed owner diagnostics. These are automated checks only: they do not load Unity,
+execute Harmony, measure projectile speed/flight/collision timing, or prove in-game behavior.
+All PR14-1–PR14-9 live rows are `PENDING`; observed projectile timing is unobserved and remains
+pending for a future tester.
 ## Evidence record to fill when a player runs this
 
 | Field | Value |
@@ -2049,6 +2280,7 @@ Activate local-only rejected variants on PR07 and on another Prayer (for example
 | T1-T8 observed PR203 trap-loop behavior and any deviations (#169) | PENDING |
 | P10-P17 observed PR03 beam-area capture, tick/loop/unavoidable/range behavior, restore, isolation, validation and pending-owner results | PENDING |
 | M1-M4 observed PR07 multishot controller geometry, slow time, parryability, later-shot spread, capture/restore, tuning-only hit preservation, Values composition, validation and pending-owner results (#171/#175) | PENDING |
+| PR14-1–PR14-9 observed generated-projectile inputs, both directions and multiple live owners, next-use timing, capture/restore, isolation, validation and lost-owner behavior (#174) | PENDING |
 | PR15-1–PR15-9 observed toxic-cloud behavior and any deviations (#168) | PENDING |
 | C1-C8 observed PR05 cherub-system attack distance/enemy-check timing, per-child base projectile damage, efficiency, restore and loss behavior and any deviations (#165) | PENDING |
 | PR12-L1–PR12-L4 observed radial damage, delay/slow-time progression, restoration, consumed-target and validation behavior (#173/#175) | PENDING |
@@ -2056,4 +2288,4 @@ Activate local-only rejected variants on PR07 and on another Prayer (for example
 | Verdict per row (pass / fail / not exercised) | PENDING |
 
 Only after the live rows are actually run may this document's status change from `PENDING` to a
-dated, attributed result. Automated #170 coverage is limited to the Release build and fake-host/unit tests described in the ticket report; P10-P17 remain PENDING, and no live game run or deployment was performed for #170. Automated #171 coverage is limited to the Release build and fake-host/unit tests; M1-M4, native randomness/timing, and scoped live evidence remain PENDING for #175, and no live game run or deployment was performed for #171. Automated #173 coverage is limited to the Release build, fake-host/unit tests and synthetic enumerator described in that ticket's report; PR12-L1–PR12-L4 remain PENDING for #175, and no live game run or deployment was performed for #173.
+dated, attributed result. Automated #170 coverage is limited to the Release build and fake-host/unit tests described in the ticket report; P10-P17 remain PENDING, and no live game run or deployment was performed for #170. Automated #171 coverage is limited to the Release build and fake-host/unit tests; M1-M4, native randomness/timing, and scoped live evidence remain PENDING for #175, and no live game run or deployment was performed for #171. Automated #173 coverage is limited to the Release build, fake-host/unit tests and synthetic enumerator described in that ticket's report; PR12-L1–PR12-L4 remain PENDING for #175, and no live game run or deployment was performed for #173. Automated #174 coverage is limited to the Release build and fake-host/unit and synthetic native-order tests described in that ticket report; PR14-1–PR14-9, including unobserved PR14 projectile timing, remain PENDING for #175, and no live game run or deployment was performed for #174.

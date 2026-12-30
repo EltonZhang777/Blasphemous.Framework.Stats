@@ -60,7 +60,7 @@ public class HitValues
 
     public void SetValueTo(ref Hit obj)
     {
-        if (attackingEntity != null)
+        if (!object.ReferenceEquals(attackingEntity, null) && attackingEntity != null)
             obj.AttackingEntity = attackingEntity;
 
         if (damageAmount.HasValue)

@@ -1718,6 +1718,11 @@
     "type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers.PenitentCrawlerOrbsEffectValues",
     "fields": [
       {
+        "name": "rawDamage",
+        "type": "System.Int32?",
+        "jsonName": "rawDamage"
+      },
+      {
         "name": "hitData",
         "type": "Blasphemous.Framework.Stats.Patches.HitPatchData",
         "jsonName": "hitData"

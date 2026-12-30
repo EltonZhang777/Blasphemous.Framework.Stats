@@ -1,5 +1,6 @@
 using Blasphemous.Framework.Stats.Extensions;
 using Blasphemous.Framework.Stats.StatsPatching;
+using Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 using Blasphemous.ModdingAPI;
 using Blasphemous.NewbieEltonLibs.Extensions.ModdingAPI;
 using Framework.Managers;
@@ -30,10 +31,20 @@ internal static class PenitentCrawlerOrbsEffect_OnApplyEffect_Hit_Patch
     {
         PrayerHitSpec spec = PatchSession.Current.PrayerSpec;
         if (!spec.PR14.IsActive())
+        {
+            // The vanilla PR14 body still performs its own two orb spawns. Mark that spawn so
+            // the generated-projectile binding reaches only PR14's pooled orbs.
+            PrayerRuntimeStatePort.Instance.BeginPR14ProjectileSpawn();
             return true;
+        }
 
         if (!spec.PR14.basePrayerDamage.HasValue || !spec.PR14.prayerBonusEfficiency.HasValue)
+        {
+            // No effective hit input: preserve the vanilla PR14 body exactly, including its own
+            // damage assignment, while still scoping projectile inputs to this PR14 spawn.
+            PrayerRuntimeStatePort.Instance.BeginPR14ProjectileSpawn();
             return true;
+        }
 
         ModLogExtensions.WarnIfDebugBuild($"Modding PR14 hit!");
         ____owner = Core.Logic.Penitent;
@@ -42,11 +53,20 @@ internal static class PenitentCrawlerOrbsEffect_OnApplyEffect_Hit_Patch
 
         StraightProjectile straightProjectile;
 
-        straightProjectile = ____crawlerOrbs.Shoot(Vector2.right, Vector2.right * 0.01f, 1);
-        SetProjectileDamage(straightProjectile);
+        PrayerRuntimeStatePort projectileRuntime = PrayerRuntimeStatePort.Instance;
+        projectileRuntime.BeginPR14ProjectileSpawn();
+        try
+        {
+            straightProjectile = ____crawlerOrbs.Shoot(Vector2.right, Vector2.right * 0.01f, 1);
+            SetProjectileDamage(straightProjectile);
 
-        straightProjectile = ____crawlerOrbs.Shoot(Vector2.left, Vector2.left * 0.01f, 1);
-        SetProjectileDamage(straightProjectile);
+            straightProjectile = ____crawlerOrbs.Shoot(Vector2.left, Vector2.left * 0.01f, 1);
+            SetProjectileDamage(straightProjectile);
+        }
+        finally
+        {
+            projectileRuntime.EndPR14ProjectileSpawn();
+        }
 
 #if DEBUG
         Hit displayHit = Traverse.Create(straightProjectile.GetComponent<ProjectileWeapon>()).Field("weaponHit").GetValue<Hit>();
@@ -59,7 +79,23 @@ internal static class PenitentCrawlerOrbsEffect_OnApplyEffect_Hit_Patch
         void SetProjectileDamage(StraightProjectile proj)
         {
             ProjectileWeapon projectileWeapon = proj.GetComponent<ProjectileWeapon>();
-            projectileWeapon.CreateCustomHit(spec.PR14.CreateHit());
+            projectileWeapon.CreateCustomHit(
+                PR14OrbHitComposition.CreateEffectiveHit(projectileWeapon, spec.PR14));
         }
+    }
+
+    [HarmonyPostfix]
+    private static void OnApplyEffect_Postfix()
+    {
+        PrayerRuntimeStatePort.Instance.EndPR14ProjectileSpawn();
+    }
+
+    [HarmonyFinalizer]
+    private static void OnApplyEffect_Finalizer()
+    {
+        // Balances the vanilla-path scope even when the native body throws. Clamped so the
+        // custom-hit path (already balanced in its own finally) and a completed vanilla call are
+        // both safe.
+        PrayerRuntimeStatePort.Instance.EndPR14ProjectileSpawn();
     }
 }

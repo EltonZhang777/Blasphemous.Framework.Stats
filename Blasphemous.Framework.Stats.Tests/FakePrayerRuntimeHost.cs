@@ -44,6 +44,8 @@ namespace Blasphemous.Framework.Stats.Tests
         private readonly List<PR203TrapLoopFields> _pr203RestoreMasks = [];
         private readonly List<PR03BeamAreaFields> _pr03WriteMasks = [];
         private readonly List<PR03BeamAreaFields> _pr03RestoreMasks = [];
+        private readonly List<PR14ProjectileFields> _pr14WriteMasks = [];
+        private readonly List<PR14ProjectileFields> _pr14RestoreMasks = [];
 
         internal IReadOnlyList<string> Calls => _calls;
         internal IReadOnlyList<string> RouteCalls => _routeCalls;
@@ -91,6 +93,10 @@ namespace Blasphemous.Framework.Stats.Tests
         internal IReadOnlyList<PR03BeamAreaFields> PR03WriteMasks => _pr03WriteMasks;
         internal IReadOnlyList<PR03BeamAreaFields> PR03RestoreMasks => _pr03RestoreMasks;
         internal int PR03ReadCount { get; private set; }
+        internal IReadOnlyList<PR14ProjectileFields> PR14WriteMasks => _pr14WriteMasks;
+        internal IReadOnlyList<PR14ProjectileFields> PR14RestoreMasks => _pr14RestoreMasks;
+        internal int PR14ReadCount { get; private set; }
+        internal int PR14SpeedReadCount { get; private set; }
         internal int ReadCount { get; private set; }
 
         internal FakeSwordController InstallSwordController(float lifeDrain = 0.25f)
@@ -287,6 +293,33 @@ namespace Blasphemous.Framework.Stats.Tests
         {
             if (beamArea != null)
                 beamArea.Alive = false;
+        }
+
+        internal FakePR14Projectile InstallPR14Projectile(
+            float projectileSpeed = 16f,
+            bool multiHit = true,
+            int hitCount = 3,
+            float lifetime = 2f,
+            bool unavoidable = true,
+            float accelerationX = -8f,
+            float accelerationY = 0f,
+            int directionX = 1)
+        {
+            return new FakePR14Projectile(
+                projectileSpeed,
+                multiHit,
+                hitCount,
+                lifetime,
+                unavoidable,
+                accelerationX,
+                accelerationY,
+                directionX);
+        }
+
+        internal void DestroyPR14Projectile(FakePR14Projectile projectile)
+        {
+            if (projectile != null)
+                projectile.Alive = false;
         }
 
         internal void ClearRouteCalls()
@@ -1312,6 +1345,137 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.GroundDetectionRange = original.GroundDetectionRange;
         }
 
+        public bool IsPR14ProjectileAlive(object generatedOwner)
+        {
+            return generatedOwner is FakePR14Projectile projectile
+                && projectile.Alive;
+        }
+
+        public PR14ProjectileState ReadPR14ProjectileState(object generatedOwner)
+        {
+            FakePR14Projectile fake = ExpectLivePR14(generatedOwner);
+            PR14ReadCount++;
+            return new PR14ProjectileState
+            {
+                MultiHit = fake.MultiHit,
+                HitCount = fake.HitCount,
+                Lifetime = fake.Lifetime,
+                Unavoidable = fake.Unavoidable,
+                AccelerationX = fake.AccelerationX,
+                AccelerationY = fake.AccelerationY,
+            };
+        }
+
+        public float ReadPR14ProjectileSpeed(object generatedOwner)
+        {
+            FakePR14Projectile fake = ExpectLivePR14(generatedOwner);
+            PR14SpeedReadCount++;
+            return fake.ProjectileSpeed;
+        }
+
+        public void ReadPR14ProjectileDirection(
+            object generatedOwner,
+            out float directionX,
+            out float directionY)
+        {
+            FakePR14Projectile fake = ExpectLivePR14(generatedOwner);
+            if (fake.VelocityDirectionX == 0f && fake.VelocityDirectionY == 0f)
+            {
+                directionX = 1f;
+                directionY = 0f;
+                return;
+            }
+
+            double length = Math.Sqrt(
+                fake.VelocityDirectionX * fake.VelocityDirectionX
+                + fake.VelocityDirectionY * fake.VelocityDirectionY);
+            directionX = (float)(fake.VelocityDirectionX / length);
+            directionY = (float)(fake.VelocityDirectionY / length);
+        }
+
+        public void WritePR14ProjectileState(
+            object generatedOwner,
+            PR14ProjectileState state,
+            PR14ProjectileFields fields)
+        {
+            FakePR14Projectile fake = ExpectLivePR14(generatedOwner);
+            _pr14WriteMasks.Add(fields);
+            _routeCalls.Add(
+                "write-pr14:" + fields + ":" +
+                Format(state.ProjectileSpeed) + ":" +
+                (state.MultiHit ? "true" : "false") + ":" +
+                state.HitCount.ToString(CultureInfo.InvariantCulture) + ":" +
+                Format(state.Lifetime) + ":" +
+                (state.Unavoidable ? "true" : "false") + ":" +
+                Format(state.AccelerationX) + ":" + Format(state.AccelerationY));
+
+            if ((fields & PR14ProjectileFields.ProjectileSpeed) != 0)
+            {
+                fake.ProjectileSpeed = state.ProjectileSpeed;
+                if (state.ProjectileSpeed == 0f)
+                {
+                    fake.VelocityDirectionX = 0f;
+                    fake.VelocityDirectionY = 0f;
+                }
+                else
+                {
+                    double length = Math.Sqrt(
+                        state.DirectionX * state.DirectionX
+                        + state.DirectionY * state.DirectionY);
+                    fake.VelocityDirectionX = length > 0d
+                        ? (float)(state.DirectionX / length)
+                        : 1f;
+                    fake.VelocityDirectionY = length > 0d
+                        ? (float)(state.DirectionY / length)
+                        : 0f;
+                }
+            }
+            if ((fields & PR14ProjectileFields.MultiHit) != 0)
+                fake.MultiHit = state.MultiHit;
+            if ((fields & PR14ProjectileFields.HitCount) != 0)
+                fake.HitCount = state.HitCount;
+            if ((fields & PR14ProjectileFields.Lifetime) != 0)
+                fake.Lifetime = state.Lifetime;
+            if ((fields & PR14ProjectileFields.Unavoidable) != 0)
+                fake.Unavoidable = state.Unavoidable;
+            if ((fields & PR14ProjectileFields.AccelerationX) != 0)
+                fake.AccelerationX = state.AccelerationX;
+            if ((fields & PR14ProjectileFields.AccelerationY) != 0)
+                fake.AccelerationY = state.AccelerationY;
+        }
+
+        public void RestorePR14ProjectileState(
+            object generatedOwner,
+            PR14ProjectileState original,
+            PR14ProjectileFields fields)
+        {
+            FakePR14Projectile fake = ExpectLivePR14(generatedOwner);
+            _pr14RestoreMasks.Add(fields);
+            _routeCalls.Add("restore-pr14:" + fields);
+            if ((fields & PR14ProjectileFields.ProjectileSpeed) != 0)
+            {
+                fake.ProjectileSpeed = original.ProjectileSpeed;
+                fake.VelocityDirectionX = original.ProjectileSpeed == 0f
+                    ? 0f
+                    : original.DirectionX;
+                fake.VelocityDirectionY = original.ProjectileSpeed == 0f
+                    ? 0f
+                    : original.DirectionY;
+            }
+            if ((fields & PR14ProjectileFields.MultiHit) != 0)
+                fake.MultiHit = original.MultiHit;
+            if ((fields & PR14ProjectileFields.HitCount) != 0)
+                fake.HitCount = original.HitCount;
+            if ((fields & PR14ProjectileFields.Lifetime) != 0)
+                fake.Lifetime = original.Lifetime;
+            if ((fields & PR14ProjectileFields.Unavoidable) != 0)
+                fake.Unavoidable = original.Unavoidable;
+            if ((fields & PR14ProjectileFields.AccelerationX) != 0)
+                fake.AccelerationX = original.AccelerationX;
+            if ((fields & PR14ProjectileFields.AccelerationY) != 0)
+                fake.AccelerationY = original.AccelerationY;
+        }
+
         public void ReportDiagnostic(string message)
         {
             if (!string.IsNullOrEmpty(message))
@@ -1411,6 +1575,13 @@ namespace Blasphemous.Framework.Stats.Tests
             if (!IsPR03BeamAreaAlive(generatedOwner))
                 throw new InvalidOperationException("The fake PR03 beam area is stale.");
             return (FakePR03BeamArea)generatedOwner;
+        }
+
+        private FakePR14Projectile ExpectLivePR14(object generatedOwner)
+        {
+            if (!IsPR14ProjectileAlive(generatedOwner))
+                throw new InvalidOperationException("The fake PR14 projectile is stale.");
+            return (FakePR14Projectile)generatedOwner;
         }
 
         private static string Format(float value)
@@ -1969,6 +2140,49 @@ namespace Blasphemous.Framework.Stats.Tests
         internal float LoopSeconds { get; set; }
         internal bool Unavoidable { get; set; }
         internal float GroundDetectionRange { get; set; }
+        internal bool Alive { get; set; } = true;
+    }
+
+    internal sealed class FakePR14Projectile
+    {
+        internal FakePR14Projectile(
+            float projectileSpeed,
+            bool multiHit,
+            int hitCount,
+            float lifetime,
+            bool unavoidable,
+            float accelerationX,
+            float accelerationY,
+            int directionX)
+        {
+            ProjectileSpeed = projectileSpeed;
+            MultiHit = multiHit;
+            HitCount = hitCount;
+            Lifetime = lifetime;
+            Unavoidable = unavoidable;
+            AccelerationX = accelerationX;
+            AccelerationY = accelerationY;
+            DirectionX = directionX;
+            VelocityDirectionX = directionX;
+        }
+
+        internal void ResetNativeVelocity(float speed)
+        {
+            ProjectileSpeed = speed;
+            VelocityDirectionX = speed == 0f ? 0f : DirectionX;
+            VelocityDirectionY = 0f;
+        }
+
+        internal float ProjectileSpeed { get; set; }
+        internal bool MultiHit { get; set; }
+        internal int HitCount { get; set; }
+        internal float Lifetime { get; set; }
+        internal bool Unavoidable { get; set; }
+        internal float AccelerationX { get; set; }
+        internal float AccelerationY { get; set; }
+        internal int DirectionX { get; }
+        internal float VelocityDirectionX { get; set; }
+        internal float VelocityDirectionY { get; set; }
         internal bool Alive { get; set; } = true;
     }
 }

@@ -7,6 +7,8 @@ using Framework.Managers;
 using Gameplay.GameControllers.AlliedCherub;
 using Gameplay.GameControllers.AlliedCherub.AI;
 using Gameplay.GameControllers.Bosses.Quirce.Attack;
+using Gameplay.GameControllers.Enemies.BellGhost;
+using Gameplay.GameControllers.Enemies.Projectiles;
 using Gameplay.GameControllers.Entities;
 using Gameplay.GameControllers.Entities.Guardian;
 using Gameplay.GameControllers.Entities.Guardian.AI;
@@ -1056,6 +1058,100 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
         PR03BeamAreaFields fields)
     {
         WritePR03BeamAreaState(generatedOwner, original, fields);
+    }
+
+    /// <inheritdoc/>
+    public bool IsPR14ProjectileAlive(object generatedOwner)
+    {
+        return generatedOwner is CrawlerProjectile projectile
+            && IsUnityAlive(projectile)
+            && IsUnityAlive(projectile.GetComponent<ProjectileWeapon>());
+    }
+
+    /// <inheritdoc/>
+    public PR14ProjectileState ReadPR14ProjectileState(object generatedOwner)
+    {
+        CrawlerProjectile projectile = (CrawlerProjectile)generatedOwner;
+        // The weapon lives on the projectile root (the hit route uses the same lookup). A direct
+        // GetComponent also reaches a pooled object's components while its GameObject is inactive;
+        // child-only searches skip inactive objects and would misdiagnose a pooled orb as lost.
+        ProjectileWeapon weapon = projectile.GetComponent<ProjectileWeapon>();
+        return new PR14ProjectileState
+        {
+            MultiHit = weapon.multiHit,
+            HitCount = weapon.numberOfHits,
+            Lifetime = projectile.timeToLive,
+            Unavoidable = weapon.unavoidable,
+            AccelerationX = projectile.acceleration.x,
+            AccelerationY = projectile.acceleration.y,
+        };
+    }
+
+    /// <inheritdoc/>
+    public float ReadPR14ProjectileSpeed(object generatedOwner)
+    {
+        CrawlerProjectile projectile = (CrawlerProjectile)generatedOwner;
+        return projectile.velocity.magnitude;
+    }
+
+    /// <inheritdoc/>
+    public void ReadPR14ProjectileDirection(
+        object generatedOwner,
+        out float directionX,
+        out float directionY)
+    {
+        CrawlerProjectile projectile = (CrawlerProjectile)generatedOwner;
+        Vector2 velocity = projectile.velocity;
+        if (velocity.sqrMagnitude > 0f)
+        {
+            Vector2 direction = velocity.normalized;
+            directionX = direction.x;
+            directionY = direction.y;
+            return;
+        }
+
+        // Native Init assigns a zero velocity for zero speed. Shipped PR14 launches are horizontal
+        // and non-zero, so this fallback only covers an uninitialized or otherwise unattributable
+        // velocity without erasing an already captured direction.
+        directionX = 1f;
+        directionY = 0f;
+    }
+
+    /// <inheritdoc/>
+    public void WritePR14ProjectileState(
+        object generatedOwner,
+        PR14ProjectileState state,
+        PR14ProjectileFields fields)
+    {
+        CrawlerProjectile projectile = (CrawlerProjectile)generatedOwner;
+        ProjectileWeapon weapon = projectile.GetComponent<ProjectileWeapon>();
+        if ((fields & PR14ProjectileFields.ProjectileSpeed) != 0)
+        {
+            Vector2 direction = new Vector2(state.DirectionX, state.DirectionY);
+            direction = direction.sqrMagnitude > 0f ? direction.normalized : Vector2.right;
+            projectile.velocity = direction * state.ProjectileSpeed;
+        }
+        if ((fields & PR14ProjectileFields.MultiHit) != 0)
+            weapon.multiHit = state.MultiHit;
+        if ((fields & PR14ProjectileFields.HitCount) != 0)
+            weapon.numberOfHits = state.HitCount;
+        if ((fields & PR14ProjectileFields.Lifetime) != 0)
+            projectile.timeToLive = state.Lifetime;
+        if ((fields & PR14ProjectileFields.Unavoidable) != 0)
+            weapon.unavoidable = state.Unavoidable;
+        if ((fields & PR14ProjectileFields.AccelerationX) != 0)
+            projectile.acceleration.x = state.AccelerationX;
+        if ((fields & PR14ProjectileFields.AccelerationY) != 0)
+            projectile.acceleration.y = state.AccelerationY;
+    }
+
+    /// <inheritdoc/>
+    public void RestorePR14ProjectileState(
+        object generatedOwner,
+        PR14ProjectileState original,
+        PR14ProjectileFields fields)
+    {
+        WritePR14ProjectileState(generatedOwner, original, fields);
     }
 
     /// <inheritdoc/>

@@ -24,6 +24,9 @@ internal static class PrayerRuntimeGates
     internal const string PR03Id = "PR03";
     internal const string PR03BeamAreaState =
         "beam-area tick interval, loop duration, unavoidability and ground-detection range";
+    internal const string PR14Id = "PR14";
+    internal const string PR14ProjectileState =
+        "projectile speed, hit multiplicity, hit count, lifetime, unavoidability and acceleration";
     internal const string PR08Id = "PR08";
     internal const string PR08ShieldSystemState =
         "shield-system radius, frequency, follow speed and deploy time, and generated shield-child Strength values in native child order";
@@ -133,9 +136,44 @@ internal static class PrayerRuntimeGates
     }
 
     /// <summary>
+    /// Whether one PR14 generated-projectile speed or lifetime input satisfies the native
+    /// finite, non-negative invariant. Zero is supplied and no balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR14ProjectileInput(float value)
+    {
+        return !float.IsNaN(value)
+            && !float.IsInfinity(value)
+            && value >= 0f;
+    }
+
+    /// <summary>
     /// Formats a PR07 multishot input invariantly for diagnostics.
     /// </summary>
     internal static string FormatPR07MultishotInput(float value)
+    {
+        return value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Whether a PR14 generated projectile's hit count is non-negative.
+    /// </summary>
+    internal static bool IsValidPR14ProjectileCount(int value)
+    {
+        return value >= 0;
+    }
+
+    /// <summary>
+    /// Whether one PR14 acceleration axis is finite. Acceleration may be negative or zero.
+    /// </summary>
+    internal static bool IsValidPR14Acceleration(float value)
+    {
+        return !float.IsNaN(value) && !float.IsInfinity(value);
+    }
+
+    /// <summary>
+    /// Formats a PR14 generated-projectile number invariantly for diagnostics.
+    /// </summary>
+    internal static string FormatPR14ProjectileValue(float value)
     {
         return value.ToString("R", CultureInfo.InvariantCulture);
     }

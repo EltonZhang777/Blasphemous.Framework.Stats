@@ -443,6 +443,51 @@ internal interface IPrayerRuntimeHost
         PR03BeamAreaFields fields);
 
     /// <summary>
+    /// Whether a captured PR14 generated-projectile handle still reaches the same live
+    /// <c>StraightProjectile</c> instance and its projectile weapon.
+    /// </summary>
+    bool IsPR14ProjectileAlive(object generatedOwner);
+
+    /// <summary>
+    /// Reads the original PR14 generated-projectile inputs before the binding's first write.
+    /// The speed is not captured here because pooled reuse precedes native initialization.
+    /// </summary>
+    PR14ProjectileState ReadPR14ProjectileState(object generatedOwner);
+
+    /// <summary>
+    /// Reads the speed native initialization just assigned to a live PR14 generated projectile.
+    /// </summary>
+    float ReadPR14ProjectileSpeed(object generatedOwner);
+
+    /// <summary>
+    /// Reads the unit launch direction native initialization just assigned to a live PR14
+    /// generated projectile's velocity. The direction is captured separately from the speed so
+    /// restoring an original non-zero speed after an explicit zero-speed override cannot lose a
+    /// leftward launch direction when the velocity is zero.
+    /// </summary>
+    void ReadPR14ProjectileDirection(
+        object generatedOwner,
+        out float directionX,
+        out float directionY);
+
+    /// <summary>
+    /// Writes only the supplied PR14 generated-projectile inputs. Fields outside
+    /// <paramref name="fields"/> keep their native values.
+    /// </summary>
+    void WritePR14ProjectileState(
+        object generatedOwner,
+        PR14ProjectileState state,
+        PR14ProjectileFields fields);
+
+    /// <summary>
+    /// Restores the captured original PR14 generated-projectile inputs on a live owner.
+    /// </summary>
+    void RestorePR14ProjectileState(
+        object generatedOwner,
+        PR14ProjectileState original,
+        PR14ProjectileFields fields);
+
+    /// <summary>
     /// Whether an effect handle belongs to a tracked external C# host. Tracked hosts are never
     /// captured, cleared, or restored by Prayer residue reconciliation.
     /// </summary>
@@ -1292,4 +1337,102 @@ internal enum PR03BeamAreaFields
     Unavoidable = 4,
     GroundDetectionRange = 8,
     All = TimeBetweenTicks | LoopSeconds | Unavoidable | GroundDetectionRange,
+}
+
+/// <summary>
+/// Inputs carried by one generated PR14 orb (<c>StraightProjectile</c> with its
+/// <c>ProjectileWeapon</c> and crawler movement). Instances are identified by reference, never
+/// by pooled prefab identity. <see cref="SpeedCaptured"/> and the normalized direction are
+/// bookkeeping, not authored inputs.
+/// </summary>
+internal sealed class PR14ProjectileState
+{
+    internal float ProjectileSpeed;
+    internal bool MultiHit;
+    internal int HitCount;
+    internal float Lifetime;
+    internal bool Unavoidable;
+    internal float AccelerationX;
+    internal float AccelerationY;
+    internal bool SpeedCaptured;
+    internal float DirectionX = 1f;
+    internal float DirectionY;
+
+    internal PR14ProjectileState Copy()
+    {
+        return new PR14ProjectileState
+        {
+            ProjectileSpeed = ProjectileSpeed,
+            MultiHit = MultiHit,
+            HitCount = HitCount,
+            Lifetime = Lifetime,
+            Unavoidable = Unavoidable,
+            AccelerationX = AccelerationX,
+            AccelerationY = AccelerationY,
+            SpeedCaptured = SpeedCaptured,
+            DirectionX = DirectionX,
+            DirectionY = DirectionY,
+        };
+    }
+}
+
+/// <summary>
+/// Effective PR14 runtime tuning of generated orb inputs. A <c>null</c> field omits that
+/// override and keeps the live native input; an explicit zero or <c>false</c> is supplied.
+/// Pool capacity and the shadowed prefab damage are not part of this binding.
+/// </summary>
+internal sealed class PR14ProjectileOverride
+{
+    internal float? ProjectileSpeed;
+    internal bool? MultiHit;
+    internal int? NumberOfHits;
+    internal float? TimeToLive;
+    internal bool? Unavoidable;
+    internal float? AccelerationX;
+    internal float? AccelerationY;
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return ProjectileSpeed.HasValue
+                || MultiHit.HasValue
+                || NumberOfHits.HasValue
+                || TimeToLive.HasValue
+                || Unavoidable.HasValue
+                || AccelerationX.HasValue
+                || AccelerationY.HasValue;
+        }
+    }
+
+    internal bool SameAs(PR14ProjectileOverride other)
+    {
+        if (other == null)
+            return false;
+
+        return ProjectileSpeed == other.ProjectileSpeed
+            && MultiHit == other.MultiHit
+            && NumberOfHits == other.NumberOfHits
+            && TimeToLive == other.TimeToLive
+            && Unavoidable == other.Unavoidable
+            && AccelerationX == other.AccelerationX
+            && AccelerationY == other.AccelerationY;
+    }
+}
+
+/// <summary>
+/// Bit mask of generated PR14 projectile inputs written or restored by one binding step.
+/// </summary>
+[System.Flags]
+internal enum PR14ProjectileFields
+{
+    None = 0,
+    ProjectileSpeed = 1,
+    MultiHit = 2,
+    HitCount = 4,
+    Lifetime = 8,
+    Unavoidable = 16,
+    AccelerationX = 32,
+    AccelerationY = 64,
+    All = ProjectileSpeed | MultiHit | HitCount | Lifetime | Unavoidable | AccelerationX | AccelerationY,
 }

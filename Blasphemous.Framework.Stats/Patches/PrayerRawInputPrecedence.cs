@@ -45,10 +45,10 @@ internal static class PrayerRawInputPrecedence
     /// efficiency and established outcome-override meaning.
     /// </summary>
     /// <remarks>
-    /// PR03 uses this undamped helper. Other hit-route slices reuse the same precedence decision
-    /// after copying their explicit hit data into the seeded entry. Routes whose native raw damage
-    /// uses efficiency <c>1</c> may use this overload; PR12 calls the route-efficiency overload
-    /// with its seeded <c>0.5</c>, and PR07 retains its seeded <c>0.35</c> through
+    /// PR03 and PR14 use this undamped helper. Other hit-route slices reuse the same precedence
+    /// decision after copying their explicit hit data into the seeded entry. Routes whose native
+    /// raw damage uses efficiency <c>1</c> may use this overload; PR12 calls the route-efficiency
+    /// overload with its seeded <c>0.5</c>, and PR07 retains its seeded <c>0.35</c> through
     /// <see cref="ApplyRawPrayerDamagePreservingEfficiency"/>.
     /// Legacy fallbacks are not touched by this contract: a route that supplies neither a raw value
     /// nor hit data keeps its existing result.

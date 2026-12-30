@@ -63,7 +63,7 @@ internal sealed partial class TestModCommand : AutoModCommand
 
     private void SubCommand_Help(string[] parameters)
     {
-        _output.Signal("[statstest] help: status | probes | events | registrations | scenarios | prepare <id> | check <id> | equip/unequip/add/remove <RB|PR|HE|RE> | relic <status|catalog|activate|observe|revert|reset> | full guidance: BepInEx log");
+        _output.Signal("[statstest] help: status | probes | events | registrations | scenarios | prepare <id> | check <id> | equip/unequip/add/remove <RB|PR|HE|RE> | relic <status|catalog|activate|observe|revert|reset> | relicgate <list|status|reset|gate|tileable> | relicbell <help|catalog|status|observe|apply|revert|reset> | full guidance: BepInEx log");
     }
 
     [ModSubCommand("status", "compact registration, lifecycle, and host-marker overview", null, 0)]

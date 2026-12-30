@@ -34,6 +34,10 @@
              Link="TestModHarness\RelicBellScenarioModel.cs" />
     <Compile Include="..\Blasphemous.Framework.Stats.TestMod\RelicVerification\RelicBellVerificationModel.cs"
              Link="TestModHarness\RelicBellVerificationModel.cs" />
+    <Compile Include="..\Blasphemous.Framework.Stats.TestMod\RelicVerification\RelicGateScenarioModel.cs"
+             Link="TestModHarness\RelicGateScenarioModel.cs" />
+    <Compile Include="..\Blasphemous.Framework.Stats.TestMod\RelicVerification\RelicGateScenario.cs"
+             Link="TestModHarness\RelicGateScenario.cs" />
   </ItemGroup>
 
 </Project>

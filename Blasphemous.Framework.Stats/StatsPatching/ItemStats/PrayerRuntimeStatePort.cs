@@ -2,6 +2,7 @@ using Blasphemous.Framework.Stats.Patches;
 using Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
@@ -22,6 +23,13 @@ namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats;
 /// inputs follow the same boundary through transient read scopes: the controller holds the
 /// projected values only while the owning Prayer's native shot or storm frame is reading them,
 /// and the captured originals are restored before any other consumer runs.
+/// PR203 trap-loop inputs use the generated-owner binding: each live
+/// <c>PR203ElmFireLoopEffect</c> owned by the bound Prayer is captured immediately before its
+/// first native <c>OnApplyEffect</c> reads the inputs, and is restored on release. The port never
+/// runs or replays the native coroutine: the native loop keeps reading its own fields, multiplying
+/// its serialized per-trap waits by the fixed trap count, applying
+/// <c>PrayerStrengthMultiplier.Final</c> to the raw base damage, and adding duration-driven pulses
+/// only under its own positive <c>PrayerDurationAddition.Final</c> condition.
 /// </remarks>
 internal sealed class PrayerRuntimeStatePort
 {
@@ -38,6 +46,8 @@ internal sealed class PrayerRuntimeStatePort
     private PR09Binding _pr09Binding;
     private readonly GeneratedOwnerLedger<PR08ShieldSystemState> _pr08ShieldSystemOwners =
         new GeneratedOwnerLedger<PR08ShieldSystemState>();
+    private readonly GeneratedOwnerLedger<PR203TrapLoopState> _pr203TrapLoopOwners =
+        new GeneratedOwnerLedger<PR203TrapLoopState>();
     private readonly GeneratedOwnerLedger<PR101GuardianState> _pr101GuardianOwners =
         new GeneratedOwnerLedger<PR101GuardianState>();
     private readonly GeneratedOwnerLedger<PR05CherubSystemState> _pr05CherubSystemOwners =
@@ -315,6 +325,26 @@ internal sealed class PrayerRuntimeStatePort
     /// published PR08 override.
     /// </summary>
     internal int PR08ShieldSystemOwnerCount => _pr08ShieldSystemOwners.Count;
+
+    /// <summary>
+    /// The currently published PR203 trap-loop inputs, or <c>null</c> when inactive.
+    /// </summary>
+    internal PR203TrapLoopOverride PR203TrapLoopOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR203Id, out Binding binding)
+                && binding.Gate == GateKind.PR203TrapLoop
+                    ? binding.PR203TrapLoopOverride
+                    : null;
+        }
+    }
+
+    /// <summary>
+    /// Number of live-or-captured PR203 trap-loop owners currently bound to the published PR203
+    /// override.
+    /// </summary>
+    internal int PR203TrapLoopOwnerCount => _pr203TrapLoopOwners.Count;
 
     /// <summary>
     /// The currently published PR101 generated guardian inputs, or <c>null</c> when inactive.
@@ -922,6 +952,25 @@ internal sealed class PrayerRuntimeStatePort
             return PrayerRuntimeApplyResult.RejectedResult;
         }
 
+        if (tuning.pr203 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR203Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR203 " +
+                $"{PrayerRuntimeGates.PR203TrapLoopState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR203Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr203 != null && tuning.pr203.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR203 runtime " +
+                $"tuning field(s) `{tuning.pr203.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR203-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
         if (tuning.pr08 != null
             && !string.Equals(nativeId, PrayerRuntimeGates.PR08Id, StringComparison.Ordinal))
         {
@@ -972,6 +1021,11 @@ internal sealed class PrayerRuntimeStatePort
         if (tuning.pr08 != null && tuning.pr08.HasAnyValue)
         {
             return AcquirePR08ShieldSystem(owner, target, nativeId, tuning.pr08);
+        }
+
+        if (tuning.pr203 != null && tuning.pr203.HasAnyValue)
+        {
+            return AcquirePR203TrapLoop(owner, target, nativeId, tuning.pr203);
         }
 
         if (tuning.pr101 != null
@@ -3278,6 +3332,277 @@ internal sealed class PrayerRuntimeStatePort
             "placement offsets: the Prayer target is destroyed or unreachable; runtime result is pending.");
     }
 
+    private PrayerRuntimeApplyResult AcquirePR203TrapLoop(
+        object owner,
+        object target,
+        string nativeId,
+        PR203PrayerRuntimeTuning tuning)
+    {
+        if (!ValidatePR203TrapLoopInput(nativeId, "numPulses", tuning.numPulses)
+            || !ValidatePR203TrapLoopInput(nativeId, "waitTimeToShowEachTrap", tuning.waitTimeToShowEachTrap)
+            || !ValidatePR203TrapLoopInput(nativeId, "lightningChargeLapse", tuning.lightningChargeLapse)
+            || !ValidatePR203TrapLoopInput(nativeId, "waitTimeBetweenPulses", tuning.waitTimeBetweenPulses)
+            || !ValidatePR203TrapLoopInput(nativeId, "waitTimeToHideEachTrap", tuning.waitTimeToHideEachTrap)
+            || !ValidatePR203TrapLoopInput(nativeId, "baseLightningDamage", tuning.baseLightningDamage)
+            || !ValidatePR203TrapLoopInput(nativeId, "effectTimeToPulsesRatio", tuning.effectTimeToPulsesRatio))
+        {
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        var overrides = new PR203TrapLoopOverride
+        {
+            NumPulses = tuning.numPulses,
+            WaitTimeToShowEachTrap = tuning.waitTimeToShowEachTrap,
+            LightningChargeLapse = tuning.lightningChargeLapse,
+            WaitTimeBetweenPulses = tuning.waitTimeBetweenPulses,
+            WaitTimeToHideEachTrap = tuning.waitTimeToHideEachTrap,
+            BaseLightningDamage = tuning.baseLightningDamage,
+            EffectTimeToPulsesRatio = tuning.effectTimeToPulsesRatio,
+        };
+
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner) || existing.Gate != GateKind.PR203TrapLoop)
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{PrayerRuntimeGates.PR203TrapLoopState} is already owned by another active patch; " +
+                    "the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    string lostDiagnostic =
+                        $"Prayer runtime state for `{nativeId}` ({PrayerRuntimeGates.PR203TrapLoopState}) " +
+                        "could not be kept active: the patched Prayer target is destroyed or " +
+                        "replaced; runtime result is pending.";
+                    RecordPending(nativeId, PrayerRuntimeGates.PR203TrapLoopState, lostDiagnostic);
+                    return PrayerRuntimeApplyResult.RuntimePendingResult;
+                }
+
+                if (existing.PR203TrapLoopOverride.SameAs(overrides))
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+
+                // Captured loop owners keep their previously applied values until the next native
+                // PR203 OnApplyEffect passes through SynchronizePR203TrapLoop.
+                existing.PR203TrapLoopOverride = overrides;
+                return PrayerRuntimeApplyResult.PublishedResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        // No state is captured here: PR203ElmFireLoopEffect components live on the Prayer item,
+        // so each loop owner is captured on its first native OnApplyEffect while this publication
+        // is active.
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            GateKind.PR203TrapLoop,
+            null,
+            0f,
+            null,
+            null,
+            null,
+            pr203TrapLoopOverride: overrides);
+        return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private bool ValidatePR203TrapLoopInput(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR203TrapLoopInput(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR203TrapLoopState} `{fieldName}` value " +
+            $"`{PrayerRuntimeGates.FormatPR203TrapLoopInput(value.Value)}` " +
+            "must be a finite, non-negative number.");
+        return false;
+    }
+
+    private bool ValidatePR203TrapLoopInput(string nativeId, string fieldName, int? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR203TrapLoopInteger(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR203TrapLoopState} `{fieldName}` value " +
+            $"`{value.Value.ToString(CultureInfo.InvariantCulture)}` " +
+            "must be a non-negative integer.");
+        return false;
+    }
+
+    /// <summary>
+    /// Native PR203 hook invoked immediately before <c>PR203ElmFireLoopEffect.OnApplyEffect</c>
+    /// reads its serialized inputs and starts the native trap-loop coroutine. The first
+    /// observation of a live loop owner owned by the bound Prayer captures its native inputs before
+    /// any write; changed published values are applied at the next native apply. Loop owners owned
+    /// by another Prayer, unowned handles and unpatched runs are left untouched. Only the seven
+    /// typed inputs are written: the readonly trap count, the native coroutine and the global
+    /// Prayer duration and strength attributes are never modified or replayed.
+    /// </summary>
+    internal bool SynchronizePR203TrapLoop(object loopOwner)
+    {
+        if (loopOwner == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR203Id, out Binding binding)
+            || binding.Gate != GateKind.PR203TrapLoop)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR203TrapLoopAlive(loopOwner))
+        {
+            if (_pr203TrapLoopOwners.Remove(loopOwner, out GeneratedOwnerLedger<PR203TrapLoopState>.Entry lost)
+                && ReferenceEquals(lost.Publication, binding))
+            {
+                RecordPending(
+                    PrayerRuntimeGates.PR203Id,
+                    PrayerRuntimeGates.PR203TrapLoopState,
+                    $"Prayer runtime state for `{PrayerRuntimeGates.PR203Id}` " +
+                    $"({PrayerRuntimeGates.PR203TrapLoopState}) could not be kept active: " +
+                    "a PR203 trap-loop owner is destroyed, replaced, or unreachable; " +
+                    "runtime result is pending.");
+            }
+            return false;
+        }
+
+        if (!_pr203TrapLoopOwners.TryGet(loopOwner, out GeneratedOwnerLedger<PR203TrapLoopState>.Entry entry))
+        {
+            if (!_host.IsPR203TrapLoopOwnedBy(loopOwner, binding.ItemTarget))
+                return false;
+
+            PR203TrapLoopState original = _host.ReadPR203TrapLoopState(loopOwner);
+            entry = _pr203TrapLoopOwners.Bind(binding, loopOwner, original);
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            // A publication always releases its captured owners; keep this guard so a stale
+            // capture can never be mistaken for the current publication's original.
+            return false;
+        }
+
+        PR203TrapLoopOverride overrides = binding.PR203TrapLoopOverride;
+        PR203TrapLoopState desired = ComposePR203TrapLoopState(entry.Original, overrides);
+        PR203TrapLoopFields fields = DiffPR203TrapLoopState(entry.Applied, desired);
+        if (fields != PR203TrapLoopFields.None)
+        {
+            _host.WritePR203TrapLoopState(loopOwner, desired, fields);
+            entry.Applied = MergePR203TrapLoopState(entry.Applied, desired, fields);
+            entry.DirtyFields = UpdatePR203DirtyFields(
+                entry.DirtyFields,
+                entry.Original,
+                desired,
+                fields);
+        }
+        return true;
+    }
+
+    private static PR203TrapLoopState MergePR203TrapLoopState(
+        PR203TrapLoopState applied,
+        PR203TrapLoopState desired,
+        PR203TrapLoopFields fields)
+    {
+        PR203TrapLoopState merged = applied.Copy();
+        if ((fields & PR203TrapLoopFields.NumPulses) != 0)
+            merged.NumPulses = desired.NumPulses;
+        if ((fields & PR203TrapLoopFields.WaitTimeToShowEachTrap) != 0)
+            merged.WaitTimeToShowEachTrap = desired.WaitTimeToShowEachTrap;
+        if ((fields & PR203TrapLoopFields.LightningChargeLapse) != 0)
+            merged.LightningChargeLapse = desired.LightningChargeLapse;
+        if ((fields & PR203TrapLoopFields.WaitTimeBetweenPulses) != 0)
+            merged.WaitTimeBetweenPulses = desired.WaitTimeBetweenPulses;
+        if ((fields & PR203TrapLoopFields.WaitTimeToHideEachTrap) != 0)
+            merged.WaitTimeToHideEachTrap = desired.WaitTimeToHideEachTrap;
+        if ((fields & PR203TrapLoopFields.BaseLightningDamage) != 0)
+            merged.BaseLightningDamage = desired.BaseLightningDamage;
+        if ((fields & PR203TrapLoopFields.EffectTimeToPulsesRatio) != 0)
+            merged.EffectTimeToPulsesRatio = desired.EffectTimeToPulsesRatio;
+        return merged;
+    }
+
+    private static PR203TrapLoopState ComposePR203TrapLoopState(
+        PR203TrapLoopState original,
+        PR203TrapLoopOverride overrides)
+    {
+        PR203TrapLoopState desired = original.Copy();
+        if (overrides.NumPulses.HasValue)
+            desired.NumPulses = overrides.NumPulses.Value;
+        if (overrides.WaitTimeToShowEachTrap.HasValue)
+            desired.WaitTimeToShowEachTrap = overrides.WaitTimeToShowEachTrap.Value;
+        if (overrides.LightningChargeLapse.HasValue)
+            desired.LightningChargeLapse = overrides.LightningChargeLapse.Value;
+        if (overrides.WaitTimeBetweenPulses.HasValue)
+            desired.WaitTimeBetweenPulses = overrides.WaitTimeBetweenPulses.Value;
+        if (overrides.WaitTimeToHideEachTrap.HasValue)
+            desired.WaitTimeToHideEachTrap = overrides.WaitTimeToHideEachTrap.Value;
+        if (overrides.BaseLightningDamage.HasValue)
+            desired.BaseLightningDamage = overrides.BaseLightningDamage.Value;
+        if (overrides.EffectTimeToPulsesRatio.HasValue)
+            desired.EffectTimeToPulsesRatio = overrides.EffectTimeToPulsesRatio.Value;
+        return desired;
+    }
+
+    private static PR203TrapLoopFields DiffPR203TrapLoopState(
+        PR203TrapLoopState applied,
+        PR203TrapLoopState desired)
+    {
+        PR203TrapLoopFields fields = PR203TrapLoopFields.None;
+        if (applied.NumPulses != desired.NumPulses)
+            fields |= PR203TrapLoopFields.NumPulses;
+        if (applied.WaitTimeToShowEachTrap != desired.WaitTimeToShowEachTrap)
+            fields |= PR203TrapLoopFields.WaitTimeToShowEachTrap;
+        if (applied.LightningChargeLapse != desired.LightningChargeLapse)
+            fields |= PR203TrapLoopFields.LightningChargeLapse;
+        if (applied.WaitTimeBetweenPulses != desired.WaitTimeBetweenPulses)
+            fields |= PR203TrapLoopFields.WaitTimeBetweenPulses;
+        if (applied.WaitTimeToHideEachTrap != desired.WaitTimeToHideEachTrap)
+            fields |= PR203TrapLoopFields.WaitTimeToHideEachTrap;
+        if (applied.BaseLightningDamage != desired.BaseLightningDamage)
+            fields |= PR203TrapLoopFields.BaseLightningDamage;
+        if (applied.EffectTimeToPulsesRatio != desired.EffectTimeToPulsesRatio)
+            fields |= PR203TrapLoopFields.EffectTimeToPulsesRatio;
+        return fields;
+    }
+
+    private static int UpdatePR203DirtyFields(
+        int dirtyFields,
+        PR203TrapLoopState original,
+        PR203TrapLoopState desired,
+        PR203TrapLoopFields changed)
+    {
+        if ((changed & PR203TrapLoopFields.NumPulses) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR203TrapLoopFields.NumPulses, original.NumPulses != desired.NumPulses);
+        if ((changed & PR203TrapLoopFields.WaitTimeToShowEachTrap) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR203TrapLoopFields.WaitTimeToShowEachTrap, original.WaitTimeToShowEachTrap != desired.WaitTimeToShowEachTrap);
+        if ((changed & PR203TrapLoopFields.LightningChargeLapse) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR203TrapLoopFields.LightningChargeLapse, original.LightningChargeLapse != desired.LightningChargeLapse);
+        if ((changed & PR203TrapLoopFields.WaitTimeBetweenPulses) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR203TrapLoopFields.WaitTimeBetweenPulses, original.WaitTimeBetweenPulses != desired.WaitTimeBetweenPulses);
+        if ((changed & PR203TrapLoopFields.WaitTimeToHideEachTrap) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR203TrapLoopFields.WaitTimeToHideEachTrap, original.WaitTimeToHideEachTrap != desired.WaitTimeToHideEachTrap);
+        if ((changed & PR203TrapLoopFields.BaseLightningDamage) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR203TrapLoopFields.BaseLightningDamage, original.BaseLightningDamage != desired.BaseLightningDamage);
+        if ((changed & PR203TrapLoopFields.EffectTimeToPulsesRatio) != 0)
+            dirtyFields = SetDirtyBit(dirtyFields, (int)PR203TrapLoopFields.EffectTimeToPulsesRatio, original.EffectTimeToPulsesRatio != desired.EffectTimeToPulsesRatio);
+        return dirtyFields;
+    }
+
     private PrayerRuntimeApplyResult AcquireBooleanGate(
         object owner,
         object target,
@@ -3406,6 +3731,9 @@ internal sealed class PrayerRuntimeStatePort
 
         if (binding.Gate == GateKind.PR08ShieldSystem)
             return ReleasePR08ShieldSystemOwners(binding, recreatedTarget: false);
+
+        if (binding.Gate == GateKind.PR203TrapLoop)
+            return ReleasePR203TrapLoopOwners(binding, recreatedTarget: false);
 
         if (binding.Gate == GateKind.PR101Guardian)
             return ReleasePR101GuardianOwners(binding, recreatedTarget: false);
@@ -3766,6 +4094,52 @@ internal sealed class PrayerRuntimeStatePort
         lostChildDiagnostics.Add(childDiagnostic);
     }
 
+    private PrayerRuntimeReleaseResult ReleasePR203TrapLoopOwners(
+        Binding binding,
+        bool recreatedTarget)
+    {
+        List<GeneratedOwnerLedger<PR203TrapLoopState>.Entry> entries =
+            _pr203TrapLoopOwners.TakeEntriesFor(binding);
+
+        int lostOwners = 0;
+        foreach (GeneratedOwnerLedger<PR203TrapLoopState>.Entry entry in entries)
+        {
+            if (!_host.IsPR203TrapLoopAlive(entry.GeneratedOwner))
+            {
+                lostOwners++;
+                continue;
+            }
+
+            PR203TrapLoopFields dirtyFields = (PR203TrapLoopFields)entry.DirtyFields;
+            if (dirtyFields != PR203TrapLoopFields.None)
+            {
+                _host.RestorePR203TrapLoopState(
+                    entry.GeneratedOwner,
+                    entry.Original,
+                    dirtyFields);
+            }
+        }
+
+        if (lostOwners == 0)
+            return PrayerRuntimeReleaseResult.RestoredResult;
+
+        string carryPrefix = recreatedTarget
+            ? "could not be carried to a recreated Prayer target"
+            : "could not be fully restored";
+        string lostReason = lostOwners == 1
+            ? "one PR203 trap-loop owner is destroyed, replaced, or unreachable"
+            : $"{lostOwners} PR203 trap-loop owners are destroyed, replaced, or unreachable";
+        string diagnostic =
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR203Id}` " +
+            $"({PrayerRuntimeGates.PR203TrapLoopState}) {carryPrefix}: {lostReason}; " +
+            "runtime result is pending.";
+        RecordPending(
+            PrayerRuntimeGates.PR203Id,
+            PrayerRuntimeGates.PR203TrapLoopState,
+            diagnostic);
+        return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
+    }
+
     /// <summary>
     /// Begins a transient PR04 equipped-sword native read. Returns <c>true</c> when the original
     /// native field was temporarily overridden for this synchronous native branch; the caller
@@ -3963,6 +4337,12 @@ internal sealed class PrayerRuntimeStatePort
             return;
         }
 
+        if (binding.Gate == GateKind.PR203TrapLoop)
+        {
+            ReleasePR203TrapLoopOwners(binding, recreatedTarget: true);
+            return;
+        }
+
         if (binding.Gate == GateKind.PR101Guardian)
         {
             ReleasePR101GuardianOwners(binding, recreatedTarget: true);
@@ -4057,6 +4437,8 @@ internal sealed class PrayerRuntimeStatePort
                 return PrayerRuntimeGates.PR201PortalRuntimeState;
             case GateKind.PR15ToxicCloud:
                 return PrayerRuntimeGates.PR15ToxicCloudState;
+            case GateKind.PR203TrapLoop:
+                return PrayerRuntimeGates.PR203TrapLoopState;
             default:
                 return PrayerRuntimeGates.PR04DrainState;
         }
@@ -4071,7 +4453,8 @@ internal sealed class PrayerRuntimeStatePort
         PR101Guardian,
         PR201PortalRuntime,
         PR15ToxicCloud,
-        PR05CherubSystem
+        PR05CherubSystem,
+        PR203TrapLoop
     }
 
     private PrayerEffectReconcileResult RestorePendingParts(
@@ -4196,7 +4579,8 @@ internal sealed class PrayerRuntimeStatePort
             PR201PortalOverride pr201PortalOverride = null,
             PR201PlacementState originalPR201Placement = null,
             PR15ToxicCloudOverride pr15ToxicCloudOverride = null,
-            PR05CherubSystemOverride pr05CherubSystemOverride = null)
+            PR05CherubSystemOverride pr05CherubSystemOverride = null,
+            PR203TrapLoopOverride pr203TrapLoopOverride = null)
         {
             Owner = owner;
             NativePrayerId = nativePrayerId;
@@ -4213,6 +4597,7 @@ internal sealed class PrayerRuntimeStatePort
             OriginalPR201Placement = originalPR201Placement;
             PR15ToxicCloudOverride = pr15ToxicCloudOverride;
             PR05CherubSystemOverride = pr05CherubSystemOverride;
+            PR203TrapLoopOverride = pr203TrapLoopOverride;
         }
 
         internal object Owner { get; }
@@ -4232,6 +4617,7 @@ internal sealed class PrayerRuntimeStatePort
         internal PR201PlacementFields PR201PlacementMask { get; set; }
         internal PR15ToxicCloudOverride PR15ToxicCloudOverride { get; set; }
         internal PR05CherubSystemOverride PR05CherubSystemOverride { get; set; }
+        internal PR203TrapLoopOverride PR203TrapLoopOverride { get; set; }
         internal int ScopeDepth { get; set; }
         internal HashSet<string> PR15ReportedStructuralFailures { get; } =
             new HashSet<string>(StringComparer.Ordinal);

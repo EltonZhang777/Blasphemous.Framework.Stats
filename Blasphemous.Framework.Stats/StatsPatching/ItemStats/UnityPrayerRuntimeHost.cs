@@ -920,6 +920,84 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
     }
 
     /// <inheritdoc/>
+    public bool IsPR203TrapLoopAlive(object loopOwner)
+    {
+        return loopOwner is PR203ElmFireLoopEffect effect
+            && IsUnityAlive(effect);
+    }
+
+    /// <inheritdoc/>
+    public bool IsPR203TrapLoopOwnedBy(object loopOwner, object itemTarget)
+    {
+        if (!(loopOwner is PR203ElmFireLoopEffect effect) || !(itemTarget is Prayer prayer))
+            return false;
+        if (!IsUnityAlive(effect) || !IsUnityAlive(prayer))
+            return false;
+
+        return ReferenceEquals(effect.GetComponentInParent<Prayer>(), prayer);
+    }
+
+    /// <inheritdoc/>
+    public PR203TrapLoopState ReadPR203TrapLoopState(object loopOwner)
+    {
+        PR203ElmFireLoopEffect effect = (PR203ElmFireLoopEffect)loopOwner;
+        return new PR203TrapLoopState
+        {
+            NumPulses = effect.NumPulses,
+            WaitTimeToShowEachTrap = effect.WaitTimeToShowEachTrap,
+            LightningChargeLapse = effect.LightningChargeLapse,
+            WaitTimeBetweenPulses = effect.WaitTimeBetweenPulses,
+            WaitTimeToHideEachTrap = effect.WaitTimeToHideEachTrap,
+            BaseLightningDamage = effect.BaseLightningDamage,
+            EffectTimeToPulsesRatio = TraverseUtils.GetValue<float>(
+                effect,
+                "effectTimeToPulsesRatio",
+                TraverseUtils.TraverseAccessType.Field),
+        };
+    }
+
+    /// <inheritdoc/>
+    public void WritePR203TrapLoopState(
+        object loopOwner,
+        PR203TrapLoopState state,
+        PR203TrapLoopFields fields)
+    {
+        PR203ElmFireLoopEffect effect = (PR203ElmFireLoopEffect)loopOwner;
+        if ((fields & PR203TrapLoopFields.NumPulses) != 0)
+            effect.NumPulses = state.NumPulses;
+        if ((fields & PR203TrapLoopFields.WaitTimeToShowEachTrap) != 0)
+            effect.WaitTimeToShowEachTrap = state.WaitTimeToShowEachTrap;
+        if ((fields & PR203TrapLoopFields.LightningChargeLapse) != 0)
+            effect.LightningChargeLapse = state.LightningChargeLapse;
+        if ((fields & PR203TrapLoopFields.WaitTimeBetweenPulses) != 0)
+            effect.WaitTimeBetweenPulses = state.WaitTimeBetweenPulses;
+        if ((fields & PR203TrapLoopFields.WaitTimeToHideEachTrap) != 0)
+            effect.WaitTimeToHideEachTrap = state.WaitTimeToHideEachTrap;
+        if ((fields & PR203TrapLoopFields.BaseLightningDamage) != 0)
+            effect.BaseLightningDamage = state.BaseLightningDamage;
+        if ((fields & PR203TrapLoopFields.EffectTimeToPulsesRatio) != 0)
+        {
+            // The native coefficient is a readonly instance field; only its value is replaced
+            // for this component instance. The field declaration and the fixed trap count are
+            // never changed.
+            TraverseUtils.SetValue(
+                ref effect,
+                "effectTimeToPulsesRatio",
+                state.EffectTimeToPulsesRatio,
+                TraverseUtils.TraverseAccessType.Field);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void RestorePR203TrapLoopState(
+        object loopOwner,
+        PR203TrapLoopState original,
+        PR203TrapLoopFields fields)
+    {
+        WritePR203TrapLoopState(loopOwner, original, fields);
+    }
+
+    /// <inheritdoc/>
     public bool IsTrackedPrayerEffect(object effect)
     {
         return effect is ObjectEffect nativeEffect

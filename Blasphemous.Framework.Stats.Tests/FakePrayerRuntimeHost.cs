@@ -40,6 +40,8 @@ namespace Blasphemous.Framework.Stats.Tests
         private readonly List<PR15ToxicCloudEffectFields> _pr15EffectRestoreMasks = [];
         private readonly List<PR15GeneratedCloudFields> _pr15CloudWriteMasks = [];
         private readonly List<PR15GeneratedCloudFields> _pr15CloudRestoreMasks = [];
+        private readonly List<PR203TrapLoopFields> _pr203WriteMasks = [];
+        private readonly List<PR203TrapLoopFields> _pr203RestoreMasks = [];
 
         internal IReadOnlyList<string> Calls => _calls;
         internal IReadOnlyList<string> RouteCalls => _routeCalls;
@@ -50,6 +52,22 @@ namespace Blasphemous.Framework.Stats.Tests
         internal IReadOnlyList<PR08ShieldSystemFields> PR08WriteMasks => _pr08WriteMasks;
         internal IReadOnlyList<PR08ShieldSystemFields> PR08RestoreMasks => _pr08RestoreMasks;
         internal int PR08ReadCount { get; private set; }
+        internal IReadOnlyList<PR203TrapLoopFields> PR203WriteMasks => _pr203WriteMasks;
+        internal IReadOnlyList<PR203TrapLoopFields> PR203RestoreMasks => _pr203RestoreMasks;
+        internal int PR203ReadCount { get; private set; }
+
+        /// <summary>
+        /// Simulated native <c>Penitent.Stats.PrayerStrengthMultiplier.Final</c>. It is a game
+        /// attribute read by the native PR203 effect, not an input the framework may write.
+        /// </summary>
+        internal float PrayerStrengthMultiplier { get; set; } = 1f;
+
+        /// <summary>
+        /// Simulated native <c>Penitent.Stats.PrayerDurationAddition.Final</c>. It is a game
+        /// attribute read by the native PR203 coroutine, not an input the framework may write.
+        /// </summary>
+        internal float PrayerDurationAddition { get; set; }
+
         internal IReadOnlyList<PR101GuardianFields> PR101WriteMasks => _pr101WriteMasks;
         internal IReadOnlyList<PR101GuardianFields> PR101RestoreMasks => _pr101RestoreMasks;
         internal int PR101ReadCount { get; private set; }
@@ -160,6 +178,34 @@ namespace Blasphemous.Framework.Stats.Tests
         {
             if (shieldSystem != null)
                 shieldSystem.Alive = false;
+        }
+
+        internal FakePR203TrapLoop InstallPR203TrapLoop(
+            object owner,
+            int numPulses = 3,
+            float waitTimeToShowEachTrap = 0.1f,
+            float lightningChargeLapse = 0.05f,
+            float waitTimeBetweenPulses = 1.2f,
+            float waitTimeToHideEachTrap = 0.1f,
+            int baseLightningDamage = 10,
+            float effectTimeToPulsesRatio = 0.6f)
+        {
+            return new FakePR203TrapLoop(
+                this,
+                owner,
+                numPulses,
+                waitTimeToShowEachTrap,
+                lightningChargeLapse,
+                waitTimeBetweenPulses,
+                waitTimeToHideEachTrap,
+                baseLightningDamage,
+                effectTimeToPulsesRatio);
+        }
+
+        internal void DestroyPR203TrapLoop(FakePR203TrapLoop loop)
+        {
+            if (loop != null)
+                loop.Alive = false;
         }
 
         internal FakePR101Guardian InstallPR101Guardian(
@@ -1053,6 +1099,112 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.EffectLapse = original.EffectLapse;
         }
 
+        public bool IsPR203TrapLoopAlive(object loopOwner)
+        {
+            return loopOwner is FakePR203TrapLoop loop
+                && loop.Alive;
+        }
+
+        public bool IsPR203TrapLoopOwnedBy(object loopOwner, object itemTarget)
+        {
+            return loopOwner is FakePR203TrapLoop loop
+                && loop.Alive
+                && itemTarget is FakeItemTarget target
+                && target.IsPrayer
+                && target.Alive
+                && ReferenceEquals(loop.Owner, target);
+        }
+
+        public PR203TrapLoopState ReadPR203TrapLoopState(object loopOwner)
+        {
+            FakePR203TrapLoop fake = ExpectLivePR203(loopOwner);
+            PR203ReadCount++;
+            _routeCalls.Add(
+                "read-pr203:" + fake.NumPulses.ToString(CultureInfo.InvariantCulture) + ":" +
+                Format(fake.WaitTimeToShowEachTrap) + ":" +
+                Format(fake.LightningChargeLapse) + ":" +
+                Format(fake.WaitTimeBetweenPulses) + ":" +
+                Format(fake.WaitTimeToHideEachTrap) + ":" +
+                fake.BaseLightningDamage.ToString(CultureInfo.InvariantCulture) + ":" +
+                Format(fake.EffectTimeToPulsesRatio));
+            return new PR203TrapLoopState
+            {
+                NumPulses = fake.NumPulses,
+                WaitTimeToShowEachTrap = fake.WaitTimeToShowEachTrap,
+                LightningChargeLapse = fake.LightningChargeLapse,
+                WaitTimeBetweenPulses = fake.WaitTimeBetweenPulses,
+                WaitTimeToHideEachTrap = fake.WaitTimeToHideEachTrap,
+                BaseLightningDamage = fake.BaseLightningDamage,
+                EffectTimeToPulsesRatio = fake.EffectTimeToPulsesRatio,
+            };
+        }
+
+        public void WritePR203TrapLoopState(
+            object loopOwner,
+            PR203TrapLoopState state,
+            PR203TrapLoopFields fields)
+        {
+            FakePR203TrapLoop fake = ExpectLivePR203(loopOwner);
+            _pr203WriteMasks.Add(fields);
+            _routeCalls.Add(
+                "write-pr203:" + fields + ":" +
+                state.NumPulses.ToString(CultureInfo.InvariantCulture) + ":" +
+                Format(state.WaitTimeToShowEachTrap) + ":" +
+                Format(state.LightningChargeLapse) + ":" +
+                Format(state.WaitTimeBetweenPulses) + ":" +
+                Format(state.WaitTimeToHideEachTrap) + ":" +
+                state.BaseLightningDamage.ToString(CultureInfo.InvariantCulture) + ":" +
+                Format(state.EffectTimeToPulsesRatio));
+
+            if ((fields & PR203TrapLoopFields.NumPulses) != 0)
+                fake.NumPulses = state.NumPulses;
+            if ((fields & PR203TrapLoopFields.WaitTimeToShowEachTrap) != 0)
+                fake.WaitTimeToShowEachTrap = state.WaitTimeToShowEachTrap;
+            if ((fields & PR203TrapLoopFields.LightningChargeLapse) != 0)
+                fake.LightningChargeLapse = state.LightningChargeLapse;
+            if ((fields & PR203TrapLoopFields.WaitTimeBetweenPulses) != 0)
+                fake.WaitTimeBetweenPulses = state.WaitTimeBetweenPulses;
+            if ((fields & PR203TrapLoopFields.WaitTimeToHideEachTrap) != 0)
+                fake.WaitTimeToHideEachTrap = state.WaitTimeToHideEachTrap;
+            if ((fields & PR203TrapLoopFields.BaseLightningDamage) != 0)
+                fake.BaseLightningDamage = state.BaseLightningDamage;
+            if ((fields & PR203TrapLoopFields.EffectTimeToPulsesRatio) != 0)
+                fake.EffectTimeToPulsesRatio = state.EffectTimeToPulsesRatio;
+        }
+
+        public void RestorePR203TrapLoopState(
+            object loopOwner,
+            PR203TrapLoopState original,
+            PR203TrapLoopFields fields)
+        {
+            FakePR203TrapLoop fake = ExpectLivePR203(loopOwner);
+            _pr203RestoreMasks.Add(fields);
+            _routeCalls.Add(
+                "restore-pr203:" + fields + ":" +
+                original.NumPulses.ToString(CultureInfo.InvariantCulture) + ":" +
+                Format(original.WaitTimeToShowEachTrap) + ":" +
+                Format(original.LightningChargeLapse) + ":" +
+                Format(original.WaitTimeBetweenPulses) + ":" +
+                Format(original.WaitTimeToHideEachTrap) + ":" +
+                original.BaseLightningDamage.ToString(CultureInfo.InvariantCulture) + ":" +
+                Format(original.EffectTimeToPulsesRatio));
+
+            if ((fields & PR203TrapLoopFields.NumPulses) != 0)
+                fake.NumPulses = original.NumPulses;
+            if ((fields & PR203TrapLoopFields.WaitTimeToShowEachTrap) != 0)
+                fake.WaitTimeToShowEachTrap = original.WaitTimeToShowEachTrap;
+            if ((fields & PR203TrapLoopFields.LightningChargeLapse) != 0)
+                fake.LightningChargeLapse = original.LightningChargeLapse;
+            if ((fields & PR203TrapLoopFields.WaitTimeBetweenPulses) != 0)
+                fake.WaitTimeBetweenPulses = original.WaitTimeBetweenPulses;
+            if ((fields & PR203TrapLoopFields.WaitTimeToHideEachTrap) != 0)
+                fake.WaitTimeToHideEachTrap = original.WaitTimeToHideEachTrap;
+            if ((fields & PR203TrapLoopFields.BaseLightningDamage) != 0)
+                fake.BaseLightningDamage = original.BaseLightningDamage;
+            if ((fields & PR203TrapLoopFields.EffectTimeToPulsesRatio) != 0)
+                fake.EffectTimeToPulsesRatio = original.EffectTimeToPulsesRatio;
+        }
+
         public void ReportDiagnostic(string message)
         {
             if (!string.IsNullOrEmpty(message))
@@ -1085,6 +1237,13 @@ namespace Blasphemous.Framework.Stats.Tests
             if (!IsPR08ShieldSystemAlive(generatedOwner))
                 throw new InvalidOperationException("The fake PR08 shield system is stale.");
             return (FakePR08ShieldSystem)generatedOwner;
+        }
+
+        private FakePR203TrapLoop ExpectLivePR203(object loopOwner)
+        {
+            if (!IsPR203TrapLoopAlive(loopOwner))
+                throw new InvalidOperationException("The fake PR203 trap loop is stale.");
+            return (FakePR203TrapLoop)loopOwner;
         }
 
         private FakePR101Guardian ExpectLivePR101(object generatedOwner)
@@ -1502,5 +1661,170 @@ namespace Blasphemous.Framework.Stats.Tests
         internal int SlotIndex { get; }
         internal float BaseDamage { get; set; }
         internal bool Alive { get; set; } = true;
+    }
+
+    /// <summary>
+    /// Plain-data model of the native PR203 trap loop. It mirrors the native control flow of
+    /// <c>PR203ElmFireLoopEffect.OnApplyEffect</c> and its coroutine: the cast reads the loop's
+    /// own serialized inputs plus the Prayer's native strength and duration attributes, and the
+    /// trap visuals' show/hide phases are represented by scheduled waits rather than Unity
+    /// coroutines. Acquiring or releasing runtime tuning never calls <see cref="Cast"/>; only an
+    /// explicit native apply does.
+    /// </summary>
+    internal sealed class FakePR203TrapLoop
+    {
+        internal const int FixedTrapCount = 7;
+
+        private readonly FakePrayerRuntimeHost _host;
+        private readonly List<FakePR203Trap> _traps = [];
+
+        internal FakePR203TrapLoop(
+            FakePrayerRuntimeHost host,
+            object owner,
+            int numPulses,
+            float waitTimeToShowEachTrap,
+            float lightningChargeLapse,
+            float waitTimeBetweenPulses,
+            float waitTimeToHideEachTrap,
+            int baseLightningDamage,
+            float effectTimeToPulsesRatio)
+        {
+            _host = host;
+            Owner = owner;
+            NumPulses = numPulses;
+            WaitTimeToShowEachTrap = waitTimeToShowEachTrap;
+            LightningChargeLapse = lightningChargeLapse;
+            WaitTimeBetweenPulses = waitTimeBetweenPulses;
+            WaitTimeToHideEachTrap = waitTimeToHideEachTrap;
+            BaseLightningDamage = baseLightningDamage;
+            EffectTimeToPulsesRatio = effectTimeToPulsesRatio;
+            for (int i = 0; i < FixedTrapCount; i++)
+                _traps.Add(new FakePR203Trap());
+        }
+
+        internal object Owner { get; }
+        internal int NumPulses { get; set; }
+        internal float WaitTimeToShowEachTrap { get; set; }
+        internal float LightningChargeLapse { get; set; }
+        internal float WaitTimeBetweenPulses { get; set; }
+        internal float WaitTimeToHideEachTrap { get; set; }
+        internal int BaseLightningDamage { get; set; }
+        internal float EffectTimeToPulsesRatio { get; set; }
+        internal bool Alive { get; set; } = true;
+
+        /// <summary>
+        /// The native readonly trap count. It has no setter and is never part of the runtime
+        /// tuning data.
+        /// </summary>
+        internal int NumTraps => FixedTrapCount;
+
+        internal IReadOnlyList<FakePR203Trap> Traps => _traps;
+        internal int CastCount { get; private set; }
+        internal FakePR203Cast LastCast { get; private set; } = null!;
+
+        /// <summary>
+        /// Models one native <c>PR203ElmFireLoopEffect.OnApplyEffect</c> read and the schedule of
+        /// the native coroutine that follows it. The returned snapshot is the work that has
+        /// already started; later writes to the loop's fields or to the Prayer's attributes do
+        /// not alter it or replay it.
+        /// </summary>
+        internal FakePR203Cast Cast()
+        {
+            if (!Alive)
+                throw new InvalidOperationException("The fake PR203 trap loop is stale.");
+
+            CastCount++;
+            float strength = _host.PrayerStrengthMultiplier;
+            float scaledDamage = (float)BaseLightningDamage * strength;
+            foreach (FakePR203Trap trap in _traps)
+                trap.Damage = scaledDamage;
+
+            float addition = _host.PrayerDurationAddition;
+            int realNumPulses = NumPulses;
+            if (addition > 0f)
+                realNumPulses += (int)(EffectTimeToPulsesRatio * addition);
+
+            var chargeWaits = new List<float>();
+            var betweenPulseWaits = new List<float>();
+            float elapsed = 0f;
+            float showWait = WaitTimeToShowEachTrap * NumTraps;
+            elapsed += showWait;
+            for (int i = 0; i < realNumPulses; i++)
+            {
+                float chargeWait = LightningChargeLapse * NumTraps;
+                chargeWaits.Add(chargeWait);
+                elapsed += chargeWait;
+                if (i < realNumPulses - 1)
+                {
+                    betweenPulseWaits.Add(WaitTimeBetweenPulses);
+                    elapsed += WaitTimeBetweenPulses;
+                }
+            }
+            float hideWait = WaitTimeToHideEachTrap * NumTraps;
+            elapsed += hideWait;
+
+            var cast = new FakePR203Cast
+            {
+                BaseLightningDamage = BaseLightningDamage,
+                PrayerStrengthMultiplier = strength,
+                ScaledDamage = scaledDamage,
+                DamagePerTrap = CopyTrapDamage(),
+                NumPulses = NumPulses,
+                PrayerDurationAddition = addition,
+                EffectTimeToPulsesRatio = EffectTimeToPulsesRatio,
+                RealNumPulses = realNumPulses,
+                NumTraps = NumTraps,
+                ShowEachTrapWait = WaitTimeToShowEachTrap,
+                LightningChargeLapse = LightningChargeLapse,
+                BetweenPulsesWait = WaitTimeBetweenPulses,
+                HideEachTrapWait = WaitTimeToHideEachTrap,
+                ShowPhaseWait = showWait,
+                ChargeWaits = chargeWaits,
+                BetweenPulseWaits = betweenPulseWaits,
+                HidePhaseWait = hideWait,
+                TotalWaitSeconds = elapsed,
+            };
+            LastCast = cast;
+            return cast;
+        }
+
+        private float[] CopyTrapDamage()
+        {
+            var damage = new float[_traps.Count];
+            for (int i = 0; i < _traps.Count; i++)
+                damage[i] = _traps[i].Damage;
+            return damage;
+        }
+    }
+
+    internal sealed class FakePR203Trap
+    {
+        internal float Damage { get; set; }
+    }
+
+    /// <summary>
+    /// Snapshot of one native-equivalent PR203 cast: the Prayer-strength-scaled damage written to
+    /// every trap and the waits the native coroutine schedules with the fixed trap count.
+    /// </summary>
+    internal sealed class FakePR203Cast
+    {
+        internal int BaseLightningDamage { get; set; }
+        internal float PrayerStrengthMultiplier { get; set; }
+        internal float ScaledDamage { get; set; }
+        internal float[] DamagePerTrap { get; set; } = [];
+        internal int NumPulses { get; set; }
+        internal float PrayerDurationAddition { get; set; }
+        internal float EffectTimeToPulsesRatio { get; set; }
+        internal int RealNumPulses { get; set; }
+        internal int NumTraps { get; set; }
+        internal float ShowEachTrapWait { get; set; }
+        internal float LightningChargeLapse { get; set; }
+        internal float BetweenPulsesWait { get; set; }
+        internal float HideEachTrapWait { get; set; }
+        internal float ShowPhaseWait { get; set; }
+        internal IReadOnlyList<float> ChargeWaits { get; set; } = [];
+        internal IReadOnlyList<float> BetweenPulseWaits { get; set; } = [];
+        internal float HidePhaseWait { get; set; }
+        internal float TotalWaitSeconds { get; set; }
     }
 }

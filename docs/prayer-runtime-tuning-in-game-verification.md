@@ -1,9 +1,9 @@
-# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201 and PR202): in-game verification (PENDING)
+# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201, PR202 and PR203): in-game verification (PENDING)
 
 **Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
-slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR201 gates or generated-portal numerics, or PR202).** The automated fake-host, pure-gate and synthetic-IL tests prove the
+slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR203 trap-loop, PR201 gates or generated-portal numerics, or PR202).** The automated fake-host, pure-gate and synthetic-IL tests prove the
 typed sections, validation, owned capture or boolean publication, generated-owner identity capture, deferred application, dirty restoration, isolation, recreation and pending
-diagnostics. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence and must
+diagnostics. For PR203 they also pin the native-equivalent trap damage, phase-wait and pulse-count arithmetic, including the native positive-duration-addition pulse condition. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence and must
  not be reported as such, and no runtime claim here extends beyond behavior actually observed on the cherub systems and children in PR05 checks below, the shield instances in PR08 checks below, the toxic-cloud effects and generated clouds in PR15 checks below, the guardian instances in PR101 checks below, or the portal/placement owners in PR201 checks below. Runtime tuning for other Prayers is not implemented by these slices. Implementation workers did not launch the game, deploy a profile, change a save, or change runtime configuration; all live rows remain PENDING for a future tester.
 
 ## What only the live game can establish for PR04
@@ -1524,6 +1524,229 @@ as pending. The publication must be gone and future casts must not receive new i
 this cannot be observed in live play, record `PENDING`; fake-host tests cover the branch only.
 
 
+## PR203 trap-loop runtime inputs (ticket #169)
+
+### Static evidence and scope
+
+Static evidence from the decompiled game source and exported prefab (read outside this
+repository, not executable evidence):
+
+- `Tools/Items/PR203ElmFireLoopEffect.cs` declares the public fields `NumPulses` (initializer
+  `3`), `WaitTimeToShowEachTrap` (`0.1f`), `LightningChargeLapse` (`0.05f`),
+  `WaitTimeBetweenPulses` (`0.1f`), `WaitTimeToHideEachTrap` (`1f`), `BaseLightningDamage`
+  (`40`), and `ElmFireLoop`. The exported PR203 prefab serializes its own values (`NumPulses: 3`,
+  `WaitTimeToShowEachTrap: 0.1`, `LightningChargeLapse: 0.05`, `WaitTimeBetweenPulses: 1.2`,
+  `WaitTimeToHideEachTrap: 0.1`, `BaseLightningDamage: 10`), so read the live component rather
+  than the field initializers. The private readonly `numTraps = 7` and
+  `effectTimeToPulsesRatio = 0.6f` are not serialized or exposed as tuning.
+- `OnApplyEffect` reuses the pooled `ElmFireLoop` at the cast position, takes its
+  `ElmFireTrapManager`, writes `(float)BaseLightningDamage * Core.Logic.Penitent.Stats.PrayerStrengthMultiplier.Final`
+  through `RecursiveSetUpTrapDamage` (the manager applies that value to its seven traps and
+  their lightning/proximity attacks), and starts `ElmFireLoopCoroutine`.
+- The native coroutine (unchanged by the framework) calls
+  `ShowElmFireTrapRecursively(..., WaitTimeToShowEachTrap, LightningChargeLapse, true)`, waits
+  `WaitTimeToShowEachTrap * numTraps`, enables the traps, sets `realNumPulses = NumPulses`, reads
+  `addition = PrayerDurationAddition.Final`, and only `if (addition > 0f)` adds
+  `(int)(effectTimeToPulsesRatio * addition)`. For each pulse it sets the cycle cooldown to max,
+  waits `LightningChargeLapse * numTraps`, and waits `WaitTimeBetweenPulses` only when
+  `i < realNumPulses - 1`. After the loop it disables the traps, calls
+  `HideElmFireTrapRecursively(..., WaitTimeToHideEachTrap)`, and waits
+  `WaitTimeToHideEachTrap * numTraps`. The framework does not reproduce, replace, restart, or
+  resume this coroutine and never writes `PrayerDurationAddition` or `PrayerStrengthMultiplier`.
+- The production hook is `PR203ElmFireLoopEffect_OnApplyEffect_PR203TrapLoop_Patch`, a Harmony
+  prefix on `PR203ElmFireLoopEffect.OnApplyEffect` that calls the port's generated-owner
+  synchronization for `__instance`. It never suppresses the native method and performs no host
+  read or write without an active native-PR203 binding. Unit tests fake the host and the loop
+  arithmetic; they neither execute this Harmony prefix nor run Unity coroutines.
+
+The typed JSON section `runtimeTuning.pr203` is owned only by native PR203. Keys are `numPulses`
+and `baseLightningDamage` (non-negative integers) and `waitTimeToShowEachTrap`,
+`lightningChargeLapse`, `waitTimeBetweenPulses`, `waitTimeToHideEachTrap`,
+`effectTimeToPulsesRatio` (finite, non-negative numbers). Omission or null keeps the captured
+native input; explicit zero is supplied. `numTraps`, `trapCount`, and any other unknown member
+are rejected as unsupported fields; the fixed trap count is never authorable. The
+reference-keyed owner ledger captures the live `PR203ElmFireLoopEffect` fields at its first
+hooked `OnApplyEffect` before any write, applies only supplied differing fields in that prefix,
+restores still-reachable dirty fields on deactivate/revert, and reports lost owners pending. The
+pooled `ElmFireLoop`, `ElmFireTrapManager`, and seven traps are native gameplay objects; the
+framework does not write the manager's own waits/damage fields and does not roll back trap
+damage already written to live traps during a cast.
+
+### Local PR203 probe
+
+Use the same Release deployment, `ModLog`, local-only uncommitted probe, and no-hot-reload rules
+as the PR04 checks above. Example probe document:
+
+```json
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.InventoryItemStatsPatch, StatsFramework",
+  "name": "local_pr203_trap_loop_probe",
+  "activeType": "Manually",
+  "statsPatches": [
+    {
+      "itemId": "PR203",
+      "runtimeTuning": {
+        "pr203": {
+          "numPulses": 2,
+          "waitTimeToShowEachTrap": 0.2,
+          "lightningChargeLapse": 0.1,
+          "waitTimeBetweenPulses": 0.5,
+          "waitTimeToHideEachTrap": 0.3,
+          "baseLightningDamage": 20,
+          "effectTimeToPulsesRatio": 1.2
+        }
+      }
+    }
+  ]
+}
+```
+
+Keep a save where PR203 is owned and can be equipped. Register, activate, and deactivate with
+`statspatch activate local_pr203_trap_loop_probe` and
+`statspatch deactivate local_pr203_trap_loop_probe` in a level. Create separate local probes for
+omitted, partial, zero, and invalid variants; competing active claims for PR203 are diagnosed
+conflicts, not stacked inputs. Never commit or ship a probe. Arithmetic expectations below are
+derived from native source and fake-host tests, not observed in-game results.
+
+Expected arithmetic with `PrayerStrengthMultiplier.Final = 2.5` (`HE01` +1.5 over base 1) and
+`PrayerDurationAddition.Final = 5` (`HE01`): the native prefab baseline gives `10 × 2.5 = 25`
+damage to each trap, `3 + (int)(0.6 × 5) = 6` pulses, show wait `0.1 × 7 = 0.7 s`, charge waits
+`0.05 × 7 = 0.35 s` per pulse, between-pulse waits `1.2 s` for the five transitions, and hide
+wait `0.7 s` (total loop wait 9.5 s). The example probe gives `20 × 2.5 = 50` damage to each
+trap, `2 + (int)(1.2 × 5) = 8` pulses, show wait `1.4 s`, charge waits `0.7 s` per pulse,
+between-pulse waits `0.5 s` for seven transitions, and hide wait `2.1 s` (total loop wait
+12.6 s). These totals are formula expectations only; Unity coroutine timing is unobserved.
+
+### T1. Omitted section, omitted keys, and exact-original values remain native
+
+1. Activate a probe with no `runtimeTuning`, one with `pr203` absent, one with `pr203: {}` (or
+   null members), and separately a partial probe such as `numPulses: 2` alone. Cast PR203 and
+   compare trap damage, total loop duration, pulse count, and the visible show/charge/between/hide
+   cadence with an unpatched baseline. Confirm no runtime diagnostic is logged.
+2. For the partial probe, only the supplied input may differ; every omitted input keeps its
+   captured native value. With no supplied input no binding is published and the live loop is
+   not read or written.
+3. Supply a value equal to the captured native input alongside one visibly different input in a
+   separate probe; confirm no behavior change is attributed to the equal input and deactivation
+   restores the observed baseline.
+
+### T2. Activation publishes only; a cast applies the inputs before native reads
+
+1. Activate the full probe while PR203 is not casting. Activation must not immediately mutate
+   trap-loop state or restart a coroutine; the game must remain responsive.
+2. Cast PR203 and observe trap lightning damage and loop cadence. The native damage write and
+   coroutine must see the tuned inputs (`50` per trap and the 8-pulse schedule above under HE01
+   and PSM 2.5). If instrumentation is available, inspect the live `PR203ElmFireLoopEffect`
+   fields at the next hooked `OnApplyEffect`; otherwise record only observable damage and timing
+   differences.
+3. Recast PR203 under the same probe and confirm the cadence/damage stay the same, with no
+   doubling, accumulation, or extra diagnostic.
+
+### T3. Duration-driven pulses follow the native positive-addition formula only
+
+1. With the full probe active and `PrayerDurationAddition.Final > 0` (for example HE01's +5),
+   count the visible pulses over one cast and compare with the native baseline count under the
+   same equipment (`3 + floor(0.6 × addition)` baseline versus
+   `NumPulses + floor(ratio × addition)` tuned). Record the observed counts; if pulses overlap
+   visually or cannot be counted reliably, record the row as not exercised rather than inferring
+   a count.
+2. Without a positive `PrayerDurationAddition` (no duration-addition source, or a negative value
+   if reachable), confirm the coefficient contributes no pulses: the tuned count is `NumPulses`
+   alone. Confirm the global duration attributes and the cast's own duration behavior are
+   unchanged by this probe: HE01's `PrayerDurationAddition` +5 stays in effect and is neither
+   cleared nor rewritten by the framework.
+3. Change only `effectTimeToPulsesRatio` in a later probe and confirm the pulse count changes
+   only through the same native formula while `NumPulses`, waits, damage, and global attributes
+   stay as configured.
+
+### T4. Explicit zero is accepted and observed natively
+
+1. Restart with a local probe setting `numPulses: 0` (and, in separate probes, zero waits or
+   `baseLightningDamage: 0`) as numeric zeros, not null/omitted. Activate and cast PR203.
+2. Confirm zero is accepted without an omission diagnostic and observe what the native loop does:
+   static source shows a zero pulse count skips the pulse loop body while the show and hide phases
+   still run with their configured waits, and zero base damage writes zero damage to the traps.
+3. Deactivate and confirm the native fields return to their captured originals; if a cast is
+   still running, record the observed mid-cast behavior under T6.
+
+### T5. Trap collection, multiple live owners, isolation, and idempotence
+
+1. With the probe active, confirm all seven traps in the native collection receive the same
+   scaled damage in a cast and the loop uses the fixed native trap count when multiplying waits;
+   no JSON key or probe value may change the trap count.
+2. If ordinary play or debugger-aided inspection presents more than one live
+   `PR203ElmFireLoopEffect` owner at once (for example pooled/reused or duplicated instances),
+   confirm each live owner receives only its own captured original/override and one owner's values
+   are never copied onto another. If the game never presents simultaneous owners, record the row
+   as not exercised and rely on the fake-host evidence for multiplicity.
+3. With the PR203 probe active, cast other Prayers and use the game normally; confirm no
+   diagnostic or changed behavior is attributed to unrelated effects, other prayers, or unpatched
+   passes. Generic Values patches on the same or other items must keep working.
+4. Activate and deactivate the probe repeatedly without changing level; each active period behaves
+   once as above and each release restores live originals once, with no duplicate diagnostics or
+   lingering values.
+
+### T6. Deactivate/revert restores live owners, never replays, and does not roll back written damage
+
+1. With the full probe active, cast PR203 and wait for the full loop. Trigger
+   `statspatch deactivate local_pr203_trap_loop_probe` while the owner is still alive (outside a
+   cast, or also during a cast if you want to record that case). Where inspection is available,
+   confirm the live effect's dirty inputs return to the captured native values; confirm the
+   publication is removed and future casts use native inputs.
+2. Confirm an already-running native coroutine is never restarted or replayed by activation,
+   deactivation, or recast of a probe: the framework only writes the captured fields in the
+   `OnApplyEffect` prefix or restores them on release. If deactivation happens mid-cast, record
+   whether later native phases of that in-flight coroutine show restored or tuned timing; Unity
+   coroutine timing is not covered by automated tests.
+3. Confirm trap damage already written to live traps during an earlier cast is not rolled back by
+   deactivation; the next cast rewrites damage from the restored raw base (`10 × PSM`). Trap
+   collection and manager state outside the seven effect inputs remain native.
+4. Cast PR203 again after deactivation: damage (`25` under PSM 2.5 with HE01) and cadence (6
+   pulses and baseline waits under HE01) must match vanilla. Unrelated Prayer behavior must remain
+   untouched.
+
+### T7. Wrong owner, unknown field, structurally unsafe input, and invalid values are diagnosed without writes
+
+Use locally modified probes, stopping the game between variants. Confirm the log names the item
+and reason, no PR203 binding publishes, the loop stays vanilla, and unrelated generic changes on
+that entry still apply.
+
+1. Mismatch: target `PR04` (or another native Prayer) with a `pr203` section. Expect
+   `Rejecting Prayer runtime tuning on PR04 ... declares the PR203 trap-loop pulse count, show
+   wait, charge lapse, between-pulse wait, hide wait, base lightning damage and pulse-growth
+   coefficient tuning owned only by native Prayer PR203 ... native Prayer ids are never
+   remapped.`
+2. Non-Prayer: target an item such as `RB01` with the same section. Expect
+   `... runtime tuning is valid only on a native Prayer.`
+3. Unknown/structural field: include `"numTraps": 3`, `"trapCount": 12`, or another untyped member
+   inside `pr203`. Expect an `unsupported PR203 runtime tuning field(s)` diagnostic naming it and
+   `never remapped`; it must not act as an alias, omission, or trap-count override. The fixed
+   native trap count remains 7.
+4. Invalid typed value: use negative integers (`numPulses: -1`, `baseLightningDamage: -5`),
+   negative floats or nonfinite values the reader accepts (for example
+   `waitTimeToShowEachTrap: -0.001`). Expect diagnostics naming the PR203 state/field and the
+   non-negative integer or finite non-negative number requirement; no host read or write occurs.
+
+### T8. Lost/recreated owner, conflicts, and pending diagnostics
+
+1. Activate two local PR203 probes; only the first active claimant may publish and the conflict is
+   logged. Deactivate the winner and confirm the remaining active probe can publish cleanly.
+2. Change level or reload while active. The normal item pass re-establishes PR203 ownership on
+   any recreated Prayer target; cast and confirm the supplied inputs again, with newly created
+   loop owners captured from their own pre-write originals. If an older loop owner is lost during
+   the transition, record the pending diagnostic rather than expecting restoration across the
+   level boundary.
+3. Do not manufacture a lost owner by editing save data. If a natural transition or
+   debugger-aided inspection during ordinary play can show a captured PR203 loop owner destroyed,
+   replaced, or unreachable before release, deactivate or let the next hooked `OnApplyEffect`
+   observe it. Expect a diagnostic naming `PR203`, `trap-loop pulse count, show wait, charge
+   lapse, between-pulse wait, hide wait, base lightning damage and pulse-growth coefficient`, the
+   lost owner, and `runtime result is pending.` Any still-live owner must be restored to its
+   captured dirty inputs while the overall result is reported as pending, never as full
+   restoration. If one owner is lost while another remains live, or a replacement is later
+   captured, record the observed behavior and note that the earlier pending record remains. If
+   this cannot be observed in live play, record `PENDING`; fake-host tests cover the branch only.
+
 ## Evidence record to fill when a player runs this
 
 | Field | Value |
@@ -1538,6 +1761,7 @@ this cannot be observed in live play, record `PENDING`; fake-host tests cover th
 | N1-N9 observed PR201 generated-portal numeric behavior and any deviations (#167) | PENDING |
 | P1-P17 observed PR08 shield-system and child-Strength behavior and any deviations (#163/#164) | PENDING |
 | A1-A9 observed PR101 guardian behavior and any deviations (#166) | PENDING |
+| T1-T8 observed PR203 trap-loop behavior and any deviations (#169) | PENDING |
 | PR15-1–PR15-9 observed toxic-cloud behavior and any deviations (#168) | PENDING |
 | C1-C8 observed PR05 cherub-system attack distance/enemy-check timing, per-child base projectile damage, efficiency, restore and loss behavior and any deviations (#165) | PENDING |
 | Screenshots/video or debugger notes | PENDING |

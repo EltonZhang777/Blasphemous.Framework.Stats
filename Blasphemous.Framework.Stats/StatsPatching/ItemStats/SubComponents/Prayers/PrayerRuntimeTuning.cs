@@ -58,6 +58,12 @@ public sealed class PrayerRuntimeTuning
     public PR05PrayerRuntimeTuning pr05;
 
     /// <summary>
+    /// Runtime tuning owned by the native Prayer <c>PR203</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public PR203PrayerRuntimeTuning pr203;
+
+    /// <summary>
     /// Unknown sections are retained so the runtime port can reject them with a concrete
     /// diagnostic instead of silently treating a typo as an omission.
     /// </summary>
@@ -877,5 +883,106 @@ public sealed class PR05CherubBaseDamageTuningConverter : JsonConverter
             writer.WriteValue(value.Value);
         else
             writer.WriteNull();
+    }
+}
+
+/// <summary>
+/// Runtime tuning for the native Prayer <c>PR203</c> trap loop.
+/// </summary>
+/// <remarks>
+/// Each field is a nullable override for one serialized input of the Prayer's
+/// <c>PR203ElmFireLoopEffect</c> component. Omission leaves the native input untouched, while an
+/// explicit value (including zero) is an active override. The effect's fixed trap count is a
+/// readonly structural invariant and is not an authorable input. Phase waits are per-trap waits:
+/// the native coroutine keeps multiplying them by the fixed trap count.
+/// </remarks>
+public sealed class PR203PrayerRuntimeTuning
+{
+    /// <summary>
+    /// Optional override for <c>PR203ElmFireLoopEffect.NumPulses</c>, the base number of lightning
+    /// pulses before the native duration-driven addition.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int? numPulses;
+
+    /// <summary>
+    /// Optional override for <c>PR203ElmFireLoopEffect.WaitTimeToShowEachTrap</c>, the serialized
+    /// per-trap wait used during the show phase.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? waitTimeToShowEachTrap;
+
+    /// <summary>
+    /// Optional override for <c>PR203ElmFireLoopEffect.LightningChargeLapse</c>, the serialized
+    /// per-trap charge lapse passed to the show phase and awaited for each pulse.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? lightningChargeLapse;
+
+    /// <summary>
+    /// Optional override for <c>PR203ElmFireLoopEffect.WaitTimeBetweenPulses</c>, the wait between
+    /// consecutive pulses. The native coroutine never awaits it after the last pulse.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? waitTimeBetweenPulses;
+
+    /// <summary>
+    /// Optional override for <c>PR203ElmFireLoopEffect.WaitTimeToHideEachTrap</c>, the serialized
+    /// per-trap wait used during the hide phase.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? waitTimeToHideEachTrap;
+
+    /// <summary>
+    /// Optional override for <c>PR203ElmFireLoopEffect.BaseLightningDamage</c>. This is the raw
+    /// base damage; native <c>OnApplyEffect</c> multiplies it by
+    /// <c>PrayerStrengthMultiplier.Final</c> and writes the result to every trap.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int? baseLightningDamage;
+
+    /// <summary>
+    /// Optional override for the native <c>effectTimeToPulsesRatio</c> (<c>0.6</c>) coefficient.
+    /// The native coroutine adds <c>(int)(coefficient * PrayerDurationAddition.Final)</c> pulses
+    /// only while <c>PrayerDurationAddition.Final &gt; 0</c>; the global duration attribute is
+    /// never read or written by the framework.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? effectTimeToPulsesRatio;
+
+    /// <summary>
+    /// Unknown fields are retained so the runtime port can reject them with a concrete
+    /// diagnostic instead of silently treating a typo as an omission.
+    /// </summary>
+    [JsonExtensionData]
+    private IDictionary<string, JToken> UnrecognizedMembers { get; set; }
+
+    internal bool HasUnrecognizedMembers
+    {
+        get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return numPulses.HasValue
+                || waitTimeToShowEachTrap.HasValue
+                || lightningChargeLapse.HasValue
+                || waitTimeBetweenPulses.HasValue
+                || waitTimeToHideEachTrap.HasValue
+                || baseLightningDamage.HasValue
+                || effectTimeToPulsesRatio.HasValue;
+        }
+    }
+
+    internal string DescribeUnrecognizedMembers()
+    {
+        if (!HasUnrecognizedMembers)
+            return string.Empty;
+
+        var names = new List<string>(UnrecognizedMembers.Keys);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(", ", names.ToArray());
     }
 }

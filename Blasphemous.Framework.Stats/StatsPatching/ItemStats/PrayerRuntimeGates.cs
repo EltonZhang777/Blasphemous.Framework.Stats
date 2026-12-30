@@ -35,6 +35,10 @@ internal static class PrayerRuntimeGates
         "cherub-system attack distance and enemy-check interval, Prayer-strength efficiency, and " +
         "generated cherub-child base projectile damage in native slot order";
     internal const int PR05CherubSlotCount = 7;
+    internal const string PR203Id = "PR203";
+    internal const string PR203TrapLoopState =
+        "trap-loop pulse count, show wait, charge lapse, between-pulse wait, hide wait, " +
+        "base lightning damage and pulse-growth coefficient";
 
     /// <summary>
     /// Resolves the coefficient used by PR04's native equipped-sword Life-drain branch.
@@ -304,4 +308,37 @@ internal static class PrayerRuntimeGates
     {
         return portalStrengthFinal * sharedPenitentDamageMultiplierFinal * effectiveDamageFactor;
     }
+
+    /// <summary>
+    /// Whether one PR203 trap-loop floating input (a phase wait or the pulse-growth coefficient)
+    /// satisfies the native <c>WaitForSeconds</c> and pulse-count invariants. A negative wait would
+    /// make the native coroutine fail when it creates the wait; a negative coefficient could
+    /// subtract pulses under the native positive-addition branch. Zero is a supplied value and no
+    /// balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR203TrapLoopInput(float value)
+    {
+        return !float.IsNaN(value)
+            && !float.IsInfinity(value)
+            && value >= 0f;
+    }
+
+    /// <summary>
+    /// Formats a PR203 trap-loop floating input invariantly for diagnostics.
+    /// </summary>
+    internal static string FormatPR203TrapLoopInput(float value)
+    {
+        return value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Whether a PR203 trap-loop integer input (<c>NumPulses</c> or
+    /// <c>BaseLightningDamage</c>) satisfies its structural invariant. A pulse count or damage
+    /// cannot be negative; zero is a supplied value and no balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR203TrapLoopInteger(int value)
+    {
+        return value >= 0;
+    }
+
 }

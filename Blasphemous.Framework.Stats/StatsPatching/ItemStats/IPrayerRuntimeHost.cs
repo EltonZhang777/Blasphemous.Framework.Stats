@@ -380,6 +380,41 @@ internal interface IPrayerRuntimeHost
         PR15GeneratedCloudFields fields);
 
     /// <summary>
+    /// Whether a captured PR203 trap-loop owner handle still reaches the same live
+    /// <c>PR203ElmFireLoopEffect</c> component owned by the bound Prayer.
+    /// </summary>
+    bool IsPR203TrapLoopAlive(object loopOwner);
+
+    /// <summary>
+    /// Whether a live PR203 trap-loop owner is attached to the exact bound Prayer item target.
+    /// An effect owned by another Prayer instance is never captured or written.
+    /// </summary>
+    bool IsPR203TrapLoopOwnedBy(object loopOwner, object itemTarget);
+
+    /// <summary>
+    /// Reads the original PR203 trap-loop inputs before the binding's first write.
+    /// </summary>
+    PR203TrapLoopState ReadPR203TrapLoopState(object loopOwner);
+
+    /// <summary>
+    /// Writes only the supplied PR203 trap-loop inputs. Fields outside
+    /// <paramref name="fields"/> keep their native values, including the readonly trap count and
+    /// the global Prayer duration and strength attributes.
+    /// </summary>
+    void WritePR203TrapLoopState(
+        object loopOwner,
+        PR203TrapLoopState state,
+        PR203TrapLoopFields fields);
+
+    /// <summary>
+    /// Restores the captured original PR203 trap-loop inputs on a live owner.
+    /// </summary>
+    void RestorePR203TrapLoopState(
+        object loopOwner,
+        PR203TrapLoopState original,
+        PR203TrapLoopFields fields);
+
+    /// <summary>
     /// Whether an effect handle belongs to a tracked external C# host. Tracked hosts are never
     /// captured, cleared, or restored by Prayer residue reconciliation.
     /// </summary>
@@ -1034,4 +1069,101 @@ internal static class PR05CherubFields
     {
         return ChildBits[childIndex];
     }
+}
+
+/// <summary>
+/// The seven serialized inputs carried by one PR203 <c>PR203ElmFireLoopEffect</c> component.
+/// Instances are identified by reference, never by pooled prefab identity. The fixed trap count is
+/// a readonly structural invariant and is deliberately not part of this state.
+/// </summary>
+internal sealed class PR203TrapLoopState
+{
+    internal int NumPulses;
+    internal float WaitTimeToShowEachTrap;
+    internal float LightningChargeLapse;
+    internal float WaitTimeBetweenPulses;
+    internal float WaitTimeToHideEachTrap;
+    internal int BaseLightningDamage;
+    internal float EffectTimeToPulsesRatio;
+
+    internal PR203TrapLoopState Copy()
+    {
+        return new PR203TrapLoopState
+        {
+            NumPulses = NumPulses,
+            WaitTimeToShowEachTrap = WaitTimeToShowEachTrap,
+            LightningChargeLapse = LightningChargeLapse,
+            WaitTimeBetweenPulses = WaitTimeBetweenPulses,
+            WaitTimeToHideEachTrap = WaitTimeToHideEachTrap,
+            BaseLightningDamage = BaseLightningDamage,
+            EffectTimeToPulsesRatio = EffectTimeToPulsesRatio,
+        };
+    }
+}
+
+/// <summary>
+/// Effective PR203 runtime tuning of trap-loop inputs. A <c>null</c> field omits that override and
+/// leaves the native input untouched; an explicit zero is a supplied value. The fixed trap count is
+/// not part of this override.
+/// </summary>
+internal sealed class PR203TrapLoopOverride
+{
+    internal int? NumPulses;
+    internal float? WaitTimeToShowEachTrap;
+    internal float? LightningChargeLapse;
+    internal float? WaitTimeBetweenPulses;
+    internal float? WaitTimeToHideEachTrap;
+    internal int? BaseLightningDamage;
+    internal float? EffectTimeToPulsesRatio;
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return NumPulses.HasValue
+                || WaitTimeToShowEachTrap.HasValue
+                || LightningChargeLapse.HasValue
+                || WaitTimeBetweenPulses.HasValue
+                || WaitTimeToHideEachTrap.HasValue
+                || BaseLightningDamage.HasValue
+                || EffectTimeToPulsesRatio.HasValue;
+        }
+    }
+
+    internal bool SameAs(PR203TrapLoopOverride other)
+    {
+        if (other == null)
+            return false;
+
+        return NumPulses == other.NumPulses
+            && WaitTimeToShowEachTrap == other.WaitTimeToShowEachTrap
+            && LightningChargeLapse == other.LightningChargeLapse
+            && WaitTimeBetweenPulses == other.WaitTimeBetweenPulses
+            && WaitTimeToHideEachTrap == other.WaitTimeToHideEachTrap
+            && BaseLightningDamage == other.BaseLightningDamage
+            && EffectTimeToPulsesRatio == other.EffectTimeToPulsesRatio;
+    }
+}
+
+/// <summary>
+/// Bit mask of PR203 trap-loop inputs written or restored by one binding step.
+/// </summary>
+[System.Flags]
+internal enum PR203TrapLoopFields
+{
+    None = 0,
+    NumPulses = 1,
+    WaitTimeToShowEachTrap = 2,
+    LightningChargeLapse = 4,
+    WaitTimeBetweenPulses = 8,
+    WaitTimeToHideEachTrap = 16,
+    BaseLightningDamage = 32,
+    EffectTimeToPulsesRatio = 64,
+    All = NumPulses
+        | WaitTimeToShowEachTrap
+        | LightningChargeLapse
+        | WaitTimeBetweenPulses
+        | WaitTimeToHideEachTrap
+        | BaseLightningDamage
+        | EffectTimeToPulsesRatio,
 }

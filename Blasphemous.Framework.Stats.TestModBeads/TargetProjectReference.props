@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <TargetProjectPath>..\Blasphemous.Framework.Stats\Blasphemous.Framework.Stats.csproj</TargetProjectPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(TargetProjectPath)" />
+  </ItemGroup>
+</Project>

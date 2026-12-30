@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AssemblyName>Blasphemous.Framework.Stats.TestModBeads.Tests</AssemblyName>
+    <RootNamespace>Blasphemous.Framework.Stats.TestModBeads.Tests</RootNamespace>
+    <!-- Artifact paths are MSBuild-resolved build outputs and may be overridden per build. -->
+    <BeadAcceptanceRepositoryRoot Condition="'$(BeadAcceptanceRepositoryRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..'))</BeadAcceptanceRepositoryRoot>
+    <BeadAcceptanceConsumerDirectory Condition="'$(BeadAcceptanceConsumerDirectory)' == ''">$(BeadAcceptanceRepositoryRoot)\Blasphemous.Framework.Stats.TestModBeads</BeadAcceptanceConsumerDirectory>
+    <BeadAcceptanceConsumerAssemblyPath Condition="'$(BeadAcceptanceConsumerAssemblyPath)' == ''">$(BeadAcceptanceConsumerDirectory)\bin\$(Configuration)\Blasphemous.Framework.Stats.TestModBeads.dll</BeadAcceptanceConsumerAssemblyPath>
+    <BeadAcceptanceConsumerArchivePath Condition="'$(BeadAcceptanceConsumerArchivePath)' == ''">$(BeadAcceptanceConsumerDirectory)\publish\Blasphemous.Framework.Stats.TestModBeads.zip</BeadAcceptanceConsumerArchivePath>
+    <BeadAcceptanceProductionDirectory Condition="'$(BeadAcceptanceProductionDirectory)' == ''">$(BeadAcceptanceRepositoryRoot)\Blasphemous.Framework.Stats</BeadAcceptanceProductionDirectory>
+    <BeadAcceptanceProductionAssemblyPath Condition="'$(BeadAcceptanceProductionAssemblyPath)' == ''">$(BeadAcceptanceProductionDirectory)\bin\$(Configuration)\StatsFramework.dll</BeadAcceptanceProductionAssemblyPath>
+    <BeadAcceptanceProductionArchivePath Condition="'$(BeadAcceptanceProductionArchivePath)' == ''">$(BeadAcceptanceRepositoryRoot)\publish\StatsFramework.zip</BeadAcceptanceProductionArchivePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="BeadAcceptance.RepositoryRoot" Value="$(BeadAcceptanceRepositoryRoot)" />
+    <AssemblyMetadata Include="BeadAcceptance.ConsumerDirectory" Value="$(BeadAcceptanceConsumerDirectory)" />
+    <AssemblyMetadata Include="BeadAcceptance.ConsumerAssemblyPath" Value="$(BeadAcceptanceConsumerAssemblyPath)" />
+    <AssemblyMetadata Include="BeadAcceptance.ConsumerArchivePath" Value="$(BeadAcceptanceConsumerArchivePath)" />
+    <AssemblyMetadata Include="BeadAcceptance.ProductionDirectory" Value="$(BeadAcceptanceProductionDirectory)" />
+    <AssemblyMetadata Include="BeadAcceptance.ProductionAssemblyPath" Value="$(BeadAcceptanceProductionAssemblyPath)" />
+    <AssemblyMetadata Include="BeadAcceptance.ProductionArchivePath" Value="$(BeadAcceptanceProductionArchivePath)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.4.1" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.4.1" PrivateAssets="all" IncludeAssets="runtime;build;native;contentfiles;analyzers;buildtransitive" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Compile the independent pure policy directly against the BCL in the test assembly. -->
+    <Compile Include="..\Blasphemous.Framework.Stats.TestModBeads\Core\*.cs" Link="Pure\%(Filename)%(Extension)" />
+    <!-- CommandOutput is the BCL-only console projection; it also imports no Unity, game, or BepInEx type. -->
+    <Compile Include="..\Blasphemous.Framework.Stats.TestModBeads\Commands\CommandOutput.cs" Link="Pure\CommandOutput.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Build-order only: metadata tests inspect the standalone assembly and archive at the resolved build output paths. -->
+    <ProjectReference Include="..\Blasphemous.Framework.Stats.TestModBeads\Blasphemous.Framework.Stats.TestModBeads.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

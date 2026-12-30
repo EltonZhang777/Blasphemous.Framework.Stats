@@ -1,19 +1,10 @@
-# Prayer runtime tuning (PR04, PR08, PR101, PR201 and PR202): in-game verification (PENDING)
+# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201 and PR202): in-game verification (PENDING)
 
 **Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
-slice (PR04, PR08 shield-system/child, PR101 guardian, PR201 gates or generated-portal numerics, or PR202).** The automated fake-host, pure-gate and synthetic-IL tests prove the typed sections, validation, owned capture or boolean publication, generated-owner identity capture, deferred application, dirty restoration, isolation, recreation and pending diagnostics. They do not load Unity, run a Harmony patch, or observe any native PR04, PR08, PR101, PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence and must not be reported as such, and no runtime claim here extends beyond behavior actually observed on the shield instances in PR08 checks below, the guardian instances in PR101 checks below, or the portal/placement owners in PR201 checks below. Runtime tuning for other Prayers is not implemented by this slice.
-# Prayer runtime tuning (PR04, PR08, PR15, PR201 and PR202): in-game verification (PENDING)
-
-**Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
-slice (PR04, PR08, PR15, PR201 or PR202).** The automated fake-host, pure-gate and synthetic-IL
-tests prove the typed sections, validation, owned capture or boolean publication,
-generated-owner identity capture, deferred application, dirty restoration, isolation,
-recreation and pending diagnostics. They do not load Unity, run a Harmony patch, or observe any
-native PR04, PR08, PR15, PR201 or PR202 branch. A green `dotnet test` run is not in-game
-evidence and must not be reported as such, and no runtime claim here extends beyond behavior
-actually observed on the shield or toxic-cloud owners in the PR08/PR15 checks below. The #168
-implementation worker did not launch the game, deploy a profile, change a save, or change
-runtime configuration; all PR15 live rows remain PENDING for a future tester.
+slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR201 gates or generated-portal numerics, or PR202).** The automated fake-host, pure-gate and synthetic-IL tests prove the
+typed sections, validation, owned capture or boolean publication, generated-owner identity capture, deferred application, dirty restoration, isolation, recreation and pending
+diagnostics. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201 or PR202 branch. A green `dotnet test` run is not in-game evidence and must
+ not be reported as such, and no runtime claim here extends beyond behavior actually observed on the cherub systems and children in PR05 checks below, the shield instances in PR08 checks below, the toxic-cloud effects and generated clouds in PR15 checks below, the guardian instances in PR101 checks below, or the portal/placement owners in PR201 checks below. Runtime tuning for other Prayers is not implemented by these slices. Implementation workers did not launch the game, deploy a profile, change a save, or change runtime configuration; all live rows remain PENDING for a future tester.
 
 ## What only the live game can establish for PR04
 
@@ -1337,6 +1328,202 @@ observed live, leave this row `PENDING`; fake-host tests cover dead clouds, dead
 recreated targets, unresolved private properties, invalid handles, and release pending
 behavior only.
 
+## PR05 generated cherub inputs (ticket #165)
+
+### Static evidence and scope
+
+Static evidence from the decompiled game source and exported prefabs (read outside this
+repository, not executable evidence), plus the automated-only status of this slice:
+
+- PR05 is the Allied Cherub Prayer. `PrayerAlliedCherubEffect.OnApplyEffect` instantiates the
+  `cherubPrayer` (`AlliedCherubPrayer.InstantiateCherubs` reuses the `AlliedCherubSystem` prefab
+  through the pool and subscribes `OnCherubsDepleted` to
+  `Core.Logic.Penitent.PrayerCast.ForcePrayerEnd()`); `OnRemoveEffect` disposes the cherubs.
+  Ticket #158's exact registry pair `PrayerAlliedCherubEffect` → `PrayerAlliedCherubEffectValues`
+  (an empty serialization anchor for the inherited effect/stat fields) remains the only Values
+  type accepted for PR05; `runtimeTuning.pr05` is a separate runtime-only section and never
+  creates, replaces, or exports Values fields.
+- The exported `Assets/Prefab/AlliedCherubSystem.prefab` serializes seven `AlliedCherubSlot`
+  entries, `MinDistanceAttack: 10`, and `CheckEnemyLapse: 1`. `AlliedCherubSystem.Update`
+  accumulates `currentCheckEnemyLapse += Time.deltaTime`; when the accumulated value exceeds
+  `CheckEnemyLapse`, it resets the timer, scans enemies from the closest, and calls
+  `LaunchCherubToEnemy` on one whose `DistanceToEnemy(enemy) < MinDistanceAttack` (together
+  with native visibility and damageable checks); when no target is found it sets the timer to
+  `CheckEnemyLapse * 0.9f`. The seven slot entries are structural content, not an authoring
+  field. Targeting, enemy checks, attack selection, the native deployment coroutine, and the
+  early `ForcePrayerEnd()` when all cherubs are depleted stay unchanged.
+- Each cherub prefab serializes `cherubBaseDamage: 40`. `AlliedCherubBehaviour.Attack(Entity)`
+  calls `SetAttackDamage()` and then switches to its attack state. `SetAttackDamage` calls
+  `railgun.SetDamage(Mathf.RoundToInt(cherubBaseDamage))` and
+  `railgun.SetDamageStrength(CalculateDamageStrength(Penitent.Stats.PrayerStrengthMultiplier.Final))`.
+  The private `CalculateDamageStrength(float prayerStrMult)` returns
+  `1f + 0.125f * (prayerStrMult - 1f)`. The `.125` Prayer-strength efficiency is an independent
+  formula coefficient, and `PrayerStrengthMultiplier` remains the global Penitent attribute:
+  this slice only passes through the native `prayerStrMult` argument to the formula and never
+  reads, writes, or overrides the global attribute or any other Prayer formula.
+- The production hooks are `AlliedCherubSystem_Update_PR05GeneratedOwner_Patch` (prefix before
+  native `Update`, synchronizing `minDistanceAttack` and `checkEnemyLapse` on a live captured
+  system owned by the published PR05 target), `AlliedCherubBehaviour_Attack_PR05GeneratedOwner_Patch`
+  (prefix before native `Attack`, synchronizing only the attacking child's captured native slot
+  base damage), and `AlliedCherubBehaviour_CalculateDamageStrength_PR05GeneratedOwner_Patch`
+  (prefix on the private `CalculateDamageStrength(float)`; it supplies the native-equivalent
+  result `1 + efficiency * (prayerStrMult - 1)` and skips the native body only while an active
+  bound PR05 efficiency override applies to a live captured system, otherwise it returns true so
+  the native `1 + 0.125 * (prayerStrMult - 1)` body runs). None of the hooks changes targeting,
+  enemy checks, attack selection, slot layout, or early prayer termination, and none adds
+  attacks or projectiles. Unit tests fake the host and call the port, or check patch metadata
+  only; they neither execute these Harmony hooks nor load Unity or spawn a real cherub.
+- The typed JSON section is owned only by native PR05. Its keys are `minDistanceAttack`,
+  `checkEnemyLapse`, `prayerStrengthEfficiency` (each a nullable finite, non-negative number),
+  and `cherubBaseDamage` (a JSON array of exactly seven number-or-null slots `[d0..d6]` in
+  native `AlliedCherubSlot` order). Omission or `null` keeps the captured native input; an
+  explicit zero is supplied and overrides the native value. The seven entries are structural
+  and there is no `slotCount` or `cherubCount` authoring field; unknown fields, wrong owners,
+  non-Prayer targets, wrong array shapes/lengths, invalid slots, and negative/non-finite numbers
+  are rejected at acquisition with concrete diagnostics and no write. No tuning value is written
+  at activation: the section affects only native PR05-created cherub systems and children
+  observed through the production hooks. The port captures original system inputs and spawned
+  child references/base damages before any write, restores only dirty captured live fields on
+  deactivate/revert, and diagnoses lost systems/children as runtime-pending without writes or
+  resurrection.
+
+### Local PR05 probe
+
+Use the same Release deployment, `ModLog`, local-only uncommitted probe, and no-hot-reload
+rules as the PR04, PR08, and PR101 checks above. Example probe document:
+
+```json
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.InventoryItemStatsPatch, StatsFramework",
+  "name": "local_pr05_cherub_probe",
+  "activeType": "Manually",
+  "statsPatches": [
+    {
+      "itemId": "PR05",
+      "runtimeTuning": {
+        "pr05": {
+          "minDistanceAttack": 16,
+          "checkEnemyLapse": 0.4,
+          "prayerStrengthEfficiency": 0.25,
+          "cherubBaseDamage": [60, 40, null, 24, 40, 40, 72]
+        }
+      }
+    }
+  ]
+}
+```
+
+Keep a save where PR05 is owned and can be equipped. Register, activate, and deactivate with
+`statspatch activate local_pr05_cherub_probe` and `statspatch deactivate local_pr05_cherub_probe`
+in a level with enemies. Create separate local probes for omitted, partial, explicit-zero,
+null-slot, and invalid variants; competing active claims for PR05 are diagnosed conflicts, not
+stacked inputs. Never commit or ship a probe. Do not edit saves, profile, or runtime configuration
+to force a row. Visual and damage observations alone may not isolate every field; when
+instrumentation is unavailable, record that row as not exercised instead of inferring a live
+result from the unit tests. AI timing that is not actually observed remains `PENDING`.
+
+### C1. Omitted section and individual omitted keys remain native
+
+1. Activate a probe with no `runtimeTuning`, one with `pr05` absent, one with `pr05: {}` (or null
+   members), and separately partial probes such as `"minDistanceAttack": 16` alone or
+   `"cherubBaseDamage": [60, null, null, null, null, null, null]` alone.
+2. Cast PR05 under the same conditions and compare with an unpatched baseline: cherub damage,
+   attack distance, enemy-check cadence, and early cast termination when all cherubs are
+   depleted. Confirm the cast duration still includes HE01 `PrayerDurationAddition` (`+5`) as
+   before and is not changed by `pr05` tuning.
+3. Confirm no runtime diagnostic is logged. For partial tuning, only the supplied input may
+   differ; omitted keys/slots keep their native values, and the seven slot entries remain
+   present.
+
+### C2. Activation publishes without writing; shared inputs reach the next native Update
+
+1. With PR05 already active and a cherub system deployed, activate a local probe with
+   `"minDistanceAttack"` and `"checkEnemyLapse"` only. Expect no immediate change at activation
+   itself; on the next native `AlliedCherubSystem.Update`, the live system's shared inputs take
+   the override and the enemy-check cadence and attack distance reflect it.
+2. Confirm the same shared values apply to the whole generated system (all cherubs), while
+   neither per-child fields nor prefab assets are written.
+
+### C3. Distinct per-child base damages apply in native slot order
+
+1. Use a probe with distinct values for multiple slots, for example
+   `"cherubBaseDamage": [12, 18, 24, 30, 36, 42, 48]` (and a partial variant).
+2. Let each cherub launch at least once (or inspect with a debugger during ordinary play).
+   Confirm each child's next `AlliedCherubBehaviour.Attack` uses its own native-slot base
+   projectile damage, that distinct children do not share or shift one another's values, that
+   omitted/null slots keep their native base damage, and that an explicit zero is honored.
+   Slot order is the native `AlliedCherubSlot` order, not spawn or attack order.
+
+### C4. Non-default Prayer-strength efficiency changes cherub damage only
+
+1. With PR05 active, activate a probe with `"prayerStrengthEfficiency": 0.25` (or another
+   non-default coefficient) and observe cherub projectile damage at a non-default Prayer-strength
+   multiplier, alongside a baseline cast. Expect each shot at base damage `B` to use the
+   native-rounded `B` and strength `1 + 0.25 * (PSM - 1)` rather than the native
+   `1 + 0.125 * (PSM - 1)`.
+2. Confirm the global `PrayerStrengthMultiplier` attribute and other Prayers' damage formulas
+   are unchanged, and that with no efficiency override the native `.125` coefficient runs.
+   When the global multiplier cannot be moved to a non-default value during ordinary play,
+   record that observation as not exercised rather than inferred.
+
+### C5. Shared attack distance and enemy-check timing are observed
+
+1. With a distance override such as `minDistanceAttack: 16` (above the prefab's `10`) and a
+   lapse override such as `checkEnemyLapse: 0.4`, observe which enemies the cherubs launch
+   against (nearer than the overridden distance) and, if instrumentable, the cadence of enemy
+   checks compared with baseline.
+2. Confirm targeting rules, enemy-check visibility/damageable filters, attack selection,
+   seven-slot structure, and `ForcePrayerEnd()` early termination from cherub depletion are
+   unchanged. If the check timing or AI behavior cannot be observed live, record that row as
+   `PENDING` instead of inferring it from automated tests.
+
+### C6. Deactivate or revert restores still-live behavior and future casts
+
+1. While PR05 is active and its cherub system is still live, deactivate the probe (with no
+   competing claim). Expect dirty originally captured shared inputs and dirty originally
+   captured live children to be restored to their captured values, the efficiency formula to
+   stop applying, and no runtime-pending diagnostic if all targets were reachable.
+2. Cast PR05 again after deactivation and confirm the new/reused cherub system and children
+   behave natively. Also check a still-live system observed after deactivation reflects the
+   restored values on its next native reads.
+
+### C7. Wrong owner, unknown field, invalid values and shapes are diagnosed without writes
+
+Use locally modified probes, stopping the game between variants. Confirm the log names the
+item and reason, no PR05 binding publishes, generated objects stay native, and unrelated
+generic changes on that entry still apply.
+
+1. Mismatch: target another native Prayer (for example `PR09`) with a `pr05` section. Expect
+   `Rejecting Prayer runtime tuning on PR09 ... declares the PR05 cherub-system attack distance
+   and enemy-check interval, Prayer-strength efficiency, and generated cherub-child base
+   projectile damage ... tuning owned only by native Prayer PR05 ... native Prayer ids are never
+   remapped.`
+2. Non-Prayer: target an item such as `RB01` with the same section. Expect
+   `... runtime tuning is valid only on a native Prayer.`
+3. Unknown field: include `"slotCount": 7`, `"prayerStrengthMultiplier": 3`, or another untyped
+   member inside `pr05`. Expect an `unsupported PR05 runtime tuning field(s)` diagnostic naming
+   them and `never remapped`; none may act as an alias, omission, or multiplier override.
+4. Invalid typed value: use a negative number such as `checkEnemyLapse: -1` (and any non-finite
+   value the reader accepts) in each scalar and in `cherubBaseDamage[i]`. Expect a diagnostic
+   naming the PR05 state, the field (or `cherubBaseDamage[i]`), and a finite, non-negative
+   requirement; no host read or write occurs.
+5. Invalid array shape: use fewer or more than seven entries, a non-array value, or a non-number
+   slot inside `cherubBaseDamage`. Expect rejection naming `cherubBaseDamage` and the exact
+   seven-slot `[d0,d1,d2,d3,d4,d5,d6]` number-or-null requirement; no write occurs.
+
+### C8. Destroyed, replaced, or unreachable cherub child or system is runtime-pending
+
+Do not manufacture this by editing save data. If a natural transition or debugger-aided
+inspection during ordinary play can show a captured cherub child or generated system missing,
+destroyed, or replaced before release, deactivate or let the next relevant native hook observe
+it. Expect a diagnostic naming `PR05`, the cherub state, and the missing child slot
+(`generated cherub child i (native slot i)`) or the lost owner, with the runtime result marked
+pending. A destroyed/replaced child is never written, rebound, revived, or resurrected, while
+still-live dirty children restore; lost whole systems are removed from the ledger and reported
+as pending. The publication must be gone and future casts must not receive new injections. If
+this cannot be observed in live play, record `PENDING`; fake-host tests cover the branch only.
+
+
 ## Evidence record to fill when a player runs this
 
 | Field | Value |
@@ -1351,8 +1538,8 @@ behavior only.
 | N1-N9 observed PR201 generated-portal numeric behavior and any deviations (#167) | PENDING |
 | P1-P17 observed PR08 shield-system and child-Strength behavior and any deviations (#163/#164) | PENDING |
 | A1-A9 observed PR101 guardian behavior and any deviations (#166) | PENDING |
-| P1-P9 observed PR08 shield behavior and any deviations | PENDING |
-| PR15-1–PR15-9 observed toxic-cloud behavior and any deviations | PENDING |
+| PR15-1–PR15-9 observed toxic-cloud behavior and any deviations (#168) | PENDING |
+| C1-C8 observed PR05 cherub-system attack distance/enemy-check timing, per-child base projectile damage, efficiency, restore and loss behavior and any deviations (#165) | PENDING |
 | Screenshots/video or debugger notes | PENDING |
 | Verdict per row (pass / fail / not exercised) | PENDING |
 

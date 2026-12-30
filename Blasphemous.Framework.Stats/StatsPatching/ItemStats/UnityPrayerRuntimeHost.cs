@@ -4,6 +4,8 @@ using Blasphemous.NewbieEltonLibs.Extensions.GameLibs;
 using Framework.Inventory;
 using Framework.FrameworkCore.Attributes.Logic;
 using Framework.Managers;
+using Gameplay.GameControllers.AlliedCherub;
+using Gameplay.GameControllers.AlliedCherub.AI;
 using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Entities;
 using Gameplay.GameControllers.Entities.Guardian;
@@ -732,6 +734,189 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
         PR15GeneratedCloudFields fields)
     {
         WritePR15GeneratedCloudState(generatedCloud, original, fields);
+    }
+
+    /// <inheritdoc/>
+    public bool IsPR05CherubSystemAlive(object generatedOwner)
+    {
+        return generatedOwner is AlliedCherubSystem cherubSystem
+            && IsUnityAlive(cherubSystem);
+    }
+
+    /// <inheritdoc/>
+    public bool IsPR05CherubChildAlive(
+        object generatedOwner,
+        int childIndex,
+        object capturedChild)
+    {
+        if (childIndex < 0 || childIndex >= PrayerRuntimeGates.PR05CherubSlotCount
+            || !(generatedOwner is AlliedCherubSystem cherubSystem)
+            || !IsUnityAlive(cherubSystem)
+            || !(capturedChild is AlliedCherubBehaviour child)
+            || !IsUnityAlive(child))
+        {
+            return false;
+        }
+
+        AlliedCherub cherub = ResolvePR05Cherub(child);
+        if (!IsUnityAlive(cherub)
+            || !ReferenceEquals(cherub.CherubSystem, cherubSystem)
+            || !ReferenceEquals(cherub.Behaviour, child))
+        {
+            return false;
+        }
+
+        return ResolvePR05CherubSlotIndex(cherubSystem, cherub) == childIndex;
+    }
+
+    /// <inheritdoc/>
+    public bool TryResolvePR05CherubChildIndex(
+        object generatedOwner,
+        object cherubChild,
+        out int childIndex)
+    {
+        childIndex = -1;
+        if (!(generatedOwner is AlliedCherubSystem cherubSystem)
+            || !IsUnityAlive(cherubSystem)
+            || !(cherubChild is AlliedCherubBehaviour child)
+            || !IsUnityAlive(child))
+        {
+            return false;
+        }
+
+        AlliedCherub cherub = ResolvePR05Cherub(child);
+        if (!IsUnityAlive(cherub) || !ReferenceEquals(cherub.CherubSystem, cherubSystem))
+            return false;
+
+        childIndex = ResolvePR05CherubSlotIndex(cherubSystem, cherub);
+        return childIndex >= 0;
+    }
+
+    /// <inheritdoc/>
+    public bool TryResolvePR05CherubSystem(object cherubChild, out object generatedOwner)
+    {
+        generatedOwner = null;
+        if (!(cherubChild is AlliedCherubBehaviour child) || !IsUnityAlive(child))
+            return false;
+
+        AlliedCherub cherub = ResolvePR05Cherub(child);
+        if (!IsUnityAlive(cherub))
+            return false;
+
+        AlliedCherubSystem cherubSystem = cherub.CherubSystem;
+        if (!IsUnityAlive(cherubSystem))
+            return false;
+
+        generatedOwner = cherubSystem;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public PR05CherubSystemState ReadPR05CherubSystemState(object generatedOwner)
+    {
+        AlliedCherubSystem cherubSystem = (AlliedCherubSystem)generatedOwner;
+        var state = new PR05CherubSystemState
+        {
+            MinDistanceAttack = cherubSystem.MinDistanceAttack,
+            CheckEnemyLapse = cherubSystem.CheckEnemyLapse,
+        };
+
+        if (cherubSystem.AvailableCherubs == null)
+            return state;
+
+        foreach (AlliedCherub cherub in cherubSystem.AvailableCherubs)
+        {
+            if (!IsUnityAlive(cherub) || cherub.Behaviour == null)
+                continue;
+
+            int slotIndex = ResolvePR05CherubSlotIndex(cherubSystem, cherub);
+            if (slotIndex < 0)
+                continue;
+
+            state.Children[slotIndex] = new PR05CherubChildState
+            {
+                Owner = cherub.Behaviour,
+                BaseDamage = cherub.Behaviour.cherubBaseDamage,
+            };
+        }
+
+        return state;
+    }
+
+    /// <inheritdoc/>
+    public void WritePR05CherubSystemState(
+        object generatedOwner,
+        PR05CherubSystemState state,
+        PR05CherubSystemFields fields)
+    {
+        AlliedCherubSystem cherubSystem = (AlliedCherubSystem)generatedOwner;
+        if ((fields & PR05CherubSystemFields.MinDistanceAttack) != 0)
+            cherubSystem.MinDistanceAttack = state.MinDistanceAttack;
+        if ((fields & PR05CherubSystemFields.CheckEnemyLapse) != 0)
+            cherubSystem.CheckEnemyLapse = state.CheckEnemyLapse;
+
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            if ((fields & PR05CherubFields.ChildBit(i)) == 0)
+                continue;
+
+            RequireLivePR05CherubChild(cherubSystem, i, state.Children[i]);
+            ((AlliedCherubBehaviour)state.Children[i].Owner).cherubBaseDamage =
+                state.Children[i].BaseDamage;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void RestorePR05CherubSystemState(
+        object generatedOwner,
+        PR05CherubSystemState original,
+        PR05CherubSystemFields fields)
+    {
+        WritePR05CherubSystemState(generatedOwner, original, fields);
+    }
+
+    private static AlliedCherub ResolvePR05Cherub(AlliedCherubBehaviour child)
+    {
+        // AlliedCherub and AlliedCherubBehaviour live on the same prefab root. GetComponent
+        // still resolves a cherub whose GameObject is inactive because it was stored after a shot.
+        AlliedCherub cherub = child.GetComponent<AlliedCherub>();
+        return IsUnityAlive(cherub) ? cherub : null;
+    }
+
+    private static int ResolvePR05CherubSlotIndex(
+        AlliedCherubSystem cherubSystem,
+        AlliedCherub cherub)
+    {
+        if (cherubSystem.AlliedCherubs == null || cherub == null)
+            return -1;
+
+        int match = -1;
+        int count = Math.Min(
+            PrayerRuntimeGates.PR05CherubSlotCount,
+            cherubSystem.AlliedCherubs.Length);
+        for (int i = 0; i < count; i++)
+        {
+            if (cherubSystem.AlliedCherubs[i].Offset != cherub.FlyingOffset)
+                continue;
+            if (match >= 0)
+                return -1;
+            match = i;
+        }
+        return match;
+    }
+
+    private void RequireLivePR05CherubChild(
+        AlliedCherubSystem cherubSystem,
+        int childIndex,
+        PR05CherubChildState captured)
+    {
+        if (captured == null
+            || !IsPR05CherubChildAlive(cherubSystem, childIndex, captured.Owner))
+        {
+            throw new InvalidOperationException(
+                $"PR05 cherub child {childIndex} is no longer the captured live child; " +
+                "the host will not write or resurrect a missing or replaced child.");
+        }
     }
 
     /// <inheritdoc/>

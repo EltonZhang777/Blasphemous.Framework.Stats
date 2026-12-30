@@ -40,6 +40,8 @@ internal sealed class PrayerRuntimeStatePort
         new GeneratedOwnerLedger<PR08ShieldSystemState>();
     private readonly GeneratedOwnerLedger<PR101GuardianState> _pr101GuardianOwners =
         new GeneratedOwnerLedger<PR101GuardianState>();
+    private readonly GeneratedOwnerLedger<PR05CherubSystemState> _pr05CherubSystemOwners =
+        new GeneratedOwnerLedger<PR05CherubSystemState>();
     private readonly GeneratedOwnerLedger<PR201PortalState> _pr201PortalOwners =
         new GeneratedOwnerLedger<PR201PortalState>();
     private readonly Stack<Binding> _pr201PlacementScopes = new Stack<Binding>();
@@ -362,6 +364,27 @@ internal sealed class PrayerRuntimeStatePort
     /// published PR101 override.
     /// </summary>
     internal int PR101GuardianOwnerCount => _pr101GuardianOwners.Count;
+
+    /// <summary>
+    /// The currently published PR05 generated cherub-system inputs, Prayer-strength efficiency and
+    /// per-child base projectile damages, or <c>null</c> when no PR05 patch owns one.
+    /// </summary>
+    internal PR05CherubSystemOverride PR05CherubSystemOverride
+    {
+        get
+        {
+            return _bindings.TryGetValue(PrayerRuntimeGates.PR05Id, out Binding binding)
+                && binding.Gate == GateKind.PR05CherubSystem
+                    ? binding.PR05CherubSystemOverride
+                    : null;
+        }
+    }
+
+    /// <summary>
+    /// Number of live-or-captured PR05 generated cherub-system instances currently bound to the
+    /// published PR05 override.
+    /// </summary>
+    internal int PR05CherubSystemOwnerCount => _pr05CherubSystemOwners.Count;
 
     /// <summary>
     /// Number of generated PR201 portal instances currently captured for the published owner.
@@ -973,6 +996,30 @@ internal sealed class PrayerRuntimeStatePort
         if (tuning.pr101 != null && tuning.pr101.HasAnyValue)
         {
             return AcquirePR101Guardian(owner, target, nativeId, tuning.pr101);
+        }
+
+        if (tuning.pr05 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR05Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR05 " +
+                $"{PrayerRuntimeGates.PR05CherubSystemState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR05Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr05 != null && tuning.pr05.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR05 runtime " +
+                $"tuning field(s) `{tuning.pr05.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR05-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr05 != null && tuning.pr05.HasAnyValue)
+        {
+            return AcquirePR05CherubSystem(owner, target, nativeId, tuning.pr05);
         }
 
         if (tuning.pr201 != null && tuning.pr201.HasAnyNumericValue)
@@ -1945,6 +1992,625 @@ internal sealed class PrayerRuntimeStatePort
         RecordPending(PrayerRuntimeGates.PR15Id, PrayerRuntimeGates.PR15ToxicCloudState, diagnostic);
     }
 
+    private PrayerRuntimeApplyResult AcquirePR05CherubSystem(
+        object owner,
+        object target,
+        string nativeId,
+        PR05PrayerRuntimeTuning tuning)
+    {
+        PR05CherubBaseDamageTuning damages = tuning.cherubBaseDamage;
+        if (damages != null && !damages.IsShapeValid)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                $"{PrayerRuntimeGates.PR05CherubSystemState} field `cherubBaseDamage` " +
+                $"{damages.InvalidShapeReason}.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (!ValidatePR05CherubInput(nativeId, "minDistanceAttack", tuning.minDistanceAttack)
+            || !ValidatePR05CherubInput(nativeId, "checkEnemyLapse", tuning.checkEnemyLapse)
+            || !ValidatePR05CherubInput(
+                nativeId,
+                "prayerStrengthEfficiency",
+                tuning.prayerStrengthEfficiency))
+        {
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            float? slot = damages == null ? null : damages.Slots[i];
+            if (!ValidatePR05CherubInput(nativeId, $"cherubBaseDamage[{i}]", slot))
+                return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        var overrides = new PR05CherubSystemOverride
+        {
+            MinDistanceAttack = tuning.minDistanceAttack,
+            CheckEnemyLapse = tuning.checkEnemyLapse,
+            PrayerStrengthEfficiency = tuning.prayerStrengthEfficiency,
+        };
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+            overrides.CherubBaseDamage[i] = damages == null ? null : damages.Slots[i];
+
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner) || existing.Gate != GateKind.PR05CherubSystem)
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{PrayerRuntimeGates.PR05CherubSystemState} is already owned by another active patch; " +
+                    "the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    string lostDiagnostic =
+                        $"Prayer runtime state for `{nativeId}` ({PrayerRuntimeGates.PR05CherubSystemState}) " +
+                        "could not be kept active: the patched Prayer target is destroyed or " +
+                        "replaced; runtime result is pending.";
+                    RecordPending(nativeId, PrayerRuntimeGates.PR05CherubSystemState, lostDiagnostic);
+                    return PrayerRuntimeApplyResult.RuntimePendingResult;
+                }
+
+                if (existing.PR05CherubSystemOverride.SameAs(overrides))
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+
+                // Bound cherub systems keep their previously applied values until the next native
+                // read: Update for shared system inputs and Attack for each cherub's own damage.
+                existing.PR05CherubSystemOverride = overrides;
+                return PrayerRuntimeApplyResult.PublishedResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        // No state is captured here: AlliedCherubSystem instances are created outside item
+        // components by the native PR05 path, so each system and its spawned cherub children are
+        // captured on their first native read while this publication is active.
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            GateKind.PR05CherubSystem,
+            null,
+            0f,
+            null,
+            null,
+            null,
+            pr05CherubSystemOverride: overrides);
+        return PrayerRuntimeApplyResult.PublishedResult;
+    }
+
+    private bool ValidatePR05CherubInput(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR05CherubInput(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR05CherubSystemState} `{fieldName}` value " +
+            $"`{PrayerRuntimeGates.FormatPR05CherubInput(value.Value)}` " +
+            "must be a finite, non-negative number.");
+        return false;
+    }
+
+    /// <summary>
+    /// Native PR05 hook for the per-frame cherub-system read (<c>AlliedCherubSystem.Update</c>),
+    /// which reads the shared attack distance and enemy-check interval. Child base damages are never
+    /// written eagerly here; each cherub's own damage is synchronized at its next native Attack.
+    /// Returns whether the PR05 override is currently published for a captured generated system.
+    /// </summary>
+    internal bool SynchronizePR05CherubSystem(
+        object generatedOwner,
+        PR05CherubSystemFields eligibleFields)
+    {
+        if (generatedOwner == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR05Id, out Binding binding)
+            || binding.Gate != GateKind.PR05CherubSystem)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR05CherubSystemAlive(generatedOwner))
+        {
+            RemoveLostPR05CherubSystem(generatedOwner, binding);
+            return false;
+        }
+
+        PR05CherubSystemState readForCapture = null;
+        if (!_pr05CherubSystemOwners.TryGet(
+                generatedOwner,
+                out GeneratedOwnerLedger<PR05CherubSystemState>.Entry entry))
+        {
+            readForCapture = _host.ReadPR05CherubSystemState(generatedOwner);
+            entry = _pr05CherubSystemOwners.Bind(binding, generatedOwner, readForCapture);
+            entry.Applied = readForCapture.Copy();
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            return false;
+        }
+
+        CaptureUncapturedPR05CherubChildren(generatedOwner, entry, readForCapture);
+
+        PR05CherubSystemOverride overrides = binding.PR05CherubSystemOverride;
+        PR05CherubSystemState desired = ComposePR05CherubSystemState(entry.Original, overrides);
+        PR05CherubSystemFields fields = DiffPR05CherubSystemState(entry.Applied, desired)
+            & eligibleFields
+            & PR05CherubSystemFields.SystemFields;
+        if (fields != PR05CherubSystemFields.None)
+        {
+            _host.WritePR05CherubSystemState(generatedOwner, desired, fields);
+            entry.Applied = MergePR05CherubSystemState(entry.Applied, desired, fields);
+            entry.DirtyFields = UpdatePR05DirtyFields(
+                entry.DirtyFields,
+                entry.Original,
+                desired,
+                fields);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Cherubs spawn progressively through the native deploy coroutine. A slot that has not
+    /// spawned yet keeps a null captured handle and is neither written nor diagnosed; once a later
+    /// native read reports it live, that child is captured before any override is composed. A
+    /// captured child that is later destroyed or replaced is never recaptured or rebound.
+    /// </summary>
+    private void CaptureUncapturedPR05CherubChildren(
+        object generatedOwner,
+        GeneratedOwnerLedger<PR05CherubSystemState>.Entry entry,
+        PR05CherubSystemState firstRead)
+    {
+        bool hasUncaptured = false;
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            if (entry.Original.Children[i].Owner == null)
+            {
+                hasUncaptured = true;
+                break;
+            }
+        }
+        if (!hasUncaptured)
+            return;
+
+        PR05CherubSystemState read = firstRead
+            ?? _host.ReadPR05CherubSystemState(generatedOwner);
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            if (entry.Original.Children[i].Owner != null)
+                continue;
+
+            PR05CherubChildState captured = read.Children[i];
+            if (captured == null || captured.Owner == null)
+                continue;
+
+            PR05CherubChildState originalChild = captured.Copy();
+            entry.Original.Children[i] = originalChild;
+            entry.Applied.Children[i] = originalChild.Copy();
+        }
+    }
+
+    /// <summary>
+    /// Native PR05 hook immediately before <c>AlliedCherubBehaviour.Attack</c> reads that cherub's
+    /// base projectile damage. The attacking behaviour resolves its owning system and unique native
+    /// slot by identity; only that captured live child's own damage is synchronized. Missing or
+    /// replaced children are diagnosed once per slot as runtime-pending, are never written, and are
+    /// never recreated or rebound. With no published child-damage override and no dirty child bit
+    /// this is a behavior-neutral no-op, including for system-only or efficiency-only tuning.
+    /// </summary>
+    internal bool SynchronizePR05CherubAttack(object cherubChild)
+    {
+        if (cherubChild == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR05Id, out Binding binding)
+            || binding.Gate != GateKind.PR05CherubSystem)
+        {
+            return false;
+        }
+
+        if (!_host.TryResolvePR05CherubSystem(cherubChild, out object generatedOwner)
+            || generatedOwner == null)
+        {
+            return false;
+        }
+
+        if (!_host.IsPR05CherubSystemAlive(generatedOwner))
+        {
+            RemoveLostPR05CherubSystem(generatedOwner, binding);
+            return false;
+        }
+
+        if (!_pr05CherubSystemOwners.TryGet(
+                generatedOwner,
+                out GeneratedOwnerLedger<PR05CherubSystemState>.Entry entry))
+        {
+            PR05CherubSystemState original = _host.ReadPR05CherubSystemState(generatedOwner);
+            entry = _pr05CherubSystemOwners.Bind(binding, generatedOwner, original);
+            entry.Applied = original.Copy();
+        }
+        else if (!ReferenceEquals(entry.Publication, binding))
+        {
+            return false;
+        }
+
+        PR05CherubSystemOverride overrides = binding.PR05CherubSystemOverride;
+        bool manageChildren = false;
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            if (overrides.CherubBaseDamage[i].HasValue
+                || (entry.DirtyFields & (int)PR05CherubFields.ChildBit(i)) != 0)
+            {
+                manageChildren = true;
+                break;
+            }
+        }
+        if (!manageChildren)
+            return false;
+
+        DiagnoseLostPR05CherubChildren(generatedOwner, entry, true);
+
+        if (!_host.TryResolvePR05CherubChildIndex(
+                generatedOwner,
+                cherubChild,
+                out int childIndex)
+            || childIndex < 0
+            || childIndex >= PrayerRuntimeGates.PR05CherubSlotCount)
+        {
+            return false;
+        }
+
+        PR05CherubChildState capturedHitChild = entry.Original.Children[childIndex];
+        if (capturedHitChild == null
+            || !_host.IsPR05CherubChildAlive(
+                generatedOwner,
+                childIndex,
+                capturedHitChild.Owner))
+        {
+            return false;
+        }
+
+        PR05CherubSystemFields eligible = PR05CherubFields.ChildBit(childIndex);
+        PR05CherubSystemState desired = ComposePR05CherubSystemState(entry.Original, overrides);
+        PR05CherubSystemFields fields = DiffPR05CherubSystemState(entry.Applied, desired)
+            & eligible;
+        if (fields == PR05CherubSystemFields.None)
+            return true;
+
+        _host.WritePR05CherubSystemState(generatedOwner, desired, fields);
+        entry.Applied = MergePR05CherubSystemState(entry.Applied, desired, fields);
+        entry.DirtyFields = UpdatePR05DirtyFields(
+            entry.DirtyFields,
+            entry.Original,
+            desired,
+            fields);
+        return true;
+    }
+
+    /// <summary>
+    /// Pure formula gate for the native private
+    /// <c>AlliedCherubBehaviour.CalculateDamageStrength</c>. Returns the published
+    /// efficiency-driven strength only while the attacking cherub belongs to a live captured system
+    /// owned by the active PR05 publication; otherwise the caller runs the native
+    /// <c>1 + 0.125 * (PSM - 1)</c> formula. The global PrayerStrengthMultiplier is only read by
+    /// native code and is never written here.
+    /// </summary>
+    internal bool TryGetPR05CherubDamageStrength(
+        object cherubBehaviour,
+        float prayerStrengthMultiplier,
+        out float strength)
+    {
+        strength = 0f;
+        if (cherubBehaviour == null)
+            return false;
+        if (!_bindings.TryGetValue(PrayerRuntimeGates.PR05Id, out Binding binding)
+            || binding.Gate != GateKind.PR05CherubSystem)
+        {
+            return false;
+        }
+
+        PR05CherubSystemOverride overrides = binding.PR05CherubSystemOverride;
+        if (overrides == null || !overrides.PrayerStrengthEfficiency.HasValue)
+            return false;
+
+        if (!_host.TryResolvePR05CherubSystem(cherubBehaviour, out object generatedOwner)
+            || generatedOwner == null
+            || !_host.IsPR05CherubSystemAlive(generatedOwner))
+        {
+            return false;
+        }
+
+        if (!_pr05CherubSystemOwners.TryGet(
+                generatedOwner,
+                out GeneratedOwnerLedger<PR05CherubSystemState>.Entry entry)
+            || !ReferenceEquals(entry.Publication, binding))
+        {
+            return false;
+        }
+
+        strength = PrayerRuntimeGates.CalculatePR05CherubDamageStrength(
+            prayerStrengthMultiplier,
+            overrides.PrayerStrengthEfficiency.Value);
+        return true;
+    }
+
+    private void RemoveLostPR05CherubSystem(object generatedOwner, object binding)
+    {
+        if (_pr05CherubSystemOwners.Remove(
+                generatedOwner,
+                out GeneratedOwnerLedger<PR05CherubSystemState>.Entry lost)
+            && ReferenceEquals(lost.Publication, binding))
+        {
+            RecordPending(
+                PrayerRuntimeGates.PR05Id,
+                PrayerRuntimeGates.PR05CherubSystemState,
+                $"Prayer runtime state for `{PrayerRuntimeGates.PR05Id}` " +
+                $"({PrayerRuntimeGates.PR05CherubSystemState}) could not be kept active: " +
+                "a generated cherub-system owner is destroyed, replaced, or unreachable; " +
+                "runtime result is pending.");
+        }
+    }
+
+    private bool DiagnoseLostPR05CherubChildren(
+        object generatedOwner,
+        GeneratedOwnerLedger<PR05CherubSystemState>.Entry entry,
+        bool report)
+    {
+        bool lost = false;
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            PR05CherubChildState original = entry.Original.Children[i];
+            if (original == null || original.Owner == null)
+                continue; // never spawned or captured: not a loss
+
+            if (_host.IsPR05CherubChildAlive(generatedOwner, i, original.Owner))
+                continue;
+
+            lost = true;
+            ReportPR05LostCherubChild(entry.Applied.Children[i], i, report);
+        }
+        return lost;
+    }
+
+    private void ReportPR05LostCherubChild(
+        PR05CherubChildState child,
+        int childIndex,
+        bool report)
+    {
+        if (child.DamageLost)
+            return;
+
+        child.DamageLost = true;
+        if (!report)
+            return;
+
+        RecordPending(
+            PrayerRuntimeGates.PR05Id,
+            PrayerRuntimeGates.PR05CherubSystemState,
+            PR05LostCherubChildDiagnostic(childIndex));
+    }
+
+    private static string PR05LostCherubChildDiagnostic(int childIndex)
+    {
+        return
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR05Id}` " +
+            $"({PrayerRuntimeGates.PR05CherubSystemState}): generated cherub child {childIndex} " +
+            $"(native slot {childIndex}) is missing, destroyed, or replaced; its original base " +
+            "projectile damage cannot be restored on that child, and no replacement is written " +
+            "or resurrected; runtime result is pending.";
+    }
+
+    private static PR05CherubSystemState ComposePR05CherubSystemState(
+        PR05CherubSystemState original,
+        PR05CherubSystemOverride overrides)
+    {
+        PR05CherubSystemState desired = original.Copy();
+        if (overrides.MinDistanceAttack.HasValue)
+            desired.MinDistanceAttack = overrides.MinDistanceAttack.Value;
+        if (overrides.CheckEnemyLapse.HasValue)
+            desired.CheckEnemyLapse = overrides.CheckEnemyLapse.Value;
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            if (overrides.CherubBaseDamage[i].HasValue)
+                desired.Children[i].BaseDamage = overrides.CherubBaseDamage[i].Value;
+        }
+        return desired;
+    }
+
+    private static PR05CherubSystemState MergePR05CherubSystemState(
+        PR05CherubSystemState applied,
+        PR05CherubSystemState desired,
+        PR05CherubSystemFields fields)
+    {
+        PR05CherubSystemState merged = applied.Copy();
+        if ((fields & PR05CherubSystemFields.MinDistanceAttack) != 0)
+            merged.MinDistanceAttack = desired.MinDistanceAttack;
+        if ((fields & PR05CherubSystemFields.CheckEnemyLapse) != 0)
+            merged.CheckEnemyLapse = desired.CheckEnemyLapse;
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            if ((fields & PR05CherubFields.ChildBit(i)) != 0)
+                merged.Children[i].BaseDamage = desired.Children[i].BaseDamage;
+        }
+        return merged;
+    }
+
+    private static PR05CherubSystemFields DiffPR05CherubSystemState(
+        PR05CherubSystemState applied,
+        PR05CherubSystemState desired)
+    {
+        PR05CherubSystemFields fields = PR05CherubSystemFields.None;
+        if (applied.MinDistanceAttack != desired.MinDistanceAttack)
+            fields |= PR05CherubSystemFields.MinDistanceAttack;
+        if (applied.CheckEnemyLapse != desired.CheckEnemyLapse)
+            fields |= PR05CherubSystemFields.CheckEnemyLapse;
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            if (applied.Children[i].BaseDamage != desired.Children[i].BaseDamage)
+                fields |= PR05CherubFields.ChildBit(i);
+        }
+        return fields;
+    }
+
+    private static int UpdatePR05DirtyFields(
+        int dirtyFields,
+        PR05CherubSystemState original,
+        PR05CherubSystemState desired,
+        PR05CherubSystemFields changed)
+    {
+        if ((changed & PR05CherubSystemFields.MinDistanceAttack) != 0)
+        {
+            dirtyFields = SetDirtyBit(
+                dirtyFields,
+                (int)PR05CherubSystemFields.MinDistanceAttack,
+                original.MinDistanceAttack != desired.MinDistanceAttack);
+        }
+        if ((changed & PR05CherubSystemFields.CheckEnemyLapse) != 0)
+        {
+            dirtyFields = SetDirtyBit(
+                dirtyFields,
+                (int)PR05CherubSystemFields.CheckEnemyLapse,
+                original.CheckEnemyLapse != desired.CheckEnemyLapse);
+        }
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            PR05CherubSystemFields bit = PR05CherubFields.ChildBit(i);
+            if ((changed & bit) != 0)
+            {
+                dirtyFields = SetDirtyBit(
+                    dirtyFields,
+                    (int)bit,
+                    original.Children[i].BaseDamage != desired.Children[i].BaseDamage);
+            }
+        }
+        return dirtyFields;
+    }
+
+    private PrayerRuntimeReleaseResult ReleasePR05CherubSystemOwners(
+        Binding binding,
+        bool recreatedTarget)
+    {
+        List<GeneratedOwnerLedger<PR05CherubSystemState>.Entry> entries =
+            _pr05CherubSystemOwners.TakeEntriesFor(binding);
+
+        int lostOwners = 0;
+        var lostChildDiagnostics = new List<string>();
+        foreach (GeneratedOwnerLedger<PR05CherubSystemState>.Entry entry in entries)
+        {
+            if (!_host.IsPR05CherubSystemAlive(entry.GeneratedOwner))
+            {
+                lostOwners++;
+                continue;
+            }
+
+            PR05CherubSystemFields dirtyFields = (PR05CherubSystemFields)entry.DirtyFields;
+            PR05CherubSystemFields fieldsToRestore =
+                dirtyFields & PR05CherubSystemFields.SystemFields;
+            PR05CherubSystemOverride overrides = binding.PR05CherubSystemOverride;
+            bool manageChildren = false;
+            for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+            {
+                if (overrides.CherubBaseDamage[i].HasValue
+                    || (dirtyFields & PR05CherubFields.ChildBit(i)) != 0)
+                {
+                    manageChildren = true;
+                    break;
+                }
+            }
+
+            if (manageChildren)
+            {
+                for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+                {
+                    AddPR05RestorableChildField(
+                        entry,
+                        i,
+                        PR05CherubFields.ChildBit(i),
+                        dirtyFields,
+                        ref fieldsToRestore,
+                        lostChildDiagnostics);
+                }
+            }
+
+            if (fieldsToRestore != PR05CherubSystemFields.None)
+            {
+                _host.RestorePR05CherubSystemState(
+                    entry.GeneratedOwner,
+                    entry.Original,
+                    fieldsToRestore);
+            }
+        }
+
+        if (lostOwners == 0 && lostChildDiagnostics.Count == 0)
+            return PrayerRuntimeReleaseResult.RestoredResult;
+        if (lostOwners == 0)
+            return PrayerRuntimeReleaseResult.PendingResult(lostChildDiagnostics[0]);
+
+        string carryPrefix = recreatedTarget
+            ? "could not be carried to a recreated Prayer target"
+            : "could not be fully restored";
+        string lostReason = lostOwners == 1
+            ? "one generated cherub-system owner is destroyed, replaced, or unreachable"
+            : $"{lostOwners} generated cherub-system owners are destroyed, replaced, or unreachable";
+        string diagnostic =
+            $"Prayer runtime state for `{PrayerRuntimeGates.PR05Id}` " +
+            $"({PrayerRuntimeGates.PR05CherubSystemState}) {carryPrefix}: {lostReason}; " +
+            "runtime result is pending.";
+        RecordPending(
+            PrayerRuntimeGates.PR05Id,
+            PrayerRuntimeGates.PR05CherubSystemState,
+            diagnostic);
+        return PrayerRuntimeReleaseResult.PendingResult(diagnostic);
+    }
+
+    private void AddPR05RestorableChildField(
+        GeneratedOwnerLedger<PR05CherubSystemState>.Entry entry,
+        int childIndex,
+        PR05CherubSystemFields bit,
+        PR05CherubSystemFields dirtyFields,
+        ref PR05CherubSystemFields fieldsToRestore,
+        List<string> lostChildDiagnostics)
+    {
+        PR05CherubChildState original = entry.Original.Children[childIndex];
+        if (original == null || original.Owner == null)
+            return; // never spawned or captured: nothing to restore and no loss diagnostic
+
+        if (_host.IsPR05CherubChildAlive(entry.GeneratedOwner, childIndex, original.Owner))
+        {
+            if ((dirtyFields & bit) != 0)
+                fieldsToRestore |= bit;
+            return;
+        }
+
+        PR05CherubChildState applied = entry.Applied.Children[childIndex];
+        bool alreadyReported = applied.DamageLost;
+        ReportPR05LostCherubChild(applied, childIndex, false);
+        string childDiagnostic = PR05LostCherubChildDiagnostic(childIndex);
+        if (!alreadyReported)
+        {
+            RecordPending(
+                PrayerRuntimeGates.PR05Id,
+                PrayerRuntimeGates.PR05CherubSystemState,
+                childDiagnostic);
+        }
+        lostChildDiagnostics.Add(childDiagnostic);
+    }
+
     private PrayerRuntimeApplyResult AcquirePR101Guardian(
         object owner,
         object target,
@@ -2744,6 +3410,9 @@ internal sealed class PrayerRuntimeStatePort
         if (binding.Gate == GateKind.PR101Guardian)
             return ReleasePR101GuardianOwners(binding, recreatedTarget: false);
 
+        if (binding.Gate == GateKind.PR05CherubSystem)
+            return ReleasePR05CherubSystemOwners(binding, recreatedTarget: false);
+
         if (binding.Gate == GateKind.PR201PortalRuntime)
             return ReleasePR201PortalRuntime(binding, targetReachable, recreatedTarget: false);
 
@@ -3299,6 +3968,12 @@ internal sealed class PrayerRuntimeStatePort
             ReleasePR101GuardianOwners(binding, recreatedTarget: true);
         }
 
+        if (binding.Gate == GateKind.PR05CherubSystem)
+        {
+            ReleasePR05CherubSystemOwners(binding, recreatedTarget: true);
+            return;
+        }
+
         if (binding.Gate == GateKind.PR201PortalRuntime)
         {
             ReleasePR201PortalRuntime(binding, targetReachable: true, recreatedTarget: true);
@@ -3376,6 +4051,8 @@ internal sealed class PrayerRuntimeStatePort
                 return PrayerRuntimeGates.PR08ShieldSystemState;
             case GateKind.PR101Guardian:
                 return PrayerRuntimeGates.PR101GuardianState;
+            case GateKind.PR05CherubSystem:
+                return PrayerRuntimeGates.PR05CherubSystemState;
             case GateKind.PR201PortalRuntime:
                 return PrayerRuntimeGates.PR201PortalRuntimeState;
             case GateKind.PR15ToxicCloud:
@@ -3393,7 +4070,8 @@ internal sealed class PrayerRuntimeStatePort
         PR08ShieldSystem,
         PR101Guardian,
         PR201PortalRuntime,
-        PR15ToxicCloud
+        PR15ToxicCloud,
+        PR05CherubSystem
     }
 
     private PrayerEffectReconcileResult RestorePendingParts(
@@ -3517,7 +4195,8 @@ internal sealed class PrayerRuntimeStatePort
             PR101GuardianOverride pr101GuardianOverride = null,
             PR201PortalOverride pr201PortalOverride = null,
             PR201PlacementState originalPR201Placement = null,
-            PR15ToxicCloudOverride pr15ToxicCloudOverride = null)
+            PR15ToxicCloudOverride pr15ToxicCloudOverride = null,
+            PR05CherubSystemOverride pr05CherubSystemOverride = null)
         {
             Owner = owner;
             NativePrayerId = nativePrayerId;
@@ -3533,6 +4212,7 @@ internal sealed class PrayerRuntimeStatePort
             PR201PortalOverride = pr201PortalOverride;
             OriginalPR201Placement = originalPR201Placement;
             PR15ToxicCloudOverride = pr15ToxicCloudOverride;
+            PR05CherubSystemOverride = pr05CherubSystemOverride;
         }
 
         internal object Owner { get; }
@@ -3551,6 +4231,7 @@ internal sealed class PrayerRuntimeStatePort
         internal int PR201PlacementDepth { get; set; }
         internal PR201PlacementFields PR201PlacementMask { get; set; }
         internal PR15ToxicCloudOverride PR15ToxicCloudOverride { get; set; }
+        internal PR05CherubSystemOverride PR05CherubSystemOverride { get; set; }
         internal int ScopeDepth { get; set; }
         internal HashSet<string> PR15ReportedStructuralFailures { get; } =
             new HashSet<string>(StringComparer.Ordinal);

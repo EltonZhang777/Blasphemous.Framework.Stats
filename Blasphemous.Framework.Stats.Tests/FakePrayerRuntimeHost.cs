@@ -23,6 +23,8 @@ namespace Blasphemous.Framework.Stats.Tests
         private readonly List<PR08ShieldSystemFields> _pr08RestoreMasks = [];
         private readonly List<PR101GuardianFields> _pr101WriteMasks = [];
         private readonly List<PR101GuardianFields> _pr101RestoreMasks = [];
+        private readonly List<PR05CherubSystemFields> _pr05WriteMasks = [];
+        private readonly List<PR05CherubSystemFields> _pr05RestoreMasks = [];
 
         /// <summary>
         /// Simulated shared Penitent DamageMultiplier.Final read by the native guardian hit
@@ -51,6 +53,9 @@ namespace Blasphemous.Framework.Stats.Tests
         internal IReadOnlyList<PR101GuardianFields> PR101WriteMasks => _pr101WriteMasks;
         internal IReadOnlyList<PR101GuardianFields> PR101RestoreMasks => _pr101RestoreMasks;
         internal int PR101ReadCount { get; private set; }
+        internal IReadOnlyList<PR05CherubSystemFields> PR05WriteMasks => _pr05WriteMasks;
+        internal IReadOnlyList<PR05CherubSystemFields> PR05RestoreMasks => _pr05RestoreMasks;
+        internal int PR05ReadCount { get; private set; }
         internal IReadOnlyList<PR201PlacementFields> PR201PlacementWriteMasks => _pr201PlacementWriteMasks;
         internal IReadOnlyList<PR201PlacementFields> PR201PlacementRestoreMasks => _pr201PlacementRestoreMasks;
         internal IReadOnlyList<PR201PortalFields> PR201PortalWriteMasks => _pr201PortalWriteMasks;
@@ -178,6 +183,23 @@ namespace Blasphemous.Framework.Stats.Tests
         {
             if (guardian != null)
                 guardian.Alive = false;
+        }
+
+        internal FakePR05CherubSystem InstallPR05CherubSystem(
+            float minDistanceAttack = 10f,
+            float checkEnemyLapse = 1f,
+            float[]? cherubBaseDamages = null)
+        {
+            return new FakePR05CherubSystem(
+                minDistanceAttack,
+                checkEnemyLapse,
+                cherubBaseDamages);
+        }
+
+        internal void DestroyPR05CherubSystem(FakePR05CherubSystem cherubSystem)
+        {
+            if (cherubSystem != null)
+                cherubSystem.Alive = false;
         }
 
         internal FakePR201Portal InstallPR201Portal(
@@ -593,6 +615,160 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.FollowDistanceMax = original.FollowDistanceMax;
         }
 
+        public bool IsPR05CherubSystemAlive(object generatedOwner)
+        {
+            return generatedOwner is FakePR05CherubSystem cherubSystem
+                && cherubSystem.Alive;
+        }
+
+        public bool IsPR05CherubChildAlive(
+            object generatedOwner,
+            int childIndex,
+            object capturedChild)
+        {
+            if (childIndex < 0 || childIndex >= PrayerRuntimeGates.PR05CherubSlotCount
+                || !(generatedOwner is FakePR05CherubSystem cherubSystem)
+                || !cherubSystem.Alive
+                || !(capturedChild is FakePR05CherubChild child)
+                || !ReferenceEquals(child.OwnerSystem, cherubSystem)
+                || !child.Alive)
+            {
+                return false;
+            }
+
+            return ReferenceEquals(cherubSystem.Slots[childIndex], child);
+        }
+
+        public bool TryResolvePR05CherubChildIndex(
+            object generatedOwner,
+            object cherubChild,
+            out int childIndex)
+        {
+            childIndex = -1;
+            if (!(generatedOwner is FakePR05CherubSystem cherubSystem)
+                || !cherubSystem.Alive
+                || !(cherubChild is FakePR05CherubChild child)
+                || !ReferenceEquals(child.OwnerSystem, cherubSystem)
+                || !child.Alive)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+            {
+                if (!ReferenceEquals(cherubSystem.Slots[i], child))
+                    continue;
+                if (childIndex >= 0)
+                {
+                    childIndex = -1;
+                    return false;
+                }
+                childIndex = i;
+            }
+            return childIndex >= 0;
+        }
+
+        public bool TryResolvePR05CherubSystem(object cherubChild, out object generatedOwner)
+        {
+            generatedOwner = null!;
+            if (!(cherubChild is FakePR05CherubChild child)
+                || !child.Alive
+                || child.OwnerSystem == null
+                || !child.OwnerSystem.Alive)
+            {
+                return false;
+            }
+
+            generatedOwner = child.OwnerSystem;
+            return true;
+        }
+
+        public PR05CherubSystemState ReadPR05CherubSystemState(object generatedOwner)
+        {
+            FakePR05CherubSystem fake = ExpectLivePR05(generatedOwner);
+            PR05ReadCount++;
+            _routeCalls.Add(
+                "read-pr05:" + Format(fake.MinDistanceAttack) + ":" + Format(fake.CheckEnemyLapse));
+            var state = new PR05CherubSystemState
+            {
+                MinDistanceAttack = fake.MinDistanceAttack,
+                CheckEnemyLapse = fake.CheckEnemyLapse,
+            };
+            for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+                state.Children[i] = CapturePR05Child(fake.Slots[i]);
+            return state;
+        }
+
+        public void WritePR05CherubSystemState(
+            object generatedOwner,
+            PR05CherubSystemState state,
+            PR05CherubSystemFields fields)
+        {
+            FakePR05CherubSystem fake = ExpectLivePR05(generatedOwner);
+            _pr05WriteMasks.Add(fields);
+            _routeCalls.Add(
+                "write-pr05:" + fields + ":" +
+                Format(state.MinDistanceAttack) + ":" + Format(state.CheckEnemyLapse));
+
+            if ((fields & PR05CherubSystemFields.MinDistanceAttack) != 0)
+                fake.MinDistanceAttack = state.MinDistanceAttack;
+            if ((fields & PR05CherubSystemFields.CheckEnemyLapse) != 0)
+                fake.CheckEnemyLapse = state.CheckEnemyLapse;
+            for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+            {
+                if ((fields & PR05CherubFields.ChildBit(i)) != 0)
+                    WritePR05ChildDamage(fake, i, state.Children[i]);
+            }
+        }
+
+        public void RestorePR05CherubSystemState(
+            object generatedOwner,
+            PR05CherubSystemState original,
+            PR05CherubSystemFields fields)
+        {
+            FakePR05CherubSystem fake = ExpectLivePR05(generatedOwner);
+            _pr05RestoreMasks.Add(fields);
+            _routeCalls.Add(
+                "restore-pr05:" + fields + ":" +
+                Format(original.MinDistanceAttack) + ":" + Format(original.CheckEnemyLapse));
+
+            if ((fields & PR05CherubSystemFields.MinDistanceAttack) != 0)
+                fake.MinDistanceAttack = original.MinDistanceAttack;
+            if ((fields & PR05CherubSystemFields.CheckEnemyLapse) != 0)
+                fake.CheckEnemyLapse = original.CheckEnemyLapse;
+            for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+            {
+                if ((fields & PR05CherubFields.ChildBit(i)) != 0)
+                    WritePR05ChildDamage(fake, i, original.Children[i]);
+            }
+        }
+
+        private static PR05CherubChildState CapturePR05Child(FakePR05CherubChild child)
+        {
+            if (child == null || !child.Alive)
+                return new PR05CherubChildState();
+
+            return new PR05CherubChildState
+            {
+                Owner = child,
+                BaseDamage = child.BaseDamage,
+            };
+        }
+
+        private void WritePR05ChildDamage(
+            FakePR05CherubSystem fake,
+            int childIndex,
+            PR05CherubChildState state)
+        {
+            if (!IsPR05CherubChildAlive(fake, childIndex, state.Owner))
+            {
+                throw new InvalidOperationException(
+                    "The fake PR05 cherub-child binding must not write a missing or replaced child.");
+            }
+
+            ((FakePR05CherubChild)state.Owner).BaseDamage = state.BaseDamage;
+        }
+
         public PR201PlacementState ReadPR201PlacementState(object prayerTarget)
         {
             FakeItemTarget fake = ExpectLivePR201Target(prayerTarget);
@@ -916,6 +1092,13 @@ namespace Blasphemous.Framework.Stats.Tests
             if (!IsPR101GuardianAlive(generatedOwner))
                 throw new InvalidOperationException("The fake PR101 guardian is stale.");
             return (FakePR101Guardian)generatedOwner;
+        }
+
+        private FakePR05CherubSystem ExpectLivePR05(object generatedOwner)
+        {
+            if (!IsPR05CherubSystemAlive(generatedOwner))
+                throw new InvalidOperationException("The fake PR05 cherub system is stale.");
+            return (FakePR05CherubSystem)generatedOwner;
         }
 
         private FakeItemTarget ExpectLivePR201Target(object target)
@@ -1249,6 +1432,75 @@ namespace Blasphemous.Framework.Stats.Tests
         internal int ToxicHitCount { get; set; }
         internal float LastToxicHitDamage { get; set; }
         internal bool InvalidCloudStructure { get; set; }
+        internal bool Alive { get; set; } = true;
+    }
+
+    internal sealed class FakePR05CherubSystem
+    {
+        internal FakePR05CherubSystem(
+            float minDistanceAttack,
+            float checkEnemyLapse,
+            float[]? cherubBaseDamages)
+        {
+            MinDistanceAttack = minDistanceAttack;
+            CheckEnemyLapse = checkEnemyLapse;
+            Slots = new FakePR05CherubChild[PrayerRuntimeGates.PR05CherubSlotCount];
+            for (int i = 0; i < Slots.Length; i++)
+            {
+                float damage = cherubBaseDamages != null && i < cherubBaseDamages.Length
+                    ? cherubBaseDamages[i]
+                    : 40f;
+                Slots[i] = new FakePR05CherubChild(this, i, damage);
+            }
+        }
+
+        internal float MinDistanceAttack { get; set; }
+        internal float CheckEnemyLapse { get; set; }
+        internal FakePR05CherubChild[] Slots { get; }
+        internal bool Alive { get; set; } = true;
+
+        internal FakePR05CherubChild ReplaceCherub(int childIndex, float baseDamage = 40f)
+        {
+            FakePR05CherubChild replacement = new FakePR05CherubChild(this, childIndex, baseDamage);
+            Slots[childIndex].Alive = false;
+            Slots[childIndex] = replacement;
+            return replacement;
+        }
+
+        internal void RemoveCherub(int childIndex)
+        {
+            Slots[childIndex].Alive = false;
+            Slots[childIndex] = null!;
+        }
+
+        internal void DestroyCherub(int childIndex)
+        {
+            Slots[childIndex].Alive = false;
+        }
+
+        internal FakePR05CherubChild SpawnCherub(int childIndex, float baseDamage = 40f)
+        {
+            var child = new FakePR05CherubChild(this, childIndex, baseDamage);
+            Slots[childIndex] = child;
+            return child;
+        }
+    }
+
+    internal sealed class FakePR05CherubChild
+    {
+        internal FakePR05CherubChild(
+            FakePR05CherubSystem ownerSystem,
+            int slotIndex,
+            float baseDamage)
+        {
+            OwnerSystem = ownerSystem;
+            SlotIndex = slotIndex;
+            BaseDamage = baseDamage;
+        }
+
+        internal FakePR05CherubSystem OwnerSystem { get; }
+        internal int SlotIndex { get; }
+        internal float BaseDamage { get; set; }
         internal bool Alive { get; set; } = true;
     }
 }

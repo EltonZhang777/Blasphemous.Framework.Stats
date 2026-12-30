@@ -30,6 +30,11 @@ internal static class PrayerRuntimeGates
     internal const string PR15Id = "PR15";
     internal const string PR15ToxicCloudState =
         "toxic-cloud effect damage, instantiation interval, spawn offset and generated cloud tick lapse";
+    internal const string PR05Id = "PR05";
+    internal const string PR05CherubSystemState =
+        "cherub-system attack distance and enemy-check interval, Prayer-strength efficiency, and " +
+        "generated cherub-child base projectile damage in native slot order";
+    internal const int PR05CherubSlotCount = 7;
 
     /// <summary>
     /// Resolves the coefficient used by PR04's native equipped-sword Life-drain branch.
@@ -153,6 +158,41 @@ internal static class PrayerRuntimeGates
     private static bool IsFinite(float value)
     {
         return !float.IsNaN(value) && !float.IsInfinity(value);
+    }
+
+    /// <summary>
+    /// Whether one PR05 generated cherub-system or cherub-child input satisfies the native
+    /// finite, non-negative invariant shared by attack distance, enemy-check interval,
+    /// Prayer-strength efficiency and each child base projectile damage. Zero is a supplied
+    /// value and no balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR05CherubInput(float value)
+    {
+        return !float.IsNaN(value)
+            && !float.IsInfinity(value)
+            && value >= 0f;
+    }
+
+    /// <summary>
+    /// Formats a PR05 cherub input invariantly for diagnostics.
+    /// </summary>
+    internal static string FormatPR05CherubInput(float value)
+    {
+        return value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Pure native-equivalent PR05 cherub projectile damage strength. The native
+    /// <c>AlliedCherubBehaviour.CalculateDamageStrength</c> is
+    /// <c>1 + efficiency * (PrayerStrengthMultiplier.Final - 1)</c> with a hardcoded
+    /// <c>0.125f</c> efficiency. A published PR05 efficiency replaces only that coefficient; the
+    /// global PrayerStrengthMultiplier attribute is read by native code and is never written.
+    /// </summary>
+    internal static float CalculatePR05CherubDamageStrength(
+        float prayerStrengthMultiplier,
+        float efficiency)
+    {
+        return 1f + efficiency * (prayerStrengthMultiplier - 1f);
     }
 
     /// <summary>

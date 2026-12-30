@@ -51,6 +51,11 @@ public sealed class PrayerRuntimeTuning
     /// </summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public PR15PrayerRuntimeTuning pr15;
+    /// <summary>
+    /// Runtime tuning owned by the native Prayer <c>PR05</c> (Allied Cherub).
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public PR05PrayerRuntimeTuning pr05;
 
     /// <summary>
     /// Unknown sections are retained so the runtime port can reject them with a concrete
@@ -436,6 +441,82 @@ public sealed class PR101PrayerRuntimeTuning
 }
 
 /// <summary>
+/// Runtime tuning for the native Prayer <c>PR05</c> (Allied Cherub).
+/// </summary>
+/// <remarks>
+/// Each scalar field is a nullable override for one input of the generated
+/// <c>AlliedCherubSystem</c>; <see cref="cherubBaseDamage"/> is an ordered seven-slot array for the
+/// seven structural native cherub slots. Omission leaves the native input untouched, while an
+/// explicit value (including zero) is an active override. The seven slots are structural content;
+/// there is no authored slot-count field, and the global PrayerStrengthMultiplier is not rewritten.
+/// </remarks>
+public sealed class PR05PrayerRuntimeTuning
+{
+    /// <summary>
+    /// Optional override for the generated cherub system's <c>MinDistanceAttack</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? minDistanceAttack;
+
+    /// <summary>
+    /// Optional override for the generated cherub system's enemy-check <c>CheckEnemyLapse</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? checkEnemyLapse;
+
+    /// <summary>
+    /// Optional override for the native Prayer-strength efficiency coefficient (the hardcoded
+    /// <c>0.125</c> in <c>AlliedCherubBehaviour.CalculateDamageStrength</c>). The native-equivalent
+    /// projectile strength is <c>1 + efficiency * (PrayerStrengthMultiplier.Final - 1)</c>; omission
+    /// keeps the native coefficient and the global PrayerStrengthMultiplier path unchanged.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? prayerStrengthEfficiency;
+
+    /// <summary>
+    /// Optional per-slot base projectile damage overrides in native slot order. The JSON value
+    /// must be an array of exactly seven numbers or nulls, matching the seven structural
+    /// <c>AlliedCherubSlot</c> entries; a null slot leaves that cherub's captured native damage
+    /// untouched.
+    /// </summary>
+    [JsonProperty("cherubBaseDamage", NullValueHandling = NullValueHandling.Ignore)]
+    public PR05CherubBaseDamageTuning cherubBaseDamage;
+
+    /// <summary>
+    /// Unknown fields are retained so the runtime port can reject them with a concrete
+    /// diagnostic instead of silently treating a typo as an omission.
+    /// </summary>
+    [JsonExtensionData]
+    private IDictionary<string, JToken> UnrecognizedMembers { get; set; }
+
+    internal bool HasUnrecognizedMembers
+    {
+        get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return minDistanceAttack.HasValue
+                || checkEnemyLapse.HasValue
+                || prayerStrengthEfficiency.HasValue
+                || (cherubBaseDamage != null && cherubBaseDamage.HasAnyValue);
+        }
+    }
+
+    internal string DescribeUnrecognizedMembers()
+    {
+        if (!HasUnrecognizedMembers)
+            return string.Empty;
+
+        var names = new List<string>(UnrecognizedMembers.Keys);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(", ", names.ToArray());
+    }
+}
+
+/// <summary>
 /// Ordered Strength overrides for the two generated PR08 shield children. <see cref="first"/>
 /// belongs to native child index 0 and <see cref="second"/> to index 1. Values are deliberately
 /// separate slots, never one shared scalar or an order-independent collection.
@@ -672,5 +753,129 @@ public sealed class PR15SpawnOffset
         var names = new List<string>(UnrecognizedMembers.Keys);
         names.Sort(StringComparer.Ordinal);
         return string.Join(", ", names.ToArray());
+    }
+}
+/// <summary>
+/// Ordered base projectile damage overrides for the seven generated PR05 cherub slots. Slots 0..6
+/// follow the structural native <c>AlliedCherubSlot</c> order. Values are deliberately separate
+/// slots, never one shared scalar or an order-independent collection; the slot count is structural
+/// and is not an authored field.
+/// </summary>
+[JsonConverter(typeof(PR05CherubBaseDamageTuningConverter))]
+public sealed class PR05CherubBaseDamageTuning
+{
+    internal readonly float?[] Slots =
+        new float?[PrayerRuntimeGates.PR05CherubSlotCount];
+
+    internal string InvalidShapeReason { get; set; }
+
+    internal bool IsShapeValid
+    {
+        get { return string.IsNullOrEmpty(InvalidShapeReason); }
+    }
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            if (!IsShapeValid)
+                return true;
+
+            for (int i = 0; i < Slots.Length; i++)
+            {
+                if (Slots[i].HasValue)
+                    return true;
+            }
+            return false;
+        }
+    }
+}
+
+/// <summary>
+/// JSON contract for <see cref="PR05CherubBaseDamageTuning"/>. Deserialization retains a concrete
+/// shape diagnostic on the typed wrapper so the runtime port can reject it during Acquire instead
+/// of silently dropping malformed input during item deserialization.
+/// </summary>
+public sealed class PR05CherubBaseDamageTuningConverter : JsonConverter
+{
+    private const string Shape =
+        "must be a JSON array of exactly seven slots `[d0,d1,d2,d3,d4,d5,d6]` in native " +
+        "cherub-slot order; each slot must be a number or null";
+
+    /// <inheritdoc/>
+    public override bool CanConvert(Type objectType)
+    {
+        return objectType == typeof(PR05CherubBaseDamageTuning);
+    }
+
+    /// <inheritdoc/>
+    public override object ReadJson(
+        JsonReader reader,
+        Type objectType,
+        object existingValue,
+        JsonSerializer serializer)
+    {
+        JToken token = JToken.Load(reader);
+        var value = new PR05CherubBaseDamageTuning();
+        if (token.Type == JTokenType.Null)
+            return null;
+
+        JArray array = token as JArray;
+        if (array == null || array.Count != PrayerRuntimeGates.PR05CherubSlotCount)
+        {
+            value.InvalidShapeReason = Shape;
+            return value;
+        }
+
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            if (!TryReadSlot(array[i], out float? slot))
+            {
+                value.InvalidShapeReason = Shape;
+                return value;
+            }
+
+            value.Slots[i] = slot;
+        }
+
+        return value;
+    }
+
+    /// <inheritdoc/>
+    public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+    {
+        var tuning = (PR05CherubBaseDamageTuning)value;
+        if (!tuning.IsShapeValid)
+            throw new JsonSerializationException("PR05 `cherubBaseDamage` " + Shape + ".");
+
+        writer.WriteStartArray();
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+            WriteSlot(writer, tuning.Slots[i]);
+        writer.WriteEndArray();
+    }
+
+    private static bool TryReadSlot(JToken token, out float? value)
+    {
+        if (token.Type == JTokenType.Null)
+        {
+            value = null;
+            return true;
+        }
+        if (token.Type == JTokenType.Integer || token.Type == JTokenType.Float)
+        {
+            value = token.Value<float>();
+            return true;
+        }
+
+        value = null;
+        return false;
+    }
+
+    private static void WriteSlot(JsonWriter writer, float? value)
+    {
+        if (value.HasValue)
+            writer.WriteValue(value.Value);
+        else
+            writer.WriteNull();
     }
 }

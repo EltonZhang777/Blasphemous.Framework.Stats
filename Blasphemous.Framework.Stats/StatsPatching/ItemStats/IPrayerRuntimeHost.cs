@@ -195,6 +195,65 @@ internal interface IPrayerRuntimeHost
         PR101GuardianFields fields);
 
     /// <summary>
+    /// Whether a captured PR05 generated cherub-system handle still reaches the same live
+    /// <c>AlliedCherubSystem</c> instance created by PR05's native cherub path.
+    /// </summary>
+    bool IsPR05CherubSystemAlive(object generatedOwner);
+
+    /// <summary>
+    /// Whether the captured cherub-child handle still occupies its captured native slot in the
+    /// same live cherub system. A destroyed, replaced, or unreachable child is not alive; this
+    /// query never creates or rebinds a child.
+    /// </summary>
+    bool IsPR05CherubChildAlive(object generatedOwner, int childIndex, object capturedChild);
+
+    /// <summary>
+    /// Resolves which of the seven native cherub slots currently contains exactly
+    /// <paramref name="cherubChild"/>. Returns <c>false</c> when the child is not a unique child
+    /// of the live generated system; callers must not guess an index.
+    /// </summary>
+    bool TryResolvePR05CherubChildIndex(
+        object generatedOwner,
+        object cherubChild,
+        out int childIndex);
+
+    /// <summary>
+    /// Resolves the live generated cherub system that owns an attacking cherub behaviour, or
+    /// <c>false</c> when the behaviour is not a reachable PR05 cherub. Used by the native
+    /// damage-strength formula gate; it never creates or rebinds an owner.
+    /// </summary>
+    bool TryResolvePR05CherubSystem(object cherubChild, out object generatedOwner);
+
+    /// <summary>
+    /// Reads the original PR05 generated cherub-system inputs and the currently spawned
+    /// native-order cherub-child handles and base projectile damages before the binding's first
+    /// write. Not-yet-spawned slots have a null captured handle and zero damage; they are captured
+    /// lazily and diagnosed only after they were captured and then lost.
+    /// </summary>
+    PR05CherubSystemState ReadPR05CherubSystemState(object generatedOwner);
+
+    /// <summary>
+    /// Writes only the supplied PR05 shared system inputs or per-slot cherub base damages. Fields
+    /// outside <paramref name="fields"/> keep their native values. A child damage bit writes only
+    /// to the captured live child at that slot, never to a replacement or destroyed handle; the
+    /// host must reject a stale child write rather than recreate it.
+    /// </summary>
+    void WritePR05CherubSystemState(
+        object generatedOwner,
+        PR05CherubSystemState state,
+        PR05CherubSystemFields fields);
+
+    /// <summary>
+    /// Restores the captured original PR05 cherub-system inputs and per-slot base damages on
+    /// still-live owners. Each child is restored through its own captured identity and slot; a
+    /// missing child is never resurrected.
+    /// </summary>
+    void RestorePR05CherubSystemState(
+        object generatedOwner,
+        PR05CherubSystemState original,
+        PR05CherubSystemFields fields);
+
+    /// <summary>
     /// Reads the native placement offsets from a live PR201 Prayer target.
     /// </summary>
     PR201PlacementState ReadPR201PlacementState(object prayerTarget);
@@ -821,4 +880,158 @@ internal enum PR15GeneratedCloudFields
     None = 0,
     TickLapse = 1,
     All = TickLapse,
+}
+
+/// <summary>
+/// One captured native-order cherub child of a generated PR05 <c>AlliedCherubSystem</c>.
+/// <see cref="Owner"/> is an opaque host handle (the live <c>AlliedCherubBehaviour</c>),
+/// <see cref="BaseDamage"/> is its pre-override original projectile damage, and
+/// <see cref="DamageLost"/> records an already-diagnosed missing or replaced child.
+/// </summary>
+internal sealed class PR05CherubChildState
+{
+    internal object Owner;
+    internal float BaseDamage;
+    internal bool DamageLost;
+
+    internal PR05CherubChildState Copy()
+    {
+        return new PR05CherubChildState
+        {
+            Owner = Owner,
+            BaseDamage = BaseDamage,
+            DamageLost = DamageLost,
+        };
+    }
+}
+
+/// <summary>
+/// The two shared system inputs and seven captured native-order cherub children of one generated
+/// PR05 <c>AlliedCherubSystem</c> instance. The seven slots are the structural
+/// <c>AlliedCherubSlot</c> entries of the native prefab; they are never an authored count.
+/// Instances are identified by reference, never by pooled prefab identity.
+/// </summary>
+internal sealed class PR05CherubSystemState
+{
+    internal float MinDistanceAttack;
+    internal float CheckEnemyLapse;
+    internal PR05CherubChildState[] Children;
+
+    internal PR05CherubSystemState()
+    {
+        Children = new PR05CherubChildState[PrayerRuntimeGates.PR05CherubSlotCount];
+        for (int i = 0; i < Children.Length; i++)
+            Children[i] = new PR05CherubChildState();
+    }
+
+    internal PR05CherubSystemState Copy()
+    {
+        var copy = new PR05CherubSystemState
+        {
+            MinDistanceAttack = MinDistanceAttack,
+            CheckEnemyLapse = CheckEnemyLapse,
+        };
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+            copy.Children[i] = Children[i].Copy();
+        return copy;
+    }
+}
+
+/// <summary>
+/// Effective PR05 runtime tuning of the shared cherub-system inputs, the independent
+/// Prayer-strength efficiency coefficient, and the seven per-slot cherub base damages. A
+/// <c>null</c> field or slot omits that override; an explicit zero is a supplied value. The global
+/// PrayerStrengthMultiplier is not part of this override.
+/// </summary>
+internal sealed class PR05CherubSystemOverride
+{
+    internal float? MinDistanceAttack;
+    internal float? CheckEnemyLapse;
+    internal float? PrayerStrengthEfficiency;
+    internal float?[] CherubBaseDamage =
+        new float?[PrayerRuntimeGates.PR05CherubSlotCount];
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            if (MinDistanceAttack.HasValue || CheckEnemyLapse.HasValue
+                || PrayerStrengthEfficiency.HasValue)
+            {
+                return true;
+            }
+
+            for (int i = 0; i < CherubBaseDamage.Length; i++)
+            {
+                if (CherubBaseDamage[i].HasValue)
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    internal bool SameAs(PR05CherubSystemOverride other)
+    {
+        if (other == null)
+            return false;
+
+        if (MinDistanceAttack != other.MinDistanceAttack
+            || CheckEnemyLapse != other.CheckEnemyLapse
+            || PrayerStrengthEfficiency != other.PrayerStrengthEfficiency)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < PrayerRuntimeGates.PR05CherubSlotCount; i++)
+        {
+            if (CherubBaseDamage[i] != other.CherubBaseDamage[i])
+                return false;
+        }
+        return true;
+    }
+}
+
+/// <summary>
+/// Bit mask of generated PR05 cherub-system inputs written or restored by one binding step. Child
+/// base-damage bits follow native slot order starting at <see cref="CherubBaseDamage0"/>.
+/// </summary>
+[System.Flags]
+internal enum PR05CherubSystemFields
+{
+    None = 0,
+    MinDistanceAttack = 1,
+    CheckEnemyLapse = 2,
+    CherubBaseDamage0 = 4,
+    CherubBaseDamage1 = 8,
+    CherubBaseDamage2 = 16,
+    CherubBaseDamage3 = 32,
+    CherubBaseDamage4 = 64,
+    CherubBaseDamage5 = 128,
+    CherubBaseDamage6 = 256,
+    SystemFields = MinDistanceAttack | CheckEnemyLapse,
+    CherubBaseDamages = CherubBaseDamage0 | CherubBaseDamage1 | CherubBaseDamage2
+        | CherubBaseDamage3 | CherubBaseDamage4 | CherubBaseDamage5 | CherubBaseDamage6,
+    All = SystemFields | CherubBaseDamages,
+}
+
+/// <summary>
+/// Typed slot-to-bit mapping for the seven structural PR05 cherub slots.
+/// </summary>
+internal static class PR05CherubFields
+{
+    internal static readonly PR05CherubSystemFields[] ChildBits =
+    {
+        PR05CherubSystemFields.CherubBaseDamage0,
+        PR05CherubSystemFields.CherubBaseDamage1,
+        PR05CherubSystemFields.CherubBaseDamage2,
+        PR05CherubSystemFields.CherubBaseDamage3,
+        PR05CherubSystemFields.CherubBaseDamage4,
+        PR05CherubSystemFields.CherubBaseDamage5,
+        PR05CherubSystemFields.CherubBaseDamage6,
+    };
+
+    internal static PR05CherubSystemFields ChildBit(int childIndex)
+    {
+        return ChildBits[childIndex];
+    }
 }

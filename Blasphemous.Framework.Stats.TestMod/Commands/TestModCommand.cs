@@ -13,7 +13,7 @@ using System.Text;
 
 namespace Blasphemous.Framework.Stats.TestMod.Commands;
 
-internal sealed class TestModCommand : AutoModCommand
+internal sealed partial class TestModCommand : AutoModCommand
 {
     private const string SignalNote = "classification=test-only-probe-signal-not-gameplay-pass";
     private readonly TestMod _mod;

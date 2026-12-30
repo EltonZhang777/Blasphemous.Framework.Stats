@@ -12,6 +12,7 @@ internal sealed class TestMod : BlasMod
     internal TestModRegistrationReport Registrations { get; private set; } =
         new TestModRegistrationReport(new AcceptedRegistration[0], new DiagnosticRegistration[0]);
     internal TestModJsonPatch JsonPatch { get; } = new TestModJsonPatch();
+    internal TestModPenitentPatch PenitentPatch { get; } = new TestModPenitentPatch();
 
     internal TestMod()
         : base(ModInfo.ModId, ModInfo.ModName, ModInfo.ModAuthor, ModInfo.ModVersion)
@@ -28,6 +29,7 @@ internal sealed class TestMod : BlasMod
         provider.RegisterCommand(new Commands.TestModCommand(this));
         Registrations = TestModRegistrations.Register(provider, this, ProbeJournal.Shared);
         JsonPatch.Register(provider, this);
+        PenitentPatch.Register(provider, this);
     }
 
     protected override void OnDispose()

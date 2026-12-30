@@ -1,0 +1,13 @@
+{
+  "name": "testmod_penitent_owned_critical",
+  "activeType": "Manually",
+  "statsPatches": [
+    {
+      "owned": {
+        "attributes": {
+          "criticalChance": 1.0
+        }
+      }
+    }
+  ]
+}

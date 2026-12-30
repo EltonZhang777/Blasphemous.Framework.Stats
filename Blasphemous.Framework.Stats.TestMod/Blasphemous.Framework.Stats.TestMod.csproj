@@ -25,6 +25,7 @@
     <PackageReference Include="Blasphemous.Framework.Items" Version="0.2.0" PrivateAssets="all" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net35" Version="1.0.3" PrivateAssets="all" />
     <EmbeddedResource Include="Verification\testmod_a_rb01_patch.json" LogicalName="Blasphemous.Framework.Stats.TestMod.Verification.testmod_a_rb01_patch.json" />
+    <EmbeddedResource Include="Verification\testmod_penitent_owned_critical.json" LogicalName="Blasphemous.Framework.Stats.TestMod.Verification.testmod_penitent_owned_critical.json" />
   </ItemGroup>
 
   <Import Project="TargetProjectReference.props" Condition="Exists('TargetProjectReference.props')" />

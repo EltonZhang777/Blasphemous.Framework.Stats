@@ -535,9 +535,11 @@ internal sealed class PrayerRuntimeStatePort
 
     /// <summary>
     /// Synchronizes the existing PR07/PR09 controller routes with the Prayer hit spec resolved for
-    /// one item pass. An active route publishes its existing inputs; an omitted route releases the
-    /// override so future scoped reads fall back to native behavior. No raw damage or tuning field
-    /// is authored here: the payload is exactly the existing Values-derived spec.
+    /// one item pass. An active route publishes its Values-derived inputs, composing any typed
+    /// PR07 runtime tuning owned by the same patch. A tuning-only PR07 patch stays published
+    /// without taking over its native damage or hit. An omitted route releases only its route
+    /// contribution so future scoped reads fall back to tuning-only or native behavior; a paired
+    /// tuning binding is not discarded when a null or inactive route is synchronized.
     /// </summary>
     internal void SyncHitRoutes(object owner, PrayerHitSpec spec)
     {
@@ -545,20 +547,43 @@ internal sealed class PrayerRuntimeStatePort
             throw new ArgumentNullException(nameof(owner));
 
         if (spec == null)
+            spec = PrayerHitSpec.Empty;
+
+        Binding pr07Tuning = null;
+        if (_bindings.TryGetValue(PrayerRuntimeGates.PR07Id, out Binding candidate)
+            && candidate.Gate == GateKind.PR07MultishotTuning)
         {
-            ReleasePR07(owner);
-            ReleasePR09(owner);
-            return;
+            pr07Tuning = candidate;
         }
 
+        PR07MultishotOverride pr07Route = null;
         if (spec.PR07.IsActive())
         {
-            PublishPR07Multishot(owner, new PR07MultishotOverride
+            pr07Route = new PR07MultishotOverride
             {
                 SlowTimeDuration = spec.PR07SlowTimeDuration,
                 ShotSound = spec.PR07BeamShootSound,
                 HitData = spec.PR07,
-            });
+            };
+        }
+
+        if (pr07Route != null)
+        {
+            PR07MultishotOverride effective = ComposePR07Multishot(
+                pr07Route,
+                pr07Tuning?.PR07MultishotTuningOverride);
+            PublishPR07MultishotCore(
+                pr07Tuning?.Owner,
+                owner,
+                effective,
+                pr07Route);
+        }
+        else if (pr07Tuning != null)
+        {
+            // The typed tuning owner and the session route owner are distinct. A pass without a
+            // route may only remove the calling session's own contribution; a foreign session
+            // cannot clear another session's paired route or republish the tuning owner's capture.
+            DropPR07RouteContribution(owner, pr07Tuning);
         }
         else
         {
@@ -594,13 +619,34 @@ internal sealed class PrayerRuntimeStatePort
             throw new ArgumentNullException(nameof(owner));
         if (overrides == null)
             throw new ArgumentNullException(nameof(overrides));
+        PR07MultishotOverride route = overrides != null && !overrides.PreserveNativeHit
+            ? overrides
+            : null;
+        PublishPR07MultishotCore(
+            overrides != null && overrides.PreserveNativeHit ? owner : null,
+            route != null ? owner : null,
+            overrides,
+            route);
+    }
+
+    private void PublishPR07MultishotCore(
+        object tuningOwner,
+        object routeOwner,
+        PR07MultishotOverride overrides,
+        PR07MultishotOverride routeOverrides)
+    {
+        if (overrides == null)
+            throw new ArgumentNullException(nameof(overrides));
+        if (tuningOwner == null && routeOwner == null)
+            throw new ArgumentNullException(nameof(tuningOwner));
 
         PR07Binding existing = _pr07Binding;
         object resolvedController = null;
         bool resolvedForDeferred = false;
         if (existing != null)
         {
-            if (!ReferenceEquals(existing.Owner, owner))
+            if (!PR07OwnersMatch(existing.TuningOwner, tuningOwner)
+                || !PR07OwnersMatch(existing.RouteOwner, routeOwner))
             {
                 Reject(
                     $"Rejecting Prayer runtime state on `{PrayerRuntimeGates.PR07Id}`: " +
@@ -611,7 +657,11 @@ internal sealed class PrayerRuntimeStatePort
 
             if (_host.IsPR07MultishotControllerAlive(existing.Controller))
             {
+                existing.Owner = tuningOwner ?? routeOwner;
+                existing.TuningOwner = tuningOwner;
+                existing.RouteOwner = routeOwner;
                 existing.Overrides = overrides;
+                existing.RouteOverrides = routeOverrides;
                 return;
             }
 
@@ -641,7 +691,8 @@ internal sealed class PrayerRuntimeStatePort
                         !_host.IsPR07MultishotControllerAlive(deferred.Controller))
                         continue;
 
-                    if (!ReferenceEquals(deferred.Owner, owner))
+                    if (!PR07OwnersMatch(deferred.TuningOwner, tuningOwner)
+                        || !PR07OwnersMatch(deferred.RouteOwner, routeOwner))
                     {
                         Reject(
                             $"Rejecting Prayer runtime state on `{PrayerRuntimeGates.PR07Id}`: " +
@@ -652,7 +703,11 @@ internal sealed class PrayerRuntimeStatePort
                     }
 
                     _pr07DeferredRestorations.Remove(deferred);
+                    deferred.Owner = tuningOwner ?? routeOwner;
+                    deferred.TuningOwner = tuningOwner;
+                    deferred.RouteOwner = routeOwner;
                     deferred.Overrides = overrides;
+                    deferred.RouteOverrides = routeOverrides;
                     _pr07Binding = deferred;
                     return;
                 }
@@ -675,7 +730,21 @@ internal sealed class PrayerRuntimeStatePort
         }
 
         PR07MultishotControllerState original = _host.ReadPR07MultishotController(controller);
-        _pr07Binding = new PR07Binding(owner, controller, original, overrides);
+        _pr07Binding = new PR07Binding(
+            tuningOwner ?? routeOwner,
+            controller,
+            original,
+            overrides,
+            routeOverrides,
+            tuningOwner,
+            routeOwner);
+    }
+
+    private static bool PR07OwnersMatch(object existing, object incoming)
+    {
+        // A missing existing owner may be filled by a legitimate pairing. An owner that is
+        // already present is never erased or replaced by a null or different incoming owner.
+        return existing == null || (incoming != null && ReferenceEquals(existing, incoming));
     }
 
     /// <summary>
@@ -1158,6 +1227,30 @@ internal sealed class PrayerRuntimeStatePort
             return AcquirePR12DelayDecay(owner, target, nativeId, tuning.pr12);
         }
 
+        if (tuning.pr07 != null
+            && !string.Equals(nativeId, PrayerRuntimeGates.PR07Id, StringComparison.Ordinal))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: it declares the PR07 " +
+                $"{PrayerRuntimeGates.PR07MultishotState} tuning owned only by native Prayer " +
+                $"`{PrayerRuntimeGates.PR07Id}`; native Prayer ids are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr07 != null && tuning.pr07.HasUnrecognizedMembers)
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: unsupported PR07 runtime " +
+                $"tuning field(s) `{tuning.pr07.DescribeUnrecognizedMembers()}`; only typed " +
+                "PR07-owned fields are accepted and unknown fields are never remapped.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (tuning.pr07 != null && tuning.pr07.HasAnyValue)
+        {
+            return AcquirePR07MultishotTuning(owner, target, nativeId, tuning.pr07);
+        }
+
         if (tuning.pr08 != null && tuning.pr08.HasAnyValue)
         {
             return AcquirePR08ShieldSystem(owner, target, nativeId, tuning.pr08);
@@ -1576,6 +1669,184 @@ internal sealed class PrayerRuntimeStatePort
                 fields);
         }
         return true;
+    }
+
+    private PrayerRuntimeApplyResult AcquirePR07MultishotTuning(
+        object owner,
+        object target,
+        string nativeId,
+        PR07PrayerRuntimeTuning tuning)
+    {
+        if (!ValidatePR07MultishotInput(nativeId, "areaWidth", tuning.areaWidth)
+            || !ValidatePR07MultishotInput(nativeId, "maxRange", tuning.maxRange)
+            || !ValidatePR07MultishotInput(nativeId, "slowTimeDuration", tuning.slowTimeDuration)
+            || !ValidatePR07MultishotInput(nativeId, "verticalSpread", tuning.verticalSpread))
+        {
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        var tuningOverride = new PR07MultishotOverride
+        {
+            AreaWidth = tuning.areaWidth,
+            MaxRange = tuning.maxRange,
+            SlowTimeDuration = tuning.slowTimeDuration,
+            CanBeParried = tuning.canBeParried,
+            VerticalSpread = tuning.verticalSpread,
+            PreserveNativeHit = true,
+        };
+
+        if (_bindings.TryGetValue(nativeId, out Binding existing))
+        {
+            if (!ReferenceEquals(existing.Owner, owner) || existing.Gate != GateKind.PR07MultishotTuning)
+            {
+                Reject(
+                    $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                    $"{PrayerRuntimeGates.PR07MultishotState} is already owned by another active patch; " +
+                    "the existing override stays published.");
+                return PrayerRuntimeApplyResult.RejectedResult;
+            }
+
+            if (ReferenceEquals(existing.ItemTarget, target))
+            {
+                if (!_host.IsTargetAlive(target))
+                {
+                    ForgetForRecreatedTarget(existing);
+                    string lostDiagnostic =
+                        $"Prayer runtime state for `{nativeId}` ({PrayerRuntimeGates.PR07MultishotState}) " +
+                        "could not be kept active: the patched Prayer target is destroyed or " +
+                        "replaced; runtime result is pending.";
+                    RecordPending(nativeId, PrayerRuntimeGates.PR07MultishotState, lostDiagnostic);
+                    return PrayerRuntimeApplyResult.RuntimePendingResult;
+                }
+
+                if (_pr07Binding != null
+                    && _pr07Binding.TuningOwner != null
+                    && !ReferenceEquals(_pr07Binding.TuningOwner, owner))
+                {
+                    Reject(
+                        $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                        $"{PrayerRuntimeGates.PR07MultishotState} is already owned by another active patch; " +
+                        "the existing override stays published.");
+                    return PrayerRuntimeApplyResult.RejectedResult;
+                }
+
+                if (existing.PR07MultishotTuningOverride.SameAs(tuningOverride)
+                    && _pr07Binding != null
+                    && ReferenceEquals(_pr07Binding.TuningOwner, owner)
+                    && _host.IsPR07MultishotControllerAlive(_pr07Binding.Controller))
+                {
+                    return PrayerRuntimeApplyResult.AlreadyAppliedResult;
+                }
+
+                existing.PR07MultishotTuningOverride = tuningOverride;
+                PR07Binding publication = FindPR07PublicationForTuningUpdate(owner);
+                PR07MultishotOverride route = publication?.RouteOverrides;
+                PublishPR07MultishotCore(
+                    owner,
+                    route != null ? publication.RouteOwner : null,
+                    ComposePR07Multishot(route, tuningOverride),
+                    route);
+                return _pr07Binding != null
+                    && ReferenceEquals(_pr07Binding.TuningOwner, owner)
+                    ? PrayerRuntimeApplyResult.PublishedResult
+                    : PrayerRuntimeApplyResult.RuntimePendingResult;
+            }
+
+            ForgetForRecreatedTarget(existing);
+        }
+
+        if (_pr07Binding != null
+            && _pr07Binding.TuningOwner != null
+            && !ReferenceEquals(_pr07Binding.TuningOwner, owner))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+                $"{PrayerRuntimeGates.PR07MultishotState} is already owned by another active patch; " +
+                "the existing override stays published.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        if (!_host.IsTargetAlive(target))
+        {
+            Reject(
+                $"Rejecting Prayer runtime tuning on `{nativeId}`: the Prayer target is " +
+                "destroyed or unreachable.");
+            return PrayerRuntimeApplyResult.RejectedResult;
+        }
+
+        _bindings[nativeId] = new Binding(
+            owner,
+            nativeId,
+            target,
+            GateKind.PR07MultishotTuning,
+            null,
+            0f,
+            null,
+            null,
+            null,
+            pr07MultishotTuningOverride: tuningOverride);
+
+        PR07Binding retainedPublication = FindPR07PublicationForTuningUpdate(owner);
+        PR07MultishotOverride retainedRoute = retainedPublication?.RouteOverrides;
+        PublishPR07MultishotCore(
+            owner,
+            retainedRoute != null ? retainedPublication.RouteOwner : null,
+            ComposePR07Multishot(retainedRoute, tuningOverride),
+            retainedRoute);
+        return _pr07Binding != null
+            && ReferenceEquals(_pr07Binding.TuningOwner, owner)
+            ? PrayerRuntimeApplyResult.PublishedResult
+            : PrayerRuntimeApplyResult.RuntimePendingResult;
+    }
+
+    private bool ValidatePR07MultishotInput(string nativeId, string fieldName, float? value)
+    {
+        if (!value.HasValue || PrayerRuntimeGates.IsValidPR07MultishotInput(value.Value))
+            return true;
+
+        Reject(
+            $"Rejecting Prayer runtime tuning on `{nativeId}`: " +
+            $"{PrayerRuntimeGates.PR07MultishotState} `{fieldName}` value " +
+            $"`{PrayerRuntimeGates.FormatPR07MultishotInput(value.Value)}` " +
+            "must be a finite, non-negative number.");
+        return false;
+    }
+
+    private static PR07MultishotOverride ComposePR07Multishot(
+        PR07MultishotOverride route,
+        PR07MultishotOverride tuning)
+    {
+        return new PR07MultishotOverride
+        {
+            SlowTimeDuration = tuning != null && tuning.SlowTimeDuration.HasValue
+                ? tuning.SlowTimeDuration
+                : route?.SlowTimeDuration,
+            ShotSound = route?.ShotSound,
+            HitData = route?.HitData,
+            AreaWidth = tuning?.AreaWidth,
+            MaxRange = tuning?.MaxRange,
+            CanBeParried = tuning?.CanBeParried,
+            VerticalSpread = tuning?.VerticalSpread,
+            PreserveNativeHit = route == null,
+        };
+    }
+
+    private PR07Binding FindPR07PublicationForTuningUpdate(object owner)
+    {
+        if (_pr07Binding != null)
+        {
+            return _pr07Binding.TuningOwner == null
+                || ReferenceEquals(_pr07Binding.TuningOwner, owner)
+                ? _pr07Binding
+                : null;
+        }
+
+        foreach (PR07Binding deferred in _pr07DeferredRestorations)
+        {
+            if (deferred.TuningOwner == null || ReferenceEquals(deferred.TuningOwner, owner))
+                return deferred;
+        }
+        return null;
     }
 
     private static PR03BeamAreaState MergePR03BeamAreaState(
@@ -4210,6 +4481,9 @@ internal sealed class PrayerRuntimeStatePort
         if (binding.Gate == GateKind.PR12DelayDecay)
             return PrayerRuntimeReleaseResult.RestoredResult;
 
+        if (binding.Gate == GateKind.PR07MultishotTuning)
+            return ReleasePR07MultishotTuning(binding);
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return PrayerRuntimeReleaseResult.RestoredResult;
 
@@ -4730,8 +5004,29 @@ internal sealed class PrayerRuntimeStatePort
     private PrayerRuntimeReleaseResult ReleasePR07(object owner)
     {
         PR07Binding binding = _pr07Binding;
-        if (binding == null || !ReferenceEquals(binding.Owner, owner))
+        if (binding == null)
             return PrayerRuntimeReleaseResult.NotHeldResult;
+        bool ownedByTuning = binding.TuningOwner != null
+            && ReferenceEquals(binding.TuningOwner, owner);
+        bool ownedByRoute = binding.TuningOwner == null
+            && binding.RouteOwner != null
+            && ReferenceEquals(binding.RouteOwner, owner);
+        if (!ownedByTuning && !ownedByRoute)
+        {
+            if (binding.TuningOwner == null
+                || binding.RouteOwner == null
+                || !ReferenceEquals(binding.RouteOwner, owner))
+            {
+                return PrayerRuntimeReleaseResult.NotHeldResult;
+            }
+
+            if (!_bindings.TryGetValue(PrayerRuntimeGates.PR07Id, out Binding tuningBinding))
+                return PrayerRuntimeReleaseResult.NotHeldResult;
+
+            return DropPR07RouteContribution(owner, tuningBinding)
+                ? PrayerRuntimeReleaseResult.RestoredResult
+                : PrayerRuntimeReleaseResult.NotHeldResult;
+        }
 
         // Stop publishing before touching the field: no future native shot may observe the
         // override once the patch is deactivated or reverted.
@@ -4764,6 +5059,37 @@ internal sealed class PrayerRuntimeStatePort
         // Between scopes the controller already holds the captured originals, so there is no
         // transient write left to undo.
         return PrayerRuntimeReleaseResult.RestoredResult;
+    }
+
+    private bool DropPR07RouteContribution(object owner, Binding tuningBinding)
+    {
+        PR07Binding binding = _pr07Binding;
+        if (binding == null
+            || binding.TuningOwner == null
+            || binding.RouteOwner == null
+            || !ReferenceEquals(binding.RouteOwner, owner)
+            || tuningBinding == null
+            || tuningBinding.Gate != GateKind.PR07MultishotTuning
+            || !ReferenceEquals(binding.TuningOwner, tuningBinding.Owner))
+        {
+            return false;
+        }
+
+        // The route and tuning were published by different owners. Removing the route only
+        // drops its contribution and keeps the typed tuning active on the same canonical capture;
+        // the tuning owner alone releases the paired binding.
+        binding.RouteOwner = null;
+        binding.RouteOverrides = null;
+        binding.Overrides = ComposePR07Multishot(
+            null,
+            tuningBinding.PR07MultishotTuningOverride);
+        return true;
+    }
+
+    private PrayerRuntimeReleaseResult ReleasePR07MultishotTuning(Binding binding)
+    {
+        PrayerRuntimeReleaseResult route = ReleasePR07(binding.Owner);
+        return route.HadBinding ? route : PrayerRuntimeReleaseResult.RestoredResult;
     }
 
     private PrayerRuntimeReleaseResult ReleasePR09(object owner)
@@ -4881,6 +5207,12 @@ internal sealed class PrayerRuntimeStatePort
             return;
         }
 
+        if (binding.Gate == GateKind.PR07MultishotTuning)
+        {
+            ReleasePR07MultishotTuning(binding);
+            return;
+        }
+
         if (binding.Gate != GateKind.PR04EquippedSwordDrain)
             return;
 
@@ -4953,6 +5285,8 @@ internal sealed class PrayerRuntimeStatePort
                 return PrayerRuntimeGates.PR203TrapLoopState;
             case GateKind.PR03BeamArea:
                 return PrayerRuntimeGates.PR03BeamAreaState;
+            case GateKind.PR07MultishotTuning:
+                return PrayerRuntimeGates.PR07MultishotState;
             default:
                 return PrayerRuntimeGates.PR04DrainState;
         }
@@ -4970,7 +5304,8 @@ internal sealed class PrayerRuntimeStatePort
         PR15ToxicCloud,
         PR05CherubSystem,
         PR203TrapLoop,
-        PR12DelayDecay
+        PR12DelayDecay,
+        PR07MultishotTuning
     }
 
     private PrayerEffectReconcileResult RestorePendingParts(
@@ -5098,7 +5433,8 @@ internal sealed class PrayerRuntimeStatePort
             PR15ToxicCloudOverride pr15ToxicCloudOverride = null,
             PR05CherubSystemOverride pr05CherubSystemOverride = null,
             PR203TrapLoopOverride pr203TrapLoopOverride = null,
-            float? pr12DelayDecayCoefficientOverride = null)
+            float? pr12DelayDecayCoefficientOverride = null,
+            PR07MultishotOverride pr07MultishotTuningOverride = null)
         {
             Owner = owner;
             NativePrayerId = nativePrayerId;
@@ -5118,6 +5454,7 @@ internal sealed class PrayerRuntimeStatePort
             PR203TrapLoopOverride = pr203TrapLoopOverride;
             PR03BeamAreaOverride = pr03BeamAreaOverride;
             PR12DelayDecayCoefficientOverride = pr12DelayDecayCoefficientOverride;
+            PR07MultishotTuningOverride = pr07MultishotTuningOverride;
         }
 
         internal object Owner { get; }
@@ -5140,6 +5477,7 @@ internal sealed class PrayerRuntimeStatePort
         internal PR203TrapLoopOverride PR203TrapLoopOverride { get; set; }
         internal PR03BeamAreaOverride PR03BeamAreaOverride { get; set; }
         internal float? PR12DelayDecayCoefficientOverride { get; set; }
+        internal PR07MultishotOverride PR07MultishotTuningOverride { get; set; }
         internal int ScopeDepth { get; set; }
         internal HashSet<string> PR15ReportedStructuralFailures { get; } =
             new HashSet<string>(StringComparer.Ordinal);
@@ -5223,18 +5561,27 @@ internal sealed class PrayerRuntimeStatePort
             object owner,
             object controller,
             PR07MultishotControllerState original,
-            PR07MultishotOverride overrides)
+            PR07MultishotOverride overrides,
+            PR07MultishotOverride routeOverrides,
+            object tuningOwner,
+            object routeOwner)
         {
             Owner = owner;
             Controller = controller;
             Original = original;
             Overrides = overrides;
+            RouteOverrides = routeOverrides;
+            TuningOwner = tuningOwner;
+            RouteOwner = routeOwner;
         }
 
-        internal object Owner { get; }
+        internal object Owner { get; set; }
         internal object Controller { get; }
         internal PR07MultishotControllerState Original { get; }
         internal PR07MultishotOverride Overrides { get; set; }
+        internal PR07MultishotOverride RouteOverrides { get; set; }
+        internal object TuningOwner { get; set; }
+        internal object RouteOwner { get; set; }
         internal int ScopeDepth { get; set; }
         internal bool Lost { get; set; }
     }

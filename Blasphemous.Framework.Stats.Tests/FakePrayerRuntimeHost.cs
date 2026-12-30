@@ -114,13 +114,19 @@ namespace Blasphemous.Framework.Stats.Tests
             float slowTimeDuration = 0.08f,
             string shotSound = "native-shot",
             float damageStrength = 1.5f,
-            object hit = null!)
+            object hit = null!,
+            float areaWidth = 2f,
+            float maxRange = 15f,
+            bool canBeParried = false)
         {
             _pr07Controller = new FakePR07MultishotController(
                 slowTimeDuration,
                 shotSound,
                 damageStrength,
-                hit ?? "native-hit");
+                hit ?? "native-hit",
+                areaWidth,
+                maxRange,
+                canBeParried);
             return _pr07Controller;
         }
 
@@ -352,6 +358,9 @@ namespace Blasphemous.Framework.Stats.Tests
                 ShotSound = fake.ShotSound,
                 DamageStrength = fake.DamageStrength,
                 Hit = fake.Hit,
+                AreaWidth = fake.AreaWidth,
+                MaxRange = fake.MaxRange,
+                CanBeParried = fake.CanBeParried,
             };
         }
 
@@ -366,9 +375,18 @@ namespace Blasphemous.Framework.Stats.Tests
                 fake.SlowTimeDuration = overrides.SlowTimeDuration.Value;
             if (overrides.ShotSound != null)
                 fake.ShotSound = overrides.ShotSound;
-            fake.DamageStrength = 1f;
-            if (overrides.HitData != null)
-                fake.Hit = "modded-hit";
+            if (overrides.AreaWidth.HasValue)
+                fake.AreaWidth = overrides.AreaWidth.Value;
+            if (overrides.MaxRange.HasValue)
+                fake.MaxRange = overrides.MaxRange.Value;
+            if (overrides.CanBeParried.HasValue)
+                fake.CanBeParried = overrides.CanBeParried.Value;
+            if (!overrides.PreserveNativeHit)
+            {
+                fake.DamageStrength = 1f;
+                if (overrides.HitData != null)
+                    fake.Hit = "modded-hit";
+            }
         }
 
         public void RestorePR07MultishotController(object controller, PR07MultishotControllerState original)
@@ -380,6 +398,9 @@ namespace Blasphemous.Framework.Stats.Tests
             fake.ShotSound = original.ShotSound;
             fake.DamageStrength = original.DamageStrength;
             fake.Hit = original.Hit;
+            fake.AreaWidth = original.AreaWidth;
+            fake.MaxRange = original.MaxRange;
+            fake.CanBeParried = original.CanBeParried;
         }
 
         public object ResolvePR09StormController()
@@ -1415,18 +1436,27 @@ namespace Blasphemous.Framework.Stats.Tests
             float slowTimeDuration,
             string shotSound,
             float damageStrength,
-            object hit)
+            object hit,
+            float areaWidth,
+            float maxRange,
+            bool canBeParried)
         {
             SlowTimeDuration = slowTimeDuration;
             ShotSound = shotSound;
             DamageStrength = damageStrength;
             Hit = hit;
+            AreaWidth = areaWidth;
+            MaxRange = maxRange;
+            CanBeParried = canBeParried;
         }
 
         internal float SlowTimeDuration { get; set; }
         internal string ShotSound { get; set; }
         internal float DamageStrength { get; set; }
         internal object Hit { get; set; }
+        internal float AreaWidth { get; set; }
+        internal float MaxRange { get; set; }
+        internal bool CanBeParried { get; set; }
         internal bool Alive { get; set; } = true;
     }
 

@@ -125,6 +125,9 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
                 attack,
                 "_hit",
                 TraverseUtils.TraverseAccessType.Field),
+            AreaWidth = attack.areaWidth,
+            MaxRange = attack.maxRange,
+            CanBeParried = attack.canBeParried,
         };
     }
 
@@ -136,12 +139,21 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
             attack.slowTimeDuration = overrides.SlowTimeDuration.Value;
         if (overrides.ShotSound != null)
             attack.shotSound = overrides.ShotSound;
+        if (overrides.AreaWidth.HasValue)
+            attack.areaWidth = overrides.AreaWidth.Value;
+        if (overrides.MaxRange.HasValue)
+            attack.maxRange = overrides.MaxRange.Value;
+        if (overrides.CanBeParried.HasValue)
+            attack.canBeParried = overrides.CanBeParried.Value;
 
         // Legacy PR07 route pinned the attack strength to 1 and rebuilt the modded hit from the
         // existing hit data. Both writes are transient and restored after the shot.
-        attack.SetDamageStrength(1f);
-        if (overrides.HitData != null)
-            attack.CreateLorquianaModdedHit(overrides.HitData);
+        if (!overrides.PreserveNativeHit)
+        {
+            attack.SetDamageStrength(1f);
+            if (overrides.HitData != null)
+                attack.CreateLorquianaModdedHit(overrides.HitData);
+        }
     }
 
     /// <inheritdoc/>
@@ -150,6 +162,9 @@ internal sealed class UnityPrayerRuntimeHost : IPrayerRuntimeHost
         BossInstantProjectileAttack attack = (BossInstantProjectileAttack)controller;
         attack.slowTimeDuration = original.SlowTimeDuration;
         attack.shotSound = original.ShotSound;
+        attack.areaWidth = original.AreaWidth;
+        attack.maxRange = original.MaxRange;
+        attack.canBeParried = original.CanBeParried;
         TraverseUtils.SetValue(
             ref attack,
             "_hitStrength",

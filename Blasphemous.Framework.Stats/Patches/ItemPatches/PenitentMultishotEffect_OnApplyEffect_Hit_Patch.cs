@@ -19,10 +19,14 @@ namespace Blasphemous.Framework.Stats.Patches.ItemPatches;
 /// runtime-state port.
 /// </summary>
 /// <remarks>
-/// The multishot controller's slow-time, shot sound and hit inputs are projected into the shared
-/// controller only for the synchronous native <see cref="BossInstantProjectileAttack.Shoot"/>
-/// call of each gated beam. Outside those transient scopes every consumer reads the captured
-/// original values. When no published override exists the prefix is behavior-neutral.
+/// The multishot controller's slow-time, attack geometry, parryability, shot sound and hit inputs
+/// are projected into the shared controller only for the synchronous native
+/// <see cref="BossInstantProjectileAttack.Shoot"/> call of each gated beam. Outside those
+/// transient scopes every consumer reads the captured original values. A typed tuning-only
+/// publication keeps native damage and hit state and uses the native shot count and cadence.
+/// Vertical spread parameterizes only the native random offset of later shots; the first shot is
+/// unchanged and there is no replacement targeting policy or projectile. When no published
+/// override exists the prefix is behavior-neutral.
 /// </remarks>
 [HarmonyPatch(typeof(PenitentMultishotEffect))]
 internal static class PenitentMultishotEffect_OnApplyEffect_Hit_Patch
@@ -33,7 +37,9 @@ internal static class PenitentMultishotEffect_OnApplyEffect_Hit_Patch
     {
         PrayerHitSpec spec = PatchSession.Current.PrayerSpec;
         PrayerRuntimeStatePort runtime = PatchSession.Current.PrayerRuntimeState;
-        if (!spec.PR07.IsActive() || runtime == null || !runtime.HasPR07MultishotOverride)
+        if (runtime == null || !runtime.HasPR07MultishotOverride)
+            return true;
+        if (!spec.PR07.IsActive() && runtime.PR07MultishotOverride?.PreserveNativeHit != true)
             return true;
         if (!(runtime.PR07MultishotController is BossInstantProjectileAttack))
             return true;
@@ -66,7 +72,8 @@ internal static class PenitentMultishotEffect_OnApplyEffect_Hit_Patch
                 if (owner == null || attack == null)
                     yield break;
                 InitializeProjectilePosition(attack, owner, out projectilePosition, out projectileDirection);
-                if (!TryShoot(activeRuntime, attack, projectilePosition + (Vector3.up * GetRandomOffset(-1f, 1f)), projectileDirection))
+                float spread = activeRuntime.PR07MultishotOverride?.VerticalSpread ?? 1f;
+                if (!TryShoot(activeRuntime, attack, projectilePosition + (Vector3.up * GetRandomOffset(-spread, spread)), projectileDirection))
                     yield break;
             }
 

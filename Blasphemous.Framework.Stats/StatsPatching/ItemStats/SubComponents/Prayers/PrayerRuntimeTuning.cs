@@ -41,6 +41,12 @@ public sealed class PrayerRuntimeTuning
     public PR03PrayerRuntimeTuning pr03;
 
     /// <summary>
+    /// Runtime tuning owned by the native Prayer <c>PR07</c> (Lorquiana).
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public PR07PrayerRuntimeTuning pr07;
+
+    /// <summary>
     /// Runtime tuning owned by the native Prayer <c>PR08</c>.
     /// </summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -397,6 +403,92 @@ public sealed class PR03PrayerRuntimeTuning
                 || loopSeconds.HasValue
                 || unavoidable.HasValue
                 || groundDetectionRange.HasValue;
+        }
+    }
+
+    internal string DescribeUnrecognizedMembers()
+    {
+        if (!HasUnrecognizedMembers)
+            return string.Empty;
+
+        var names = new List<string>(UnrecognizedMembers.Keys);
+        names.Sort(StringComparer.Ordinal);
+        return string.Join(", ", names.ToArray());
+    }
+}
+
+/// <summary>
+/// Runtime tuning for the native Prayer <c>PR07</c> (Lorquiana).
+/// </summary>
+/// <remarks>
+/// Each field is a nullable override for one input of PR07's native multishot attack controller.
+/// Omission leaves the native input untouched, while an explicit value (including zero or
+/// <c>false</c>) is an active override. The attack prefab's shadowed default damage is not a
+/// tuning input: PR07's effective raw beam damage is the effect's own <c>DamageAmount</c> input
+/// on <see cref="PenitentMultishotEffectValues"/>. Shot count, inter-shot delay and explicit hit
+/// data remain on that Values type.
+/// </remarks>
+public sealed class PR07PrayerRuntimeTuning
+{
+    /// <summary>
+    /// Optional override for the native attack's <c>areaWidth</c>. Zero is a supplied override;
+    /// the value must be finite and non-negative.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? areaWidth;
+
+    /// <summary>
+    /// Optional override for the native attack's <c>maxRange</c>. Zero is a supplied override;
+    /// the value must be finite and non-negative.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? maxRange;
+
+    /// <summary>
+    /// Optional override for the native attack's <c>slowTimeDuration</c>, in seconds. Zero is a
+    /// supplied override; the value must be finite and non-negative. When supplied this runtime
+    /// input takes precedence over the Values-derived slow-time value for the same shot.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? slowTimeDuration;
+
+    /// <summary>
+    /// Optional override for the native attack's <c>canBeParried</c> flag. <c>false</c> is a
+    /// supplied override.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public bool? canBeParried;
+
+    /// <summary>
+    /// Optional symmetric vertical-spread magnitude for the later shots of the existing native
+    /// multishot flow. A value of <c>s</c> keeps the native random distribution over
+    /// <c>[-s, s]</c>; zero removes the offset without removing any shot or changing its timing.
+    /// The first shot is never offset. The value must be finite and non-negative.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public float? verticalSpread;
+
+    /// <summary>
+    /// Unknown fields are retained so the runtime port can reject them with a concrete
+    /// diagnostic instead of silently treating a typo as an omission.
+    /// </summary>
+    [JsonExtensionData]
+    private IDictionary<string, JToken> UnrecognizedMembers { get; set; }
+
+    internal bool HasUnrecognizedMembers
+    {
+        get { return UnrecognizedMembers != null && UnrecognizedMembers.Count > 0; }
+    }
+
+    internal bool HasAnyValue
+    {
+        get
+        {
+            return areaWidth.HasValue
+                || maxRange.HasValue
+                || slowTimeDuration.HasValue
+                || canBeParried.HasValue
+                || verticalSpread.HasValue;
         }
     }
 

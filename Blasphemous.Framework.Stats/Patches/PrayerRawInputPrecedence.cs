@@ -18,8 +18,10 @@ namespace Blasphemous.Framework.Stats.Patches;
 /// route slice can reuse this precedence decision. The three-argument overload applies effective
 /// raw damage with efficiency <c>1</c>, driving <c>rawDamage * PrayerStrengthMultiplier</c> as on
 /// PR03. A route whose native raw damage has a lower efficiency uses the route-efficiency
-/// overload instead: PR12 passes its seeded <c>0.5</c>, so the existing hit arithmetic evaluates
-/// <c>rawDamage * (1 + 0.5 * (PrayerStrengthMultiplier - 1))</c>. Explicit hit data is left alone
+/// overload or the preserving helper instead. PR12 passes its seeded <c>0.5</c> to the
+/// route-efficiency overload, while PR07 retains its seeded <c>0.35</c> through
+/// <see cref="ApplyRawPrayerDamagePreservingEfficiency"/>. In both cases the existing hit arithmetic evaluates
+/// <c>rawDamage * (1 + efficiency * (PrayerStrengthMultiplier - 1))</c>. Explicit hit data is left alone
 /// and keeps that route efficiency where it supplies one.
 /// </remarks>
 internal static class PrayerRawInputPrecedence
@@ -43,9 +45,11 @@ internal static class PrayerRawInputPrecedence
     /// efficiency and established outcome-override meaning.
     /// </summary>
     /// <remarks>
-    /// PR03 and later hit-route slices reuse this precedence decision after copying their explicit
-    /// hit data into the seeded entry. Routes whose native raw damage uses efficiency <c>1</c> may
-    /// use this overload; PR12 calls the route-efficiency overload with its seeded <c>0.5</c>.
+    /// PR03 uses this undamped helper. Other hit-route slices reuse the same precedence decision
+    /// after copying their explicit hit data into the seeded entry. Routes whose native raw damage
+    /// uses efficiency <c>1</c> may use this overload; PR12 calls the route-efficiency overload
+    /// with its seeded <c>0.5</c>, and PR07 retains its seeded <c>0.35</c> through
+    /// <see cref="ApplyRawPrayerDamagePreservingEfficiency"/>.
     /// Legacy fallbacks are not touched by this contract: a route that supplies neither a raw value
     /// nor hit data keeps its existing result.
     /// </remarks>
@@ -92,6 +96,30 @@ internal static class PrayerRawInputPrecedence
 
         activeEntry.basePrayerDamage = rawPrayerDamage.Value;
         activeEntry.prayerBonusEfficiency = routePrayerBonusEfficiency;
+        return true;
+    }
+
+    /// <summary>
+    /// Applies the raw layer under the same precedence decision while retaining the active entry's
+    /// route-seeded <see cref="HitPatchData.prayerBonusEfficiency"/> instead of pinning it to
+    /// <c>1</c>. The existing hit arithmetic then evaluates the route's native-equivalent
+    /// <c>rawDamage * (1 + efficiency * (PrayerStrengthMultiplier - 1))</c> formula; for PR07 the
+    /// seeded efficiency is <c>0.35</c>, so raw <c>90</c> at multiplier <c>2</c> is <c>121.5</c>.
+    /// Returns <c>true</c> only when raw damage drove the entry; omitted raw input or any explicit
+    /// hit data leaves both damage and efficiency unchanged.
+    /// </summary>
+    internal static bool ApplyRawPrayerDamagePreservingEfficiency(
+        HitPatchData activeEntry,
+        float? rawPrayerDamage,
+        HitPatchData explicitHitData)
+    {
+        if (activeEntry == null)
+            throw new ArgumentNullException(nameof(activeEntry));
+
+        if (!IsRawInputEffective(rawPrayerDamage, explicitHitData))
+            return false;
+
+        activeEntry.basePrayerDamage = rawPrayerDamage.Value;
         return true;
     }
 }

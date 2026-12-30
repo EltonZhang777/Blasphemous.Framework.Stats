@@ -121,6 +121,26 @@ internal static class PrayerRuntimeGates
     }
 
     /// <summary>
+    /// Whether one PR07 attack input satisfies the finite, non-negative invariant shared by
+    /// attack width, maximum range, slow-time duration and later-shot vertical spread. Zero is a
+    /// supplied value and no balance upper bound is imposed.
+    /// </summary>
+    internal static bool IsValidPR07MultishotInput(float value)
+    {
+        return !float.IsNaN(value)
+            && !float.IsInfinity(value)
+            && value >= 0f;
+    }
+
+    /// <summary>
+    /// Formats a PR07 multishot input invariantly for diagnostics.
+    /// </summary>
+    internal static string FormatPR07MultishotInput(float value)
+    {
+        return value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
     /// Whether one PR08 generated shield-system input satisfies the native finite, non-negative
     /// invariant shared by system radius, frequency, follow speed and deploy time and each
     /// generated shield child's Strength. Zero is a supplied value and no balance upper bound is

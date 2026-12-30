@@ -5,6 +5,7 @@ using Framework.Inventory;
 using Framework.Managers;
 using Gameplay.GameControllers.Bosses.Quirce.Attack;
 using Gameplay.GameControllers.Penitent.Abilities;
+using Newtonsoft.Json;
 using Tools.Items;
 
 namespace Blasphemous.Framework.Stats.StatsPatching.ItemStats.SubComponents.Prayers;
@@ -35,6 +36,14 @@ public class PenitentMultishotEffectValues : ObjectEffectValues<PenitentMultisho
     /// </summary>
     public string beamShootSound;
 
+    /// <summary>
+    /// Optional raw beam damage for the effect's own <c>DamageAmount</c> input. Null omits the
+    /// write and leaves the component's native value alone. This is the effective raw source for
+    /// PR07; the attack prefab's shadowed default damage is not an independent input.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int? rawDamage;
+
     public HitPatchData hitData;
 
     /// <inheritdoc/>
@@ -44,9 +53,10 @@ public class PenitentMultishotEffectValues : ObjectEffectValues<PenitentMultisho
 
         beamsCount = 3;
         delayBetweenHitsSeconds = 0.15f;
+        rawDamage = TraverseUtils.GetValue<int>(obj, "DamageAmount", TraverseUtils.TraverseAccessType.Field);
         hitData = new()
         {
-            basePrayerDamage = TraverseUtils.GetValue<int>(obj, "DamageAmount", TraverseUtils.TraverseAccessType.Field),
+            basePrayerDamage = (float)rawDamage.Value,
             prayerBonusEfficiency = 0.35f
         };
 
@@ -59,5 +69,7 @@ public class PenitentMultishotEffectValues : ObjectEffectValues<PenitentMultisho
     protected override void Write(PenitentMultishotEffect obj)
     {
         base.Write((ObjectEffect)obj);
+
+        TraverseUtils.SetValueIfNotNull(ref obj, "DamageAmount", rawDamage, TraverseUtils.TraverseAccessType.Field);
     }
 }

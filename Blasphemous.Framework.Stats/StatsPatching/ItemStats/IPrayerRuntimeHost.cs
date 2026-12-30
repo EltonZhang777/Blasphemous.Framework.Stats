@@ -493,6 +493,9 @@ internal sealed class PR07MultishotControllerState
     internal string ShotSound;
     internal float DamageStrength;
     internal object Hit;
+    internal float AreaWidth;
+    internal float MaxRange;
+    internal bool CanBeParried;
 }
 
 /// <summary>
@@ -506,6 +509,29 @@ internal sealed class PR07MultishotOverride
     internal float? SlowTimeDuration;
     internal string ShotSound;
     internal HitPatchData HitData;
+    internal float? AreaWidth;
+    internal float? MaxRange;
+    internal bool? CanBeParried;
+    internal float? VerticalSpread;
+    /// <summary>
+    /// True for a tuning-only publication, which leaves native damage strength and hit state
+    /// untouched. A Values route (the default) pins the legacy damage strength and rebuilds its
+    /// hit when <see cref="HitData"/> is present.
+    /// </summary>
+    internal bool PreserveNativeHit;
+
+    /// <summary>
+    /// Compares the typed PR07 tuning fields only, ignoring the Values-derived route fields.
+    /// </summary>
+    internal bool SameAs(PR07MultishotOverride other)
+    {
+        return other != null
+            && AreaWidth == other.AreaWidth
+            && MaxRange == other.MaxRange
+            && SlowTimeDuration == other.SlowTimeDuration
+            && CanBeParried == other.CanBeParried
+            && VerticalSpread == other.VerticalSpread;
+    }
 }
 
 /// <summary>

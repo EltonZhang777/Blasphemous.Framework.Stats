@@ -151,6 +151,7 @@ internal sealed class PrayerHitSpec
             case PenitentMultishotEffectValues pr07:
                 _pr07 = true;
                 pr07.hitData?.CopyNonNullValuesTo(PR07);
+                PrayerRawInputPrecedence.ApplyRawPrayerDamagePreservingEfficiency(PR07, pr07.rawDamage, pr07.hitData);
                 PR07BeamsCount = pr07.beamsCount;
                 PR07DelayBetweenHitsSeconds = pr07.delayBetweenHitsSeconds;
                 PR07SlowTimeDuration = pr07.slowTimeDuration;

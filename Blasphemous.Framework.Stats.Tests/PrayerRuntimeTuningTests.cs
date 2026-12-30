@@ -85,7 +85,7 @@ namespace Blasphemous.Framework.Stats.Tests
         public void UnknownRuntimeTuningSectionSurvivesDeserializationAndIsDiagnosedWithoutPublishing()
         {
             InventoryItemData data = WithExtraRuntimeMember(
-                new JProperty("pr07", new JObject(new JProperty("unused", true))));
+                new JProperty("pr999", new JObject(new JProperty("unused", true))));
             RuntimeFixture f = CreateRuntimeFixture();
 
             Assert.Equal(0.5f, data.runtimeTuning.pr04.equippedSwordLifeDrainCoefficient);
@@ -97,7 +97,7 @@ namespace Blasphemous.Framework.Stats.Tests
             Assert.Empty(f.Runtime.Calls);
             string diagnostic = Assert.Single(f.Runtime.Diagnostics);
             Assert.Contains("PR04", diagnostic);
-            Assert.Contains("unsupported runtime tuning section(s) `pr07`", diagnostic);
+            Assert.Contains("unsupported runtime tuning section(s) `pr999`", diagnostic);
             Assert.Contains("never remapped", diagnostic);
         }
 

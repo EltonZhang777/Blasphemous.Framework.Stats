@@ -1,11 +1,11 @@
-# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam areas and PR12 delay decay): in-game verification (PENDING)
+# Prayer runtime tuning (PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam areas, PR07 multishot and PR12 delay decay): in-game verification (PENDING)
 
 **Status: PENDING. No live-game observation has been recorded for any Prayer runtime-tuning
-slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR203 trap-loop, PR201 gates or generated-portal numerics, PR202, the PR03 generated beam-area inputs, or the PR12 delay-decay coefficient).** The automated fake-host, pure-gate and synthetic-IL tests prove the
+slice (PR04, PR05 cherub-system/child, PR08 shield-system/child, PR15 toxic-cloud, PR101 guardian, PR203 trap-loop, PR201 gates or generated-portal numerics, PR202, the PR03 generated beam-area inputs, the PR07 multishot controller inputs, or the PR12 delay-decay coefficient).** PR07 live scoped evidence is deferred to #175. The automated fake-host, pure-gate and synthetic-IL tests prove the
 typed sections, validation, owned capture or boolean publication, generated-owner identity capture, deferred application, dirty restoration, isolation, recreation and pending
-diagnostics. For PR203 they also pin the native-equivalent trap damage, phase-wait and pulse-count arithmetic, including the native positive-duration-addition pulse condition. For PR03 they pin the generated beam-area input binding and Release/fake-host behavior. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203 or PR03 beam-area branch. A green `dotnet test` run is not in-game evidence and must
+diagnostics. For PR203 they also pin the native-equivalent trap damage, phase-wait and pulse-count arithmetic, including the native positive-duration-addition pulse condition. For PR03 they pin the generated beam-area input binding and Release/fake-host behavior. For PR07 they pin typed validation, scoped capture/write/restore, tuning-only native-hit preservation and later-shot spread policy through fake-host/unit tests. They do not load Unity, run a Harmony patch, or observe any native PR04, PR05, PR08, PR15, PR101, PR201, PR202, PR203, PR03 beam-area or PR07 multishot branch. A green `dotnet test` run is not in-game evidence and must
  not be reported as such, and no runtime claim here extends beyond behavior actually observed on the cherub systems and children in PR05 checks below, the shield instances in PR08 checks below, the toxic-cloud effects and generated clouds in PR15 checks below, the guardian instances in PR101 checks below, the portal/placement owners in PR201 checks below, the trap owners in PR203 checks below, or the PR03 generated beam areas and placement/capture checks below. PR03 raw damage and explicit `hitData` precedence are covered in
-[prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr03-raw-beam-damage-and-explicit-hitdata-precedence-ticket-170). Runtime tuning for other Prayers is not implemented by these slices. Implementation workers did not launch the game, deploy a profile, change a save, or change runtime configuration; all live rows remain PENDING for a future tester.
+[prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr03-raw-beam-damage-and-explicit-hitdata-precedence-ticket-170). PR07 raw beam damage and explicit `hitData` precedence are covered in [prayer-hit-route-runtime-in-game-verification.md](prayer-hit-route-runtime-in-game-verification.md#pr07-raw-beam-damage-and-scoped-multishot-inputs-ticket-171). Runtime tuning for other Prayers is not implemented by these slices. Implementation workers did not launch the game, deploy a profile, change a save, or change runtime configuration; all live rows remain PENDING for a future tester.
 
 ## What only the live game can establish for PR04
 
@@ -1978,6 +1978,60 @@ The following rows must be executed and recorded by that live pass (or another a
   addition; record the diagnostic, no write of the invalid field, and preservation of valid siblings.
   Recreated/reverted snapshots must retain captured native restoration.
 
+## PR07 multishot controller inputs (ticket #171, live evidence deferred to #175)
+
+### Static evidence and scope
+
+`PenitentMultishotEffect.OnApplyEffect` reads `PrayerUse.multishotPrayer` (`BossInstantProjectileAttack`) in the Penitent prefab: `areaWidth: 2`, `maxRange: 15`, `slowTimeDuration: 0.3`, `canBeParried: false`, and a shadowed attack-prefab `damage: 50`. The effect's own native `DamageAmount` is 90 and its coroutine runs three shots 0.15 s apart with the native `Random.Range` vertical offset on later shots only. Typed `runtimeTuning.pr07` exposes only `areaWidth`, `maxRange`, `slowTimeDuration`, `canBeParried`, and `verticalSpread`; the shadowed default damage, shot count/delay, shot sound and hit data are not fields of this section. Numeric values must be finite and non-negative (zero explicit), `canBeParried` is nullable boolean (explicit `false` active), unknown fields and wrong-owner/non-Prayer declarations are diagnosed without writes. `verticalSpread` is a symmetric magnitude for the existing later-shot random offset; zero removes only that offset and never changes the first shot, shot count, inter-shot delay, native random distribution or projectile. The port captures `slowTimeDuration`, `shotSound`, `_hitStrength`, `_hit`, `areaWidth`, `maxRange`, and `canBeParried` before any write; supplied non-null tuning is written only inside each synchronous native `Shoot` scope and restored in `finally`. A tuning-only publication keeps native `_hitStrength` and `_hit`; with an active PR07 Values route the existing hit rebuild behavior applies. Raw beam damage is the separate `PenitentMultishotEffectValues.rawDamage` input covered in the hit-route document.
+
+### Local PR07 probe for a future live run
+
+Use the same Release deployment, `ModLog`, local-only uncommitted probe and no-hot-reload rules as the sections above. Keep a save with PR07 (Lorquiana) owned and a controlled enemy target. Record native observer values before activation: `multishotPrayer.areaWidth`, `maxRange`, `slowTimeDuration`, `canBeParried`, `shotSound`, `_hitStrength`, `_hit`; and the effect's `DamageAmount`. Example tuning-only document:
+
+```json
+{
+  "$type": "Blasphemous.Framework.Stats.StatsPatching.ItemStats.InventoryItemStatsPatch, StatsFramework",
+  "name": "local_pr07_multishot_tuning_probe",
+  "activeType": "Manually",
+  "statsPatches": [
+    {
+      "itemId": "PR07",
+      "runtimeTuning": {
+        "pr07": {
+          "areaWidth": 3.5,
+          "maxRange": 22.0,
+          "slowTimeDuration": 1.25,
+          "canBeParried": true,
+          "verticalSpread": 2.0
+        }
+      }
+    }
+  ]
+}
+```
+
+Register with `statspatch list`, activate with `statspatch activate local_pr07_multishot_tuning_probe` and deactivate with `statspatch deactivate local_pr07_multishot_tuning_probe` in a level. Use separate probe names for partial/explicit-zero or Values-composed variants and activate only one at a time. Formulas and expected values below are static/automated expectations, not observations.
+
+### M1. Scoped geometry, parryability, slow time and spread
+
+1. With the example tuning-only probe active, cast PR07 at the controlled target. Observe at a debugger breakpoint inside the synchronous `BossInstantProjectileAttack.Shoot` that `areaWidth` is 3.5, `maxRange` is 22, `slowTimeDuration` is 1.25, and `canBeParried` is true. Confirm native hit strength and `_hit` remain the original live values (tuning-only preserves them). Between shots and immediately after `Shoot`/after cast, confirm all observed controller fields again equal the recorded native originals, and another attack/consumer reads those originals between scopes. Observe the first shot position/direction offset is unchanged and record the later-shot vertical offsets; they should lie in the native random distribution over `[-2, 2]` and be centered symmetrically in magnitude. Do not claim observed randomness from automated tests alone.
+2. Cast a `verticalSpread: 0` variant: later offsets should be zero while first shot, shot count, delay and native random source usage are not replaced. Cast a `verticalSpread` omitted or `1` variant to compare native later-shot range. If range/width/parry impact cannot be isolated in live play, record `PENDING` for that observable and do not infer it from smoke rendering alone.
+
+### M2. Explicit zero, partial composition and Values compatibility
+
+1. Use a partial variant (for example only `slowTimeDuration: 0` and `canBeParried: false`, all other keys omitted). Confirm zero/false reach the controller inside `Shoot` while omitted fields retain captured originals, and all fields restore outside. Do not mistake explicit zero for omission.
+2. Combine `runtimeTuning.pr07` with a PR07 Values addition that supplies distinct `slowTimeDuration`, `beamsCount`, `delayBetweenHitsSeconds`, `beamShootSound`, `rawDamage` and/or `hitData`: at the same shot confirm tuning `slowTimeDuration` wins, tuning geometry/parry apply, Values shot count/delay/sound and damage/hit semantics remain compatible, and originals restore after each shot. A raw-only Values addition retains PR07's native seeded efficiency `0.35` and yields `rawDamage × (1 + 0.35 × (PSM − 1))` under native-equivalent `damage × (1 + efficiency × (PSM − 1))` (raw 90 at PSM 2 → 121.5, not 180); explicit `hitData` damage/multiplier/zero wins over raw; neither keeps the legacy unscaled fresh attack-component result. Live proof of those hit amounts belongs to R12-R15 in the hit-route document.
+
+### M3. Deactivate/revert restoration and next-use behavior
+
+1. Deactivate `local_pr07_multishot_tuning_probe` after a completed cast and cast PR07 again: controller fields must equal native originals before, inside a shot after restoration, and after cast, and the new cast follows vanilla behavior. Attempt deactivation during the delay between shots and (with debugger timing) while a shot's synchronous `Shoot` scope is open; the open shot finishes its native read before deferred restore, later shots stop at the next `TryBeginPR07MultishotShot`, and the controller is restored to originals once the scope ends. Record exact scope timing, because automated fake-host tests cannot prove live coroutine timing.
+2. Repeat activate/deactivate at least three times without restarting and verify idempotence (second apply/release does not recapture projected values or accumulate). Confirm unrelated Prayers/attacks keep their native controllers. If no natural lost/destroyed controller is observable, record the lost-owner branch `PENDING`; fake-host tests cover the pending diagnostic only.
+
+### M4. Validation and ownership diagnostics
+
+Activate local-only rejected variants on PR07 and on another Prayer (for example `pr07` on PR09 or a non-Prayer), and unknown PR07 fields (for example `damage` from the shadowed attack prefab, `beamsCount` or `shotDelay`) or invalid negatives/NaN/infinity if JSON admits them. Expect diagnostics without remapping IDs and without host writes; the attack prefab's shadowed default damage is not an independent knob. Record exact `ModLog` diagnostics and confirm native controller fields remain unchanged.
+
+
 ## Evidence record to fill when a player runs this
 
 | Field | Value |
@@ -1994,6 +2048,7 @@ The following rows must be executed and recorded by that live pass (or another a
 | A1-A9 observed PR101 guardian behavior and any deviations (#166) | PENDING |
 | T1-T8 observed PR203 trap-loop behavior and any deviations (#169) | PENDING |
 | P10-P17 observed PR03 beam-area capture, tick/loop/unavoidable/range behavior, restore, isolation, validation and pending-owner results | PENDING |
+| M1-M4 observed PR07 multishot controller geometry, slow time, parryability, later-shot spread, capture/restore, tuning-only hit preservation, Values composition, validation and pending-owner results (#171/#175) | PENDING |
 | PR15-1–PR15-9 observed toxic-cloud behavior and any deviations (#168) | PENDING |
 | C1-C8 observed PR05 cherub-system attack distance/enemy-check timing, per-child base projectile damage, efficiency, restore and loss behavior and any deviations (#165) | PENDING |
 | PR12-L1–PR12-L4 observed radial damage, delay/slow-time progression, restoration, consumed-target and validation behavior (#173/#175) | PENDING |
@@ -2001,4 +2056,4 @@ The following rows must be executed and recorded by that live pass (or another a
 | Verdict per row (pass / fail / not exercised) | PENDING |
 
 Only after the live rows are actually run may this document's status change from `PENDING` to a
-dated, attributed result. Automated #170 coverage is limited to the Release build and fake-host/unit tests described in the ticket report; P10-P17 remain PENDING, and no live game run or deployment was performed for #170. Automated #173 coverage is limited to the Release build, fake-host/unit tests and synthetic enumerator described in that ticket's report; PR12-L1–PR12-L4 remain PENDING for #175, and no live game run or deployment was performed for #173.
+dated, attributed result. Automated #170 coverage is limited to the Release build and fake-host/unit tests described in the ticket report; P10-P17 remain PENDING, and no live game run or deployment was performed for #170. Automated #171 coverage is limited to the Release build and fake-host/unit tests; M1-M4, native randomness/timing, and scoped live evidence remain PENDING for #175, and no live game run or deployment was performed for #171. Automated #173 coverage is limited to the Release build, fake-host/unit tests and synthetic enumerator described in that ticket's report; PR12-L1–PR12-L4 remain PENDING for #175, and no live game run or deployment was performed for #173.

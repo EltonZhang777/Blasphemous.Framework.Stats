@@ -124,6 +124,46 @@ namespace Blasphemous.Framework.Stats.Tests
         }
 
         [Fact]
+        public void PreservingEfficiencyAppliesRawOnlyUnderTheSamePrecedenceDecision()
+        {
+            HitPatchData rawOnly = SeedEntry(0.35f);
+            Assert.True(PrayerRawInputPrecedence.ApplyRawPrayerDamagePreservingEfficiency(
+                rawOnly,
+                90f,
+                null));
+            Assert.Equal(90f, rawOnly.basePrayerDamage);
+            Assert.Equal(0.35f, rawOnly.prayerBonusEfficiency);
+            // PR07 native-equivalent formula: 90 * (1 + 0.35 * (2 - 1)) = 121.5, not 90 * 2.
+            Assert.Equal(121.5f, rawOnly.ResolveFinalDamage(GameStrength, 2f).GetValueOrDefault(float.NaN), 3);
+
+            HitPatchData omitted = SeedEntry(0.35f);
+            Assert.False(PrayerRawInputPrecedence.ApplyRawPrayerDamagePreservingEfficiency(
+                omitted,
+                null,
+                null));
+            Assert.Null(omitted.basePrayerDamage);
+            Assert.Equal(0.35f, omitted.prayerBonusEfficiency);
+
+            var explicitHitData = new HitPatchData { basePrayerDamage = 70f, prayerBonusEfficiency = 0.5f };
+            HitPatchData masked = SeedEntry(0.35f);
+            Assert.False(PrayerRawInputPrecedence.ApplyRawPrayerDamagePreservingEfficiency(
+                masked,
+                90f,
+                explicitHitData));
+            Assert.Null(masked.basePrayerDamage);
+            Assert.Equal(0.35f, masked.prayerBonusEfficiency);
+
+            // PR03's existing shared helper and behavior remain undamped: 40 * 2.5 = 100.
+            HitPatchData pr03 = SeedEntry(1f);
+            Assert.True(PrayerRawInputPrecedence.ApplyRawPrayerDamage(pr03, 40f, null));
+            Assert.Equal(1f, pr03.prayerBonusEfficiency);
+            Assert.Equal(100f, pr03.ResolveFinalDamage(GameStrength, 2.5f).GetValueOrDefault(float.NaN), 3);
+
+            Assert.Throws<ArgumentNullException>(() =>
+                PrayerRawInputPrecedence.ApplyRawPrayerDamagePreservingEfficiency(null!, 90f, null));
+        }
+
+        [Fact]
         public void NeitherInputLegacyActiveRouteKeepsUnscaledFreshPrefabDamage()
         {
             PenitentLightBeamEffectValues values = new() { penitentColorWhileCasting = "#112233FF" };
